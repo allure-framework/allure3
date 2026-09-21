@@ -759,11 +759,15 @@ export const generateQualityGateResults = async (
   await writer.writeWidget("quality-gate.json", resultsWithTrees);
 };
 
+const SINGLE_FILE_SIZE_WARNING_THRESHOLD = 50 * 1024 * 1024;
+
 export const generateStaticFiles = async (
   payload: AwesomeOptions & {
     id: string;
     allureVersion: string;
     reportFiles: ReportFiles;
+    sharedAssetsFiles?: ReportFiles;
+    unifiedStorage?: boolean;
     reportDataFiles: ReportFile[];
     requiredAssetFeatures?: readonly string[];
     reportUuid: string;
@@ -783,6 +787,7 @@ export const generateStaticFiles = async (
     theme = "auto",
     groupBy,
     reportFiles,
+    sharedAssetsFiles,
     reportDataFiles,
     reportUuid,
     allureVersion,
@@ -803,6 +808,8 @@ export const generateStaticFiles = async (
   const headTags: string[] = [];
   const bodyTags: string[] = [];
   const sections: string[] = payload.sections?.length ? payload.sections : ["charts", "timeline"];
+  const assetsTarget = sharedAssetsFiles ?? reportFiles;
+  const assetsPrefix = sharedAssetsFiles ? "../_shared/" : "";
 
   if (!payload.singleFile) {
     for (const key in manifest) {
@@ -810,19 +817,19 @@ export const generateStaticFiles = async (
       if (!selectedFiles.has(fileName)) continue;
 
       if (key.includes(".woff")) {
-        headTags.push(createFontLinkTag(fileName));
+        headTags.push(createFontLinkTag(`${assetsPrefix}${fileName}`));
       }
 
       if (key === "main.css") {
-        headTags.push(createStylesLinkTag(fileName));
+        headTags.push(createStylesLinkTag(`${assetsPrefix}${fileName}`));
       }
 
       if (key === "main.js") {
-        bodyTags.push(createScriptTag(fileName));
+        bodyTags.push(createScriptTag(`${assetsPrefix}${fileName}`));
       }
     }
 
-    await copyReportStaticAssets({ ...staticAssets, files: selectedFiles }, reportFiles);
+    await copyReportStaticAssets({ ...staticAssets, files: selectedFiles }, assetsTarget);
   } else {
     const mainJs = manifest["main.js"];
     const mainCss = manifest["main.css"];
@@ -837,6 +844,7 @@ export const generateStaticFiles = async (
   }
 
   const now = Date.now();
+  const attachmentsBasePath = payload.unifiedStorage ? "../_shared/data/attachments" : undefined;
   const reportOptions: ReportOptions & { id: string } = {
     id,
     reportName,
@@ -859,6 +867,7 @@ export const generateStaticFiles = async (
     stepTreeExpansion,
     defaultSortBy,
     overviewHref,
+    attachmentsBasePath,
   };
 
   try {
@@ -874,7 +883,21 @@ export const generateStaticFiles = async (
       singleFile: payload.singleFile,
     });
 
-    await reportFiles.addFile("index.html", injectReportDataScript(html, reportDataFiles));
+    const htmlBuffer = injectReportDataScript(html, reportDataFiles);
+
+    if (payload.singleFile && htmlBuffer.byteLength > SINGLE_FILE_SIZE_WARNING_THRESHOLD) {
+      const sizeMb = (htmlBuffer.byteLength / (1024 * 1024)).toFixed(1);
+      const thresholdMb = SINGLE_FILE_SIZE_WARNING_THRESHOLD / (1024 * 1024);
+
+      // eslint-disable-next-line no-console
+      console.warn(
+        `Warning: the generated single-file report is ${sizeMb} MB. ` +
+          `Reports larger than ${thresholdMb} MB may be slow to open in a browser. ` +
+          `Consider using multi-file mode instead.`,
+      );
+    }
+
+    await reportFiles.addFile("index.html", htmlBuffer);
   } catch (err) {
     if (err instanceof RangeError) {
       // eslint-disable-next-line no-console

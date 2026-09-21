@@ -1,5 +1,5 @@
 import { normalizeAttachmentContentType } from "./contentTypes.js";
-import { fetchReportAttachment } from "./data.js";
+import { fetchReportAttachment, getReportOptions } from "./data.js";
 
 type AttachmentImageData = {
   img: string;
@@ -48,8 +48,10 @@ const downloadContentType = (contentType?: string) => {
 
 export const fetchFromUrl = async ({ id, ext, contentType }: AttachmentPayload) => {
   const fileName = `${id || "-"}${ext || ""}`;
+  const opts = getReportOptions<{ attachmentsBasePath?: string }>();
+  const basePath = opts?.attachmentsBasePath ?? "data/attachments";
 
-  return fetchReportAttachment(`data/attachments/${fileName}?attachment`, contentType);
+  return fetchReportAttachment(`${basePath}/${fileName}?attachment`, contentType);
 };
 
 export const fetchAttachment = async (

@@ -2,7 +2,7 @@ import console from "node:console";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createReadStream, createWriteStream, existsSync, readFileSync, type ReadStream } from "node:fs";
-import { lstat, mkdtemp, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -65,9 +65,10 @@ import ZipWriteStream from "zip-stream";
 
 import type { FullConfig, PluginInstance } from "./api.js";
 import { AllureLocalHistory, createHistory, normalizeHistoryBaseUrl } from "./history.js";
-import { DefaultPluginState, PluginFiles } from "./plugin.js";
+import { DefaultPluginState, PluginFiles, TrackedReportFiles } from "./plugin.js";
 import { QualityGate, type QualityGateState } from "./qualityGate/index.js";
 import { writeKnownIssues } from "./resolutions.js";
+import { SHARED_DIR } from "./sharedStorage.js";
 import { DefaultAllureStore } from "./store/store.js";
 import {
   ARTIFACTS_MANIFEST_FILENAME,
@@ -98,7 +99,7 @@ const TEST_RESULTS_REGISTRY_FILENAME = "test-results.json";
 const QUALITY_GATE_RESULTS_FILENAME = "quality-gate.json";
 // directories next to the report ones that are not reports on their own, for example the `export` one with the
 // Allure 2 compatible metrics files, so they must not prevent a single report from being moved to the root
-const AUXILIARY_OUTPUT_DIRECTORIES = new Set(["export"]);
+const AUXILIARY_OUTPUT_DIRECTORIES = new Set(["export", SHARED_DIR]);
 const ROOT_INTEGRATION_FILENAMES = new Set([
   TEST_RESULTS_REGISTRY_FILENAME,
   QUALITY_GATE_RESULTS_FILENAME,
@@ -185,6 +186,8 @@ export class AllureReport {
   readonly #readers: readonly ResultsReader[];
   readonly #plugins: readonly PluginInstance[];
   readonly #reportFiles: ReportFiles;
+  readonly #sharedReportFiles: ReportFiles | undefined;
+  readonly #sharedAssetsFiles: ReportFiles | undefined;
   readonly #realtimeChannel: RealtimeChannel;
   readonly #realtimeUpdateScheduler: RealtimeUpdateScheduler;
   readonly #realTime: any;
@@ -212,6 +215,7 @@ export class AllureReport {
   #summariesByPluginId: Map<string, PluginSummary> = new Map();
   #publishedRemoteHrefs: Set<string> = new Set();
   #artifactFilesByPath: Map<string, ReportArtifact> = new Map();
+  #sharedFiles: Record<string, string> = {};
   #published = false;
   readonly #failedGenerationPlugins = new Set<string>();
   readonly #fatalPluginErrors: { pluginId: string; error: Error }[] = [];
@@ -229,6 +233,8 @@ export class AllureReport {
       plugins = [],
       resolutions,
       reportFiles,
+      sharedReportFiles,
+      sharedAssetsFiles,
       realTime,
       historyPath,
       historyBaseUrl,
@@ -328,6 +334,16 @@ export class AllureReport {
     this.#readers = [...readers];
     this.#plugins = [...plugins];
     this.#reportFiles = reportFiles;
+    this.#sharedReportFiles = sharedReportFiles
+      ? new TrackedReportFiles(sharedReportFiles, (key, filepath) => {
+          this.#sharedFiles[key] = filepath;
+        })
+      : undefined;
+    this.#sharedAssetsFiles = sharedAssetsFiles
+      ? new TrackedReportFiles(sharedAssetsFiles, (key, filepath) => {
+          this.#sharedFiles[key] = filepath;
+        })
+      : undefined;
     this.#output = output;
   }
 
@@ -429,6 +445,14 @@ export class AllureReport {
     if (!this.#allureServiceClient || reportsToPublish.length === 0) {
       this.#published = true;
       return;
+    }
+
+    if (Object.keys(this.#sharedFiles).length > 0) {
+      reportsToPublish.push({
+        pluginId: SHARED_DIR,
+        publish: true,
+        files: { ...this.#sharedFiles },
+      });
     }
 
     const client = this.#allureServiceClient;
@@ -1293,7 +1317,7 @@ export class AllureReport {
 
     if (summaries.length > 1) {
       this.#summaryPath = await measurePerf(PERF_METRIC_NAMES.summaryGenerate, async () =>
-        generateSummary(this.#output, summaries),
+        generateSummary(this.#output, summaries, this.reportName),
       );
     } else {
       this.#summaryPath = undefined;
@@ -1448,21 +1472,31 @@ export class AllureReport {
 
       // if there is a single report directory in the output directory, move it to the root and prevent summary generation
       if (shouldFlattenOutput) {
-        const reportPath = join(this.#output, reportDirectoryEntries[0].file);
-        const reportContent = await readdir(reportPath);
+        const pluginDirPath = join(this.#output, reportDirectoryEntries[0].file);
+        const reportContent = await readdir(pluginDirPath);
 
         for (const entry of reportContent) {
           if (ROOT_INTEGRATION_FILENAMES.has(entry)) {
             continue;
           }
 
-          const currentFilePath = join(reportPath, entry);
+          const currentFilePath = join(pluginDirPath, entry);
           const newFilePath = resolve(dirname(currentFilePath), "..", entry);
 
           await rename(currentFilePath, newFilePath);
         }
 
-        await rm(reportPath, { recursive: true });
+        await rm(pluginDirPath, { recursive: true });
+
+        if (this.#sharedReportFiles) {
+          const indexPath = join(this.#output, "index.html");
+
+          try {
+            const html = await readFile(indexPath, "utf-8");
+
+            await writeFile(indexPath, html.replaceAll("../_shared/", "_shared/"), "utf-8");
+          } catch {}
+        }
       }
 
       await this.#finishArtifactsManifest();
@@ -1559,6 +1593,9 @@ export class AllureReport {
               },
             }
           : {}),
+        sharedReportFiles: this.#sharedReportFiles,
+        sharedAssetsFiles: this.#sharedAssetsFiles,
+        unifiedStorage: !!this.#sharedReportFiles,
         reportUrl: this.reportUrl,
         overviewHref: this.#overviewHref,
         realTime: !!this.#realTime,

@@ -39,6 +39,8 @@ export interface FullConfig
   allowedEnvironments?: Config["allowedEnvironments"];
   dynamicEnvironments?: DynamicEnvironmentResolver;
   reportFiles: ReportFiles;
+  sharedReportFiles?: ReportFiles;
+  sharedAssetsFiles?: ReportFiles;
   readers?: ResultsReader[];
   plugins?: PluginInstance[];
   realTime?: any;
