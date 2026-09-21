@@ -3,9 +3,10 @@ import {
   createBaseUrlScript,
   createScriptTag,
   createStylesLinkTag,
+  joinPosixPath,
   stringifyForInlineScript,
 } from "@allurereport/core-api";
-import { type ExitCode, type ReportFiles, getRunSummary } from "@allurereport/plugin-api";
+import { ATTACHMENTS_DIR, type ExitCode, type ReportFiles, SHARED_DIR, getRunSummary } from "@allurereport/plugin-api";
 import { writeConcurrently } from "@allurereport/plugin-api/internal/report";
 import {
   copyReportStaticAssets,
@@ -90,6 +91,9 @@ const template = `<!DOCTYPE html>
 const compiledTemplate = Handlebars.compile(template);
 const reportDataScriptPlaceholder = "<!-- allure2-report-data -->";
 
+const createAttachmentsBasePathScript = (basePath: string) =>
+  `<script>window.allureAttachmentsBasePath = ${stringifyForInlineScript(basePath)};</script>`;
+
 const injectEmbeddedReportDataScript = (html: string, reportFiles: ReportFile[]): Buffer => {
   const placeholderIndex = html.indexOf(reportDataScriptPlaceholder);
 
@@ -141,7 +145,7 @@ export const generateStaticFiles = async (payload: {
   reportLanguage: string;
   singleFile: boolean;
   reportFiles: ReportFiles;
-  sharedAssetsFiles?: ReportFiles;
+  sharedReportFiles?: ReportFiles;
   reportDataFiles: ReportFile[];
   reportUuid: string;
   overviewHref?: string;
@@ -151,7 +155,7 @@ export const generateStaticFiles = async (payload: {
     reportLanguage,
     singleFile,
     reportFiles,
-    sharedAssetsFiles,
+    sharedReportFiles,
     reportDataFiles,
     reportUuid,
     allureVersion,
@@ -163,8 +167,9 @@ export const generateStaticFiles = async (payload: {
   const mainCss = manifest["main.css"];
   const headTags: string[] = [];
   const bodyTags: string[] = [];
-  const assetsTarget = sharedAssetsFiles ?? reportFiles;
-  const assetsPrefix = sharedAssetsFiles ? "../_shared/" : "";
+  const sharedAssetsDir = sharedReportFiles ? "allure2" : undefined;
+  const assetsTarget = sharedReportFiles ?? reportFiles;
+  const assetsPrefix = sharedAssetsDir ? `../${joinPosixPath(SHARED_DIR, sharedAssetsDir)}/` : "";
 
   if (!singleFile) {
     if (mainCss) {
@@ -172,7 +177,12 @@ export const generateStaticFiles = async (payload: {
     }
 
     bodyTags.push(createScriptTag(`${assetsPrefix}${mainJs}`));
-    await copyReportStaticAssets(staticAssets, assetsTarget);
+
+    if (sharedReportFiles) {
+      headTags.push(createAttachmentsBasePathScript(`../${joinPosixPath(SHARED_DIR, ATTACHMENTS_DIR)}`));
+    }
+
+    await copyReportStaticAssets(staticAssets, assetsTarget, sharedAssetsDir);
   } else {
     if (mainCss) {
       const mainCssContent = getReportStaticAsset(staticAssets, mainCss);

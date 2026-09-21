@@ -8,7 +8,13 @@ import {
   validateMetricsConfig,
 } from "@allurereport/core-api";
 import { type NameContext, createNameContext, resolveName } from "@allurereport/core-api/expression";
-import type { Config, PluginConstructor, PluginConstructorContext, PluginDescriptor } from "@allurereport/plugin-api";
+import {
+  type Config,
+  type PluginConstructor,
+  type PluginConstructorContext,
+  type PluginDescriptor,
+  SHARED_DIR,
+} from "@allurereport/plugin-api";
 import { parse } from "yaml";
 
 import type { FullConfig, PluginInstance } from "./api.js";
@@ -25,7 +31,7 @@ import { resolvePluginOptions } from "./config/pluginOptions.js";
 import { resolveQualityGate } from "./config/qualityGate.js";
 import { FileSystemReportFiles } from "./plugin.js";
 import { DEFAULT_KNOWN_ISSUES_PATH, resolveExactIssuesFilePath, validateResolutionsConfig } from "./resolutions.js";
-import { SharedAssetsReportFiles, SharedReportFiles } from "./sharedStorage.js";
+import { SharedReportFiles } from "./sharedStorage.js";
 import {
   createDynamicEnvironmentResolver,
   environmentIdentityById,
@@ -96,6 +102,10 @@ export const assertValidPluginId = (id: string): void => {
 
   if (/[/\\]/.test(id)) {
     throw new Error(`Invalid plugin id ${JSON.stringify(id)}: must not contain path separators`);
+  }
+
+  if (id === SHARED_DIR) {
+    throw new Error(`Invalid plugin id ${JSON.stringify(id)}: the name is reserved for unified storage`);
   }
 
   if (isWindows()) {
@@ -442,7 +452,6 @@ export const resolveConfig = async (config: Config, override: ConfigOverride = {
     dump,
     reportFiles: new FileSystemReportFiles(output),
     sharedReportFiles: config.unifiedStorage ? new SharedReportFiles(output) : undefined,
-    sharedAssetsFiles: config.unifiedStorage ? new SharedAssetsReportFiles(output) : undefined,
     plugins: pluginInstances,
     defaultLabels: config.defaultLabels ?? {},
     qualityGate: resolveQualityGate(config.qualityGate),

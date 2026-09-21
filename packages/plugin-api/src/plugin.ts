@@ -71,8 +71,6 @@ export interface PluginContext {
   metricHierarchy?: readonly MetricHierarchyNode[];
   reportFiles: ReportFiles;
   sharedReportFiles?: ReportFiles;
-  sharedAssetsFiles?: ReportFiles;
-  unifiedStorage?: boolean;
   reportUrl?: string;
   /**
    * Relative link from the plugin report to the root overview page.

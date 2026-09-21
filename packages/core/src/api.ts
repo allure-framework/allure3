@@ -40,7 +40,6 @@ export interface FullConfig
   dynamicEnvironments?: DynamicEnvironmentResolver;
   reportFiles: ReportFiles;
   sharedReportFiles?: ReportFiles;
-  sharedAssetsFiles?: ReportFiles;
   readers?: ResultsReader[];
   plugins?: PluginInstance[];
   realTime?: any;

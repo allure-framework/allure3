@@ -47,7 +47,7 @@ export class DashboardPlugin implements Plugin {
       ...this.options,
       allureVersion: context.allureVersion,
       reportFiles: context.reportFiles,
-      sharedAssetsFiles: context.sharedAssetsFiles,
+      sharedReportFiles: context.sharedReportFiles,
       reportDataFiles,
       requiredAssetFeatures: !this.#retainAllAssets
         ? collectChartAssetFeatures(this.options.layout ?? defaultChartsConfig)
