@@ -1,9 +1,17 @@
-import type { GlobalAttachmentLink, TestStepResult } from "@allurereport/core-api";
-import type { PluginGlobals, ReportTestResult } from "@allurereport/plugin-api";
+import type {
+  AttachmentTestStepResult,
+  GlobalAttachmentLink,
+  TestFixtureResult,
+  TestResult,
+  TestStepResult,
+} from "@allurereport/core-api";
+import type { AllureStore, PluginGlobals, ReportTestResult, TestResultRelatedData } from "@allurereport/plugin-api";
 import { feature, story } from "allure-js-commons";
 import { beforeEach, expect, it } from "vite-plus/test";
 
-import { collectViewerAssetFeatures } from "../src/assetRequirements.js";
+import { collectViewerAssetFeatures, viewerAssetSources } from "../src/assetRequirements.js";
+import { generateTestResults } from "../src/generators.js";
+import type { AwesomeDataWriter } from "../src/writer.js";
 
 beforeEach(async () => {
   await feature("selective-single-file-assets");
@@ -94,4 +102,57 @@ it.each([
   ["environment error", { errors: [], attachments: [], errorsByEnv: { prod: [comparison] } }],
 ])("retains comparison assets when only %s requires them", (_name, globals) => {
   expect(collectViewerAssetFeatures([empty], [], globals)).toEqual(["error-diff"]);
+});
+
+it("finds the same features in the store data as in the converted results it becomes", async () => {
+  const fixture = (type: TestFixtureResult["type"], contentType: string): TestFixtureResult => ({
+    id: `fixture-${type}`,
+    testResultIds: ["tr-1"],
+    type,
+    name: type,
+    status: "passed",
+    steps: [attachment(contentType)],
+    sourceMetadata: { readerId: "test", metadata: {} },
+  });
+  const testResult = {
+    id: "tr-1",
+    name: "test",
+    status: "failed",
+    labels: [],
+    links: [],
+    parameters: [],
+    steps: [{ type: "step", name: "nested", status: "passed", parameters: [], steps: [attachment("text/markdown")] }],
+    sourceMetadata: { readerId: "test", metadata: {} },
+  } as unknown as TestResult;
+  const retry = {
+    ...testResult,
+    id: "tr-0",
+    steps: [attachment("application/vnd.allure.diagrams.mermaid")],
+  } as unknown as TestResult;
+  const related: TestResultRelatedData = {
+    attachmentsByTrId: new Map([
+      ["tr-1", [(attachment("application/vnd.allure.http+json") as AttachmentTestStepResult).link]],
+    ]),
+    fixturesByTrId: new Map([["tr-1", [fixture("before", "text/html"), fixture("after", "text/csv")]]]),
+    historyByTrId: new Map([["tr-1", [{ id: "old", name: "test", status: "failed", url: "", error: comparison }]]]),
+    resolutionIssuesByTrId: new Map(),
+    retriesByTrId: new Map([["tr-1", [retry]]]),
+  };
+  const converted = await generateTestResults({} as AwesomeDataWriter, {} as AllureStore, [testResult], {
+    pluginId: "awesome",
+    related,
+  });
+  const fromStore = collectViewerAssetFeatures(viewerAssetSources([testResult], related), [], globals);
+
+  // one feature from each part: nested step, setup, teardown, retry, test attachments and history
+  expect(fromStore).toEqual([
+    "attachment-code",
+    "attachment-html",
+    "attachment-http",
+    "attachment-markdown",
+    "attachment-mermaid",
+    "attachment-table",
+    "error-diff",
+  ]);
+  expect(collectViewerAssetFeatures(converted, [], globals)).toEqual(fromStore);
 });

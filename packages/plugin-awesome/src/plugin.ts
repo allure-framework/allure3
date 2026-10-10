@@ -26,7 +26,7 @@ import { preciseTreeLabels } from "@allurereport/plugin-api";
 import { generateHistoryDataPoints } from "@allurereport/plugin-api/internal/report";
 import { collectChartAssetFeatures, validateChartsOptions } from "@allurereport/web-commons";
 
-import { collectViewerAssetFeatures } from "./assetRequirements.js";
+import { collectViewerAssetFeatures, viewerAssetSources } from "./assetRequirements.js";
 import { applyCategoriesToTestResults, generateCategories } from "./categories.js";
 import {
   generateAllCharts,
@@ -417,7 +417,8 @@ export class AwesomePlugin implements Plugin {
           ? [
               ...chartFeatures,
               ...(hasMetrics ? ["chart-metrics-timeline"] : []),
-              ...collectViewerAssetFeatures(convertedTrs, attachments, globals),
+              // the converted results compute steps, fixtures and history on every read: scan their sources
+              ...collectViewerAssetFeatures(viewerAssetSources(allTrs, related), attachments, globals),
             ]
           : undefined,
       }),
