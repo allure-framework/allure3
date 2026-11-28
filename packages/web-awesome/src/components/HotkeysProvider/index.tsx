@@ -73,6 +73,12 @@ const TEST_RESULT_OVERVIEW_NAV_KEYS = new Set(["ArrowUp", "ArrowDown"]);
 const TEST_RESULT_OVERVIEW_NAV_CODES = new Set(["KeyJ", "KeyK"]);
 
 const shouldSuppressHotkeyScroll = (event: KeyboardEvent, activeScope: HotkeyScope): boolean => {
+  // With Ctrl, Cmd or Alt held, a key is a browser shortcut (copy, select all, find, back), not a
+  // navigation key. Shift still counts as navigation: "+" needs it on most keyboard layouts.
+  if (event.ctrlKey || event.metaKey || event.altKey) {
+    return false;
+  }
+
   if (
     activeScope === "tree" &&
     isHotkeyScopeActive("tree") &&
