@@ -48,7 +48,7 @@
     "@allurereport/reader-api": "workspace:*",
     "@allurereport/service": "workspace:*",
     "@allurereport/summary": "workspace:*",
-    "glob": "^13.0.6",
+    "glob": "^14.0.7",
     "handlebars": "^4.7.10",
     "node-stream-zip": "^1.16.0",
     "p-limit": "^7.3.3",
