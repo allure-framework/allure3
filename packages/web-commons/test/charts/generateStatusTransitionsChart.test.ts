@@ -51,6 +51,23 @@ beforeEach(async () => {
 });
 
 describe("generateStatusTransitionsChart", () => {
+  it.each([2, 3])("retains a legacy historical fix when the comparison limit is %i", (limit) => {
+    const chart = generateStatusTransitionsChart({
+      options: { type: ChartType.StatusTransitions, limit },
+      storeData: {
+        historyDataPoints: [
+          point("fixed", 300, { example: historical("example", "passed") }),
+          point("ignored", 200, { example: historical("example", "skipped") }),
+          point("failed", 100, { example: historical("example", "failed") }),
+        ],
+        testResults: [current("example", "passed", 400)],
+        statistic: { total: 1, passed: 1 },
+      },
+    });
+    expect(chart.data).toHaveLength(limit);
+    expect(chart.data.find((row) => row.id === "fixed")?.fixed).toBe(1);
+  });
+
   it.each(["passed", "failed", "broken"] as const)(
     "does not infer a transition to %s from an ignored-only history window",
     (status) => {

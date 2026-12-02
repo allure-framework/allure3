@@ -85,15 +85,16 @@
       "comparisonCount_few": "استنادًا إلى {{count, number}} مقارنات",
       "comparisonCount_many": "استنادًا إلى {{count, number}} مقارنة",
       "comparisonCount_other": "استنادًا إلى {{count, number}} مقارنة",
-      "growthRate": "{{value}} اختبار لكل تشغيل",
-      "statusRate": "{{value}} انتقالًا صافيًا لكل تشغيل",
+      "growthRate": "الاختبارات لكل تشغيل: {{value}}",
+      "statusRate": "صافي تغيّرات الحالة لكل تشغيل: {{value}}",
       "perRunShift": "يتغير صافي التغير بمقدار {{value}} في كل تشغيل",
       "netChange": "صافي التغير في هذا التشغيل",
       "cumulativeChange": "صافي التغير التراكمي",
       "observed": "القيمة الفعلية",
       "estimate": "تقدير الاتجاه",
       "number": "{{value, number(signDisplay: exceptZero)}}",
-      "smallNumber": "{{value, number(signDisplay: exceptZero; maximumSignificantDigits: 3)}}"
+      "smallNumber": "{{value, number(signDisplay: exceptZero; maximumSignificantDigits: 3)}}",
+      "noChanges": "لا تغييرات"
     },
     "statusTransitions": {
       "title": "انتقالات الحالة",
@@ -167,7 +168,6 @@
       "tooltips": {
         "newTests": "اختبارات جديدة",
         "removedTests": "اختبارات محذوفة",
-        "noChanges": "لا تغييرات",
         "number": "{{value, number}}",
         "statusCount": "{{status}}: {{count}}",
         "current": "أحدث تقرير ({{timestamp, timestamp_long_no_seconds}})",

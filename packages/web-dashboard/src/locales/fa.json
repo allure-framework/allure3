@@ -1,0 +1,291 @@
+{
+  "controls": {
+    "backToOverview": "بازگشت به نمای کلی"
+  },
+  "statuses": {
+    "passed": "موفق",
+    "failed": "ناموفق",
+    "broken": "خراب",
+    "skipped": "ردشده",
+    "unknown": "نامشخص",
+    "total": "کل"
+  },
+  "empty": {
+    "no-results": "نتیجه‌ای نیست",
+    "no-history-results": "اطلاعاتی از تاریخچه موجود نیست"
+  },
+  "severity": {
+    "blocker": "مسدودکننده",
+    "critical": "بحرانی",
+    "normal": "عادی",
+    "minor": "جزئی",
+    "trivial": "ناچیز"
+  },
+  "environments": {
+    "environment_one": "محیط",
+    "environment_other": "محیط‌ها",
+    "all": "همه"
+  },
+  "charts": {
+    "trend": {
+      "title": "نمودار روند: {{type}}",
+      "type": {
+        "status": "وضعیت",
+        "severity": "شدت"
+      }
+    },
+    "currentStatus": {
+      "title": "وضعیت فعلی",
+      "status": {
+        "passed": "$t(statuses:passed, capitalize)",
+        "failed": "$t(statuses:failed, capitalize)",
+        "broken": "$t(statuses:broken, capitalize)",
+        "skipped": "$t(statuses:skipped, capitalize)",
+        "unknown": "$t(statuses:unknown, capitalize)"
+      },
+      "percentage": "{{percentage}}٪",
+      "of": "از {{total}}",
+      "total": "کل",
+      "tests": {
+        "new_zero": "تست جدیدی نیست",
+        "new_one": "{{count}} تست جدید",
+        "new_other": "{{count}} تست جدید",
+        "flaky_zero": "تست ناپایداری نیست",
+        "flaky_one": "{{count}} تست ناپایدار",
+        "flaky_other": "{{count}} تست ناپایدار",
+        "retries_zero": "تست تکرارشده‌ای نیست",
+        "retries_one": "{{count}} تست تکرارشده",
+        "retries_other": "{{count}} تست تکرارشده"
+      }
+    },
+    "statusDynamics": {
+      "title": "روند وضعیت‌ها",
+      "status": {
+        "passed": "$t(statuses:passed, capitalize)",
+        "failed": "$t(statuses:failed, capitalize)",
+        "broken": "$t(statuses:broken, capitalize)",
+        "skipped": "$t(statuses:skipped, capitalize)",
+        "unknown": "$t(statuses:unknown, capitalize)"
+      },
+      "no-history": "$t(empty:no-history-results)",
+      "no-results": "$t(empty:no-results)",
+      "tooltips": {
+        "current": "آخرین گزارش ({{timestamp, timestamp_long_no_seconds}})",
+        "history": "گزارش {{timestamp, timestamp_long_no_seconds}}"
+      },
+      "ticks": {
+        "current": "آخرین",
+        "history": "{{timestamp, timestamp_date}}"
+      }
+    },
+    "trendDetails": {
+      "comparisonCount": "بر اساس {{count, number}} مقایسه",
+      "growthRate": "{{value}} آزمون در هر اجرا",
+      "statusRate": "{{value}} تغییر وضعیت خالص در هر اجرا",
+      "perRunShift": "تغییر خالص در هر اجرا {{value}} جابه‌جا می‌شود",
+      "netChange": "تغییر خالص این اجرا",
+      "cumulativeChange": "تغییر خالص تجمعی",
+      "observed": "مشاهده‌شده",
+      "estimate": "برآورد روند",
+      "number": "{{value, number(signDisplay: exceptZero)}}",
+      "smallNumber": "{{value, number(signDisplay: exceptZero; maximumSignificantDigits: 3)}}",
+      "noChanges": "بدون تغییر"
+    },
+    "statusTransitions": {
+      "title": "تغییرات وضعیت",
+      "legend": {
+        "cumulativeTrend": "روند تجمعی",
+        "diffTrend": "روند تغییر در هر اجرا"
+      },
+      "transitions": {
+        "new": "$t(transitions:new, capitalize)",
+        "fixed": "$t(transitions:fixed, capitalize)",
+        "regressed": "$t(transitions:regressed, capitalize)",
+        "malfunctioned": "$t(transitions:malfunctioned, capitalize)"
+      },
+      "no-history": "$t(empty:no-history-results)",
+      "no-results": "$t(empty:no-results)",
+      "tooltips": {
+        "current": "آخرین گزارش ({{timestamp, timestamp_long_no_seconds}})",
+        "history": "گزارش {{timestamp, timestamp_long_no_seconds}}"
+      },
+      "ticks": {
+        "current": "آخرین",
+        "history": "{{timestamp, timestamp_date}}"
+      }
+    },
+    "durations": {
+      "title": "هیستوگرام مدت اجرا بر اساس {{groupBy}}",
+      "title_none": "هیستوگرام مدت اجرا",
+      "no-results": "$t(empty:no-results)",
+      "groupBy": {
+        "none": "هیچ‌کدام",
+        "layer": "لایه"
+      },
+      "ticks": {
+        "durationRange": "{{from, format_duration}} - {{to, format_duration}}"
+      },
+      "tooltips": {
+        "durationRange": "{{from, format_duration}} - {{to, format_duration}}"
+      },
+      "legend": {
+        "value": "{{value}}",
+        "total": "تعداد تست‌ها"
+      }
+    },
+    "stabilityDistribution": {
+      "title": "توزیع پایداری",
+      "no-results": "$t(empty:no-results)",
+      "legend": {
+        "stabilityRate": "نرخ پایداری"
+      }
+    },
+    "testBaseGrowthDynamics": {
+      "title": "روند رشد مجموعه‌ی تست‌ها",
+      "status": {
+        "newpassed": "$t(statuses:passed) جدید",
+        "newfailed": "$t(statuses:failed) جدید",
+        "newbroken": "$t(statuses:broken) جدید",
+        "newskipped": "$t(statuses:skipped) جدید",
+        "newunknown": "$t(statuses:unknown) جدید",
+        "removedpassed": "$t(statuses:passed) حذف‌شده",
+        "removedfailed": "$t(statuses:failed) حذف‌شده",
+        "removedbroken": "$t(statuses:broken) حذف‌شده",
+        "removedskipped": "$t(statuses:skipped) حذف‌شده",
+        "removedunknown": "$t(statuses:unknown) حذف‌شده"
+      },
+      "legend": {
+        "cumulativeTrend": "روند تجمعی",
+        "diffTrend": "روند تغییر در هر اجرا"
+      },
+      "no-history": "$t(empty:no-history-results)",
+      "no-results": "$t(empty:no-results)",
+      "tooltips": {
+        "newTests": "تست‌های جدید",
+        "removedTests": "تست‌های حذف‌شده",
+        "number": "{{value, number}}",
+        "statusCount": "{{status}}: {{count}}",
+        "current": "آخرین گزارش ({{timestamp, timestamp_long_no_seconds}})",
+        "history": "گزارش {{timestamp, timestamp_long_no_seconds}}"
+      },
+      "ticks": {
+        "current": "آخرین",
+        "history": "{{timestamp, timestamp_date}}"
+      }
+    },
+    "statusAgePyramid": {
+      "title": "هرم سن وضعیت‌ها",
+      "status": {
+        "passed": "$t(statuses:passed, capitalize)",
+        "failed": "$t(statuses:failed, capitalize)",
+        "broken": "$t(statuses:broken, capitalize)",
+        "skipped": "$t(statuses:skipped, capitalize)",
+        "unknown": "$t(statuses:unknown, capitalize)"
+      },
+      "no-history": "$t(empty:no-history-results)",
+      "no-results": "$t(empty:no-results)",
+      "tooltips": {
+        "current": "آخرین گزارش ({{timestamp, timestamp_long_no_seconds}})",
+        "history": "گزارش {{timestamp, timestamp_long_no_seconds}}"
+      },
+      "ticks": {
+        "current": "آخرین",
+        "history": "{{timestamp, timestamp_date}}"
+      }
+    },
+    "trSeverities": {
+      "title": "نتایج تست بر اساس شدت",
+      "no-results": "$t(empty:no-results)",
+      "status": {
+        "passed": "$t(statuses:passed, capitalize)",
+        "failed": "$t(statuses:failed, capitalize)",
+        "broken": "$t(statuses:broken, capitalize)",
+        "skipped": "$t(statuses:skipped, capitalize)",
+        "unknown": "$t(statuses:unknown, capitalize)"
+      },
+      "severity": {
+        "blocker": "$t(severity:blocker, capitalize)",
+        "critical": "$t(severity:critical, capitalize)",
+        "normal": "$t(severity:normal, capitalize)",
+        "minor": "$t(severity:minor, capitalize)",
+        "trivial": "$t(severity:trivial, capitalize)",
+        "unset": "بدون شدت"
+      }
+    },
+    "durationDynamics": {
+      "title": "روند مدت اجرا",
+      "durations": {
+        "sequential": "مدت ترتیبی",
+        "duration": "مدت تست",
+        "speedup": "افزایش سرعت"
+      },
+      "no-results": "$t(empty:no-results)",
+      "tooltips": {
+        "current": "آخرین گزارش ({{timestamp, timestamp_long_no_seconds}})",
+        "history": "گزارش {{timestamp, timestamp_long_no_seconds}}"
+      },
+      "ticks": {
+        "current": "آخرین",
+        "history": "{{timestamp, timestamp_date}}"
+      },
+      "legend": {
+        "duration": "{{duration, format_duration}}",
+        "speedup": "{{speedup}}x"
+      }
+    },
+    "successRate": {
+      "successRate": "نرخ موفقیت: {{rate}}",
+      "successRateDescription": "بر اساس تست‌های موفق، ناموفق و خراب محاسبه می‌شود. تست‌های ردشده و نامشخص حساب نمی‌شوند.",
+      "noResults": "هیچ نتیجه‌ی تستی وجود ندارد.",
+      "noEligibleResults": "هیچ تست موفق، ناموفق یا خرابی وجود ندارد. تست‌های ردشده و نامشخص در نرخ موفقیت حساب نمی‌شوند.",
+      "notAvailable": "ناموجود",
+      "slice_one": "{{count}} تست ({{percent}}٪ از کل تست‌ها)",
+      "slice_other": "{{count}} تست ({{percent}}٪ از کل تست‌ها)",
+      "slice": "{{count}} تست ({{percent}}٪ از کل تست‌ها)",
+      "layer": "لایه: {{layer}}",
+      "statusSlice": "{{count}} {{status}} ({{percent}}٪ از کل تست‌ها)"
+    },
+    "retry": "تلاش دوباره",
+    "loadError": "بارگذاری نمودار ناموفق بود",
+    "durationTrend": {
+      "title": "روند مدت اجرا",
+      "duration": "مدت",
+      "value": "{{duration, format_duration}}"
+    },
+    "retriesTrend": {
+      "title": "روند تکرارها",
+      "run": "تست‌ها",
+      "retry": "تکرارها"
+    },
+    "categoriesTrend": {
+      "title": "روند دسته‌بندی‌ها"
+    },
+    "runTrend": {
+      "empty": "چیزی برای نمایش وجود ندارد",
+      "tooltips": {
+        "current": "آخرین گزارش ({{timestamp, timestamp_long_no_seconds}})",
+        "history": "گزارش {{timestamp, timestamp_long_no_seconds}}"
+      },
+      "ticks": {
+        "current": "آخرین",
+        "history": "{{timestamp, timestamp_date}}"
+      }
+    }
+  },
+  "transitions": {
+    "description": {
+      "new": "اولین بار است که این نتیجه‌ی تست در گزارش آمده",
+      "fixed": "تستی که قبلاً «ناموفق» یا «خراب» بوده و الان «موفق» است",
+      "regressed": "تستی که قبلاً «موفق» یا «خراب» بوده و الان «ناموفق» است",
+      "malfunctioned": "تستی که قبلاً «موفق» یا «ناموفق» بوده و الان «خراب» است"
+    },
+    "new": "جدید",
+    "fixed": "رفع‌شده",
+    "regressed": "پسرفت‌کرده",
+    "malfunctioned": "دچار اختلال"
+  },
+  "ui": {
+    "at": "در",
+    "generatedAt": "تولیدشده در {{timestamp, timestamp_long}}"
+  }
+}

@@ -385,7 +385,8 @@
       "observed": "مشاهده‌شده",
       "estimate": "برآورد روند",
       "number": "{{value, number(signDisplay: exceptZero)}}",
-      "smallNumber": "{{value, number(signDisplay: exceptZero; maximumSignificantDigits: 3)}}"
+      "smallNumber": "{{value, number(signDisplay: exceptZero; maximumSignificantDigits: 3)}}",
+      "noChanges": "بدون تغییر"
     },
     "statusTransitions": {
       "title": "تغییرات وضعیت",
@@ -459,7 +460,6 @@
       "tooltips": {
         "newTests": "تست‌های جدید",
         "removedTests": "تست‌های حذف‌شده",
-        "noChanges": "بدون تغییر",
         "number": "{{value, number}}",
         "statusCount": "{{status}}: {{count}}",
         "current": "آخرین گزارش ({{timestamp, timestamp_long_no_seconds}})",

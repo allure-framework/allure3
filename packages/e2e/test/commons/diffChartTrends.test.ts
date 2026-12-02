@@ -57,6 +57,7 @@ const expectTrendComparison = async (tooltip: Locator, metric: string, observed:
 };
 
 let report: ReportBootstrap;
+let edgeReport: ReportBootstrap;
 let extremeReport: ReportBootstrap;
 let longHistoryReport: ReportBootstrap;
 
@@ -98,6 +99,25 @@ test.beforeAll(async () => {
     reportConfig: reportConfig([
       { type: ChartType.StatusTransitions, limit: 3 },
       { type: ChartType.TestBaseGrowthDynamics, limit: 3 },
+    ]),
+  });
+
+  const existing = { name: "A", fullName: "A", historyId: "A", status: Status.FAILED };
+  edgeReport = await bootstrapReport({
+    history: [1, 2].map((day) =>
+      makeHistoryItem({
+        timestamp: dayInOctober(day),
+        testResults: makeHistoryTestResults([makeTestResult(existing)]),
+      }),
+    ),
+    testResults: [
+      { ...existing, status: Status.PASSED },
+      { name: "B", fullName: "B", historyId: "B", status: Status.PASSED },
+    ],
+    reportConfig: reportConfig([
+      { type: ChartType.StatusTransitions, limit: 1 },
+      { type: ChartType.TestBaseGrowthDynamics, statuses: ["passed", "passed"], limit: 1 },
+      { type: ChartType.TestBaseGrowthDynamics, statuses: ["broken"] },
     ]),
   });
 
@@ -154,7 +174,12 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
-  await Promise.all([report?.shutdown(), extremeReport?.shutdown(), longHistoryReport?.shutdown()]);
+  await Promise.all([
+    report?.shutdown(),
+    extremeReport?.shutdown(),
+    longHistoryReport?.shutdown(),
+    edgeReport?.shutdown(),
+  ]);
 });
 
 for (const frontend of ["awesome", "dashboard"] as const) {
@@ -296,6 +321,48 @@ for (const frontend of ["awesome", "dashboard"] as const) {
     }
   });
 
+  test(`${frontend} shows a single comparison and identifies an unchanged window`, async ({ page }) => {
+    await page.goto(reportUrl(frontend, edgeReport));
+    const charts = page.locator(chartSelector);
+    await expect(charts).toHaveCount(2);
+    await expect(page.getByText("No changes", { exact: true })).toBeVisible();
+    await expect(charts.getByTestId("trend-line")).toHaveCount(0);
+    const tooltip = page.getByRole("tooltip");
+    await charts.first().getByTestId("hover-rect").hover();
+    await expect(tooltip).toContainText(/Fixed\s*1/i);
+    await charts.last().getByTestId("hover-rect").hover();
+    await expect(tooltip.getByText(/^passed: 1$/i)).toHaveCount(1);
+    await expect(tooltip).not.toContainText("Trend estimate");
+  });
+
+  test(`${frontend} dismisses the active comparison tooltip across charts`, async ({ page }) => {
+    await page.goto(reportUrl(frontend, report));
+    const charts = page.locator(chartSelector);
+    const first = charts.first().getByTestId("hover-rect").last();
+    const second = charts.last().getByTestId("hover-rect").last();
+    const tooltip = page.getByRole("tooltip");
+    await first.focus();
+    await expect(tooltip).toHaveCount(1);
+    await second.hover();
+    await expect(tooltip).toHaveCount(1);
+    await expect(tooltip).toContainText("New tests");
+    await page.mouse.move(1, 1);
+    await expect(first).toBeFocused();
+    await expect(tooltip).toHaveCount(1);
+    await expect(tooltip).toContainText(/Fixed\s*2/i);
+    await second.hover();
+    await expect(tooltip).toContainText("New tests");
+    await page.keyboard.press("Escape");
+    await expect(tooltip).toHaveCount(0);
+    await page.mouse.move(1, 1);
+    await expect(tooltip).toHaveCount(0);
+    await first.blur();
+    await first.hover();
+    await expect(tooltip).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(tooltip).toHaveCount(0);
+  });
+
   test(`${frontend} keeps 60 distinct comparisons accessible at 320 px`, async ({ page }) => {
     await feature("diff-chart-trends");
     await page.setViewportSize({ width: 320, height: 850 });
@@ -346,7 +413,7 @@ for (const frontend of ["awesome", "dashboard"] as const) {
         await expect(chart.getByTestId("trend-line")).toHaveCount(2);
         const summary = chart.getByTestId("trend-summary");
         await expect(summary).toContainText("Based on 3 comparisons");
-        await expect(summary).toContainText(index === 0 ? "+1.5 net transitions per run" : "+1 tests per run");
+        await expect(summary).toContainText(index === 0 ? "Net transitions per run: +1.5" : "Tests per run: +1");
         await expect(summary).toContainText(
           index === 0 ? "Net change shifts by +1 each run" : "Net change shifts by +0.5 each run",
         );

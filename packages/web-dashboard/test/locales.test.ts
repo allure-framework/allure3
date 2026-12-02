@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { AVAILABLE_LOCALES } from "@allurereport/web-commons";
 import { attachment, epic, feature, label, story, step } from "allure-js-commons";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
@@ -74,8 +75,7 @@ it("defines the generated footer label and date separator in every dashboard loc
 });
 
 it("defines diff trend summaries and comparisons in every locale", () => {
-  const localeFiles = readdirSync(localesDir).filter((file) => file.endsWith(".json"));
-  expect(localeFiles.length).toBeGreaterThan(0);
+  const localeFiles = new Set(AVAILABLE_LOCALES.map((locale) => `${locale === "en-iso" ? "en" : locale}.json`));
   for (const file of localeFiles) {
     const { charts } = JSON.parse(readFileSync(join(localesDir, file), "utf8"));
     for (const value of [
@@ -89,7 +89,7 @@ it("defines diff trend summaries and comparisons in every locale", () => {
       charts.trendDetails?.estimate,
       charts.testBaseGrowthDynamics?.tooltips?.newTests,
       charts.testBaseGrowthDynamics?.tooltips?.removedTests,
-      charts.testBaseGrowthDynamics?.tooltips?.noChanges,
+      charts.trendDetails?.noChanges,
       charts.testBaseGrowthDynamics?.tooltips?.number,
       charts.testBaseGrowthDynamics?.tooltips?.statusCount,
     ]) {

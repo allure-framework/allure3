@@ -313,7 +313,8 @@
       "observed": "实际值",
       "estimate": "趋势估计",
       "number": "{{value, number(signDisplay: exceptZero)}}",
-      "smallNumber": "{{value, number(signDisplay: exceptZero; maximumSignificantDigits: 3)}}"
+      "smallNumber": "{{value, number(signDisplay: exceptZero; maximumSignificantDigits: 3)}}",
+      "noChanges": "没有变化"
     },
     "statusTransitions": {
       "title": "状态转换",
@@ -387,7 +388,6 @@
       "tooltips": {
         "newTests": "新增测试",
         "removedTests": "移除的测试",
-        "noChanges": "没有变化",
         "number": "{{value, number}}",
         "statusCount": "{{status}}: {{count}}",
         "current": "最新报告 ({{timestamp, timestamp_long_no_seconds}})",

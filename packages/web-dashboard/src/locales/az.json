@@ -88,7 +88,8 @@
       "observed": "Faktiki dəyər",
       "estimate": "Trend qiyməti",
       "number": "{{value, number(signDisplay: exceptZero)}}",
-      "smallNumber": "{{value, number(signDisplay: exceptZero; maximumSignificantDigits: 3)}}"
+      "smallNumber": "{{value, number(signDisplay: exceptZero; maximumSignificantDigits: 3)}}",
+      "noChanges": "Dəyişiklik yoxdur"
     },
     "statusTransitions": {
       "title": "Status keçidləri",
@@ -162,7 +163,6 @@
       "tooltips": {
         "newTests": "Yeni testlər",
         "removedTests": "Silinmiş testlər",
-        "noChanges": "Dəyişiklik yoxdur",
         "number": "{{value, number}}",
         "statusCount": "{{status}}: {{count}}",
         "current": "Son hesabat ({{timestamp, timestamp_long_no_seconds}})",

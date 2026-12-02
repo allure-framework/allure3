@@ -2,9 +2,9 @@ import type { BarCustomLayerProps, BarDatum, BarSvgProps, ComputedBarDatum } fro
 import { useMotionConfig } from "@nivo/core";
 import { animated, useSpring } from "@react-spring/web";
 import toNumber from "lodash/toNumber.js";
-import { createContext, createElement, type JSX } from "preact";
+import { createContext, createElement } from "preact";
 import { createPortal } from "preact/compat";
-import { useCallback, useContext, useId, useMemo, useRef } from "preact/hooks";
+import { useCallback, useContext, useEffect, useId, useMemo } from "preact/hooks";
 
 import { useTooltip } from "@/components/Charts/hooks/useTooltip";
 
@@ -56,6 +56,17 @@ export const getRadius = (size: number) => {
   return 0;
 };
 
+// A keyboard-focused comparison and a pointer over a different chart share one visible tooltip.
+let dismissActiveBarTooltip: (() => void) | undefined;
+let focusedBarTooltip: { target: Element; dismiss: () => void; restore: () => void } | undefined;
+
+const activateBarTooltip = (dismiss: () => void) => {
+  if (dismissActiveBarTooltip !== dismiss) {
+    dismissActiveBarTooltip?.();
+    dismissActiveBarTooltip = dismiss;
+  }
+};
+
 export const BarChartItemHoverLayer = <T extends BarDatum>(
   props: Omit<BarCustomLayerProps<T>, "tooltip"> & {
     tooltip: (props: BarChartTooltipProps<T>) => any;
@@ -83,17 +94,40 @@ export const BarChartItemHoverLayer = <T extends BarDatum>(
         .reduce((acc, [, val]) => acc + toNumber(val ?? 0), 0) > 0,
   } = props;
   const tooltipId = useId();
-  const focusedRun = useRef<{ target: Element; value: T }>();
-  const restoreFocusedRun = () => {
-    const run = focusedRun.current;
-    if (run?.target === document.activeElement) {
-      void handleShowTooltip(run.target, run.value);
-    }
-  };
   const isInverted = layout === "horizontal";
   const { handleShowTooltip, isVisible, handleHideTooltip, tooltipRef, data } = useTooltip<T>(
     isInverted ? "bottom" : "left",
   );
+  const [, setHoverState] = useBarChartState();
+  const dismiss = useCallback(() => {
+    handleHideTooltip();
+    setHoverState(undefined);
+  }, [handleHideTooltip, setHoverState]);
+  const show = (target: Element, value: T) => {
+    activateBarTooltip(dismiss);
+    void handleShowTooltip(target, value);
+  };
+  useEffect(() => {
+    if (!isVisible) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && dismissActiveBarTooltip === dismiss) {
+        focusedBarTooltip = undefined;
+        dismiss();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [dismiss, isVisible]);
+  useEffect(
+    () => () => {
+      if (dismissActiveBarTooltip === dismiss) dismissActiveBarTooltip = undefined;
+      if (focusedBarTooltip?.dismiss === dismiss) focusedBarTooltip = undefined;
+    },
+    [dismiss],
+  );
+  const restoreFocusedRun = () => {
+    if (focusedBarTooltip?.target === document.activeElement) focusedBarTooltip.restore();
+  };
   const { animate, config: motionConfig } = useMotionConfig();
 
   const { opacity: tooltipOpacity } = useSpring({
@@ -126,7 +160,7 @@ export const BarChartItemHoverLayer = <T extends BarDatum>(
   const heightDiff = height - firstBar.height;
 
   return (
-    <animated.g data-testid="hover-layer" onMouseLeave={inspectionLabel ? restoreFocusedRun : undefined}>
+    <animated.g data-testid="hover-layer" onMouseLeave={restoreFocusedRun}>
       {bars.map((bar, index) => {
         const x = bar.x - diff / 2;
         const y = bar.y - heightDiff / 2;
@@ -153,11 +187,22 @@ export const BarChartItemHoverLayer = <T extends BarDatum>(
             onInspectionFocus={
               inspectionLabel
                 ? (target) => {
-                    focusedRun.current = target ? { target, value: bar.data.data } : undefined;
+                    if (target) {
+                      focusedBarTooltip = {
+                        target,
+                        dismiss,
+                        restore: () => {
+                          setHoverState(String(bar.data.data[indexBy]));
+                          show(target, bar.data.data);
+                        },
+                      };
+                    } else if (focusedBarTooltip?.dismiss === dismiss) {
+                      focusedBarTooltip = undefined;
+                    }
                   }
                 : undefined
             }
-            onTooltipShow={handleShowTooltip}
+            onTooltipShow={show}
             onTooltipHide={handleHideTooltip}
             onClick={onBarClick}
           />
@@ -293,24 +338,13 @@ const BarChartItemHoverArea = <T extends BarDatum>({
       height={height}
       fill={animatedFill}
       style={onClick ? { cursor: "pointer" } : undefined}
-      onMouseMove={isInteractive ? handleTooltip : undefined}
+      onMouseMove={isInteractive && !tooltipLabel ? handleTooltip : undefined}
       onMouseEnter={isInteractive ? handleMouseEnter : undefined}
       onMouseLeave={isInteractive ? handleMouseLeave : undefined}
       tabindex={isInteractive && tooltipLabel ? 0 : undefined}
       aria-label={tooltipLabel}
       aria-describedby={tooltipLabel ? describedBy : undefined}
       onClick={isInteractive && (onClick || tooltipLabel) ? handleClick : undefined}
-      onKeyDown={
-        tooltipLabel
-          ? (event: JSX.TargetedKeyboardEvent<SVGRectElement>) => {
-              if (event.key === "Escape") {
-                onInspectionFocus?.(null);
-                onTooltipHide();
-                setHoverState(undefined);
-              }
-            }
-          : undefined
-      }
       onFocus={isInteractive && isFocusable ? handleFocus : undefined}
       onBlur={isInteractive && isFocusable ? handleBlur : undefined}
     />

@@ -307,15 +307,16 @@
       "comparisonCount_one": "Com base em {{count, number}} comparação",
       "comparisonCount_many": "Com base em {{count, number}} comparações",
       "comparisonCount_other": "Com base em {{count, number}} comparações",
-      "growthRate": "{{value}} testes por execução",
-      "statusRate": "{{value}} transições líquidas por execução",
+      "growthRate": "Testes por execução: {{value}}",
+      "statusRate": "Transições líquidas por execução: {{value}}",
       "perRunShift": "A variação líquida muda em {{value}} a cada execução",
       "netChange": "Variação líquida nesta execução",
       "cumulativeChange": "Variação líquida acumulada",
       "observed": "Observado",
       "estimate": "Estimativa da tendência",
       "number": "{{value, number(signDisplay: exceptZero)}}",
-      "smallNumber": "{{value, number(signDisplay: exceptZero; maximumSignificantDigits: 3)}}"
+      "smallNumber": "{{value, number(signDisplay: exceptZero; maximumSignificantDigits: 3)}}",
+      "noChanges": "Sem alterações"
     },
     "statusTransitions": {
       "title": "Transições de status",
@@ -389,7 +390,6 @@
       "tooltips": {
         "newTests": "Novos testes",
         "removedTests": "Testes removidos",
-        "noChanges": "Sem alterações",
         "number": "{{value, number}}",
         "statusCount": "{{status}}: {{count}}",
         "current": "Último relatório ({{timestamp, timestamp_long_no_seconds}})",

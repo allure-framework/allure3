@@ -59,14 +59,14 @@ export const StatusTransitionsChartWidget: FunctionalComponent<Props> = (props) 
       {
         id: "cumulativeTrend",
         label: i18n("legend.cumulativeTrend"),
-        color: "var(--color-chart-categorical-9)",
+        color: "var(--color-chart-trend-cumulative)",
         type: "point",
         lineStyle: "solid",
       },
       {
         id: "diffTrend",
         label: i18n("legend.diffTrend"),
-        color: "var(--color-chart-categorical-10)",
+        color: "var(--color-chart-trend-per-run)",
         type: "point",
         lineStyle: "dashed",
       },
@@ -75,20 +75,13 @@ export const StatusTransitionsChartWidget: FunctionalComponent<Props> = (props) 
   );
 
   const isChartEmpty = chartData.every((item) => item.fixed === 0 && item.regressed === 0 && item.malfunctioned === 0);
-  // No data at all
   if (!currentData || isChartEmpty) {
     return (
       <Widget title={title}>
-        <EmptyView title={i18n("no-results")} icon={allureIcons.lineChartsBarChartSquare} />
-      </Widget>
-    );
-  }
-
-  // We have data only for current run, but no history
-  if (data.length < 2) {
-    return (
-      <Widget title={title}>
-        <EmptyView title={i18n("no-history")} icon={allureIcons.lineChartsBarChartSquare} />
+        <EmptyView
+          title={i18n(currentData ? "trendDetails.noChanges" : "no-history")}
+          icon={allureIcons.lineChartsBarChartSquare}
+        />
       </Widget>
     );
   }

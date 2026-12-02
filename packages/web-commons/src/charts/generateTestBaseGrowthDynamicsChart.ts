@@ -35,28 +35,20 @@ export const generateTestBaseGrowthDynamicsChart = (props: {
 }): TestBaseGrowthDynamicsChartData => {
   const { options, storeData } = props;
   const { limit = DEFAULT_CHART_HISTORY_LIMIT, statuses = DEFAULT_STATUSES } = options;
-  const { historyDataPoints, testResults } = storeData;
+  const { testResults } = storeData;
+  const historyDataPoints = [...storeData.historyDataPoints].sort((a, b) => b.timestamp - a.timestamp);
   const lookupHistoryTestResult = createHistoryTestResultLookup(storeData.allTestResults ?? testResults);
 
   const currentReportTimestamp = testResults.reduce((acc, testResult) => Math.max(acc, testResult.stop ?? 0), 0);
-  const statusList = statuses.length > 0 ? statuses : DEFAULT_STATUSES;
+  const statusList = statuses.length > 0 ? [...new Set(statuses)] : DEFAULT_STATUSES;
 
-  const limitedHistoryPoints = limitHistoryDataPoints(historyDataPoints, limit).sort(
-    // Sort by timestamp ascending, so earliest first and latest last
-    (a, b) => a.timestamp - b.timestamp,
-  );
+  const limitedHistoryPoints = limitHistoryDataPoints(historyDataPoints, limit).reverse();
 
   if (limitedHistoryPoints.length === 0) {
     return {
       type: ChartType.TestBaseGrowthDynamics,
       title: options.title,
-      data: [
-        {
-          id: "current",
-          timestamp: currentReportTimestamp,
-          ...createEmptyStats(statusList),
-        },
-      ],
+      data: [],
       statuses: statusList,
     };
   }

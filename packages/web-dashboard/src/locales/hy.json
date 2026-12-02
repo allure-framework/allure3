@@ -88,7 +88,8 @@
       "observed": "Դիտարկված արժեք",
       "estimate": "Միտման գնահատական",
       "number": "{{value, number(signDisplay: exceptZero)}}",
-      "smallNumber": "{{value, number(signDisplay: exceptZero; maximumSignificantDigits: 3)}}"
+      "smallNumber": "{{value, number(signDisplay: exceptZero; maximumSignificantDigits: 3)}}",
+      "noChanges": "Փոփոխություններ չկան"
     },
     "statusTransitions": {
       "title": "Վիճակի անցումներ",
@@ -162,7 +163,6 @@
       "tooltips": {
         "newTests": "Նոր թեստեր",
         "removedTests": "Հեռացված թեստեր",
-        "noChanges": "Փոփոխություններ չկան",
         "number": "{{value, number}}",
         "statusCount": "{{status}}: {{count}}",
         "current": "Վdelays delays ({{timestamp, timestamp_long_no_seconds}})",

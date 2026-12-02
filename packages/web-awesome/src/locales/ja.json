@@ -313,7 +313,8 @@
       "observed": "実測値",
       "estimate": "傾向からの推定値",
       "number": "{{value, number(signDisplay: exceptZero)}}",
-      "smallNumber": "{{value, number(signDisplay: exceptZero; maximumSignificantDigits: 3)}}"
+      "smallNumber": "{{value, number(signDisplay: exceptZero; maximumSignificantDigits: 3)}}",
+      "noChanges": "変更なし"
     },
     "statusTransitions": {
       "title": "ステータス遷移",
@@ -387,7 +388,6 @@
       "tooltips": {
         "newTests": "新規テスト",
         "removedTests": "削除されたテスト",
-        "noChanges": "変更なし",
         "number": "{{value, number}}",
         "statusCount": "{{status}}: {{count}}",
         "current": "最新レポート ({{timestamp, timestamp_long_no_seconds}})",

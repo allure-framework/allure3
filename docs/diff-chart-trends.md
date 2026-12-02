@@ -20,6 +20,10 @@ chart's Y-axis to the full running total.
 The fitted slope uses the whole window. For example, net changes of
 10, −10, −10, and 11 sum to +1, while their running total has a downward slope.
 
+A single comparison shows the observed counts. Two or more comparisons allow a linear fit.
+When every comparison has zero additions, removals, or status transitions for the selected chart,
+the card shows “No changes.”
+
 The legend shows the fitted slopes in original units over the visible comparisons.
 For each run, the tooltip pairs its observed net change and running total with
 their respective estimates. Plot scaling applies only to the displayed line.

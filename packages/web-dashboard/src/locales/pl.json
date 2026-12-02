@@ -89,15 +89,16 @@
       "comparisonCount_few": "Na podstawie {{count, number}} porównań",
       "comparisonCount_many": "Na podstawie {{count, number}} porównań",
       "comparisonCount_other": "Na podstawie {{count, number}} porównań",
-      "growthRate": "{{value}} testów na uruchomienie",
-      "statusRate": "{{value}} zmian statusu netto na uruchomienie",
+      "growthRate": "Testy na uruchomienie: {{value}}",
+      "statusRate": "Zmiany statusu netto na uruchomienie: {{value}}",
       "perRunShift": "Zmiana netto przesuwa się o {{value}} z każdym uruchomieniem",
       "netChange": "Zmiana netto w tym uruchomieniu",
       "cumulativeChange": "Skumulowana zmiana netto",
       "observed": "Wartość zaobserwowana",
       "estimate": "Oszacowanie trendu",
       "number": "{{value, number(signDisplay: exceptZero)}}",
-      "smallNumber": "{{value, number(signDisplay: exceptZero; maximumSignificantDigits: 3)}}"
+      "smallNumber": "{{value, number(signDisplay: exceptZero; maximumSignificantDigits: 3)}}",
+      "noChanges": "Brak zmian"
     },
     "statusTransitions": {
       "title": "Przejścia statusu",
@@ -171,7 +172,6 @@
       "tooltips": {
         "newTests": "Nowe testy",
         "removedTests": "Usunięte testy",
-        "noChanges": "Brak zmian",
         "number": "{{value, number}}",
         "statusCount": "{{status}}: {{count}}",
         "current": "Najnowszy raport ({{timestamp, timestamp_long_no_seconds}})",

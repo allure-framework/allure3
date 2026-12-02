@@ -80,24 +80,26 @@ describe("StatusTransitionsChartWidget", () => {
     expect(props.formatLeftTick(0.5)).toBe("");
   });
 
-  it("should distinguish no-results and no-history states", async () => {
+  it("distinguishes missing history, a zero comparison and a single fix", async () => {
     await allureId("304051");
+    const empty = renderWidget([]);
+    expect(screen.getByText("no-history")).toBeTruthy();
+    empty.unmount();
     const noResults = renderWidget([
       { id: "current", timestamp: 200, prevItemTimestamp: 0, fixed: 0, regressed: 0, malfunctioned: 0 },
     ]);
 
-    expect(screen.getByText("no-results")).toBeTruthy();
+    expect(screen.getByText("trendDetails.noChanges")).toBeTruthy();
     expect(screen.queryByTestId("bar-chart")).toBeNull();
 
     noResults.unmount();
-    const noHistory = renderWidget([
+    const single = renderWidget([
       { id: "current", timestamp: 200, prevItemTimestamp: 100, fixed: 1, regressed: 0, malfunctioned: 0 },
     ]);
 
-    expect(screen.getByText("no-history")).toBeTruthy();
-    expect(screen.queryByTestId("bar-chart")).toBeNull();
+    expect(screen.getByTestId("bar-chart")).toBeTruthy();
 
-    noHistory.unmount();
+    single.unmount();
     renderWidget([
       { id: "history", timestamp: 100, prevItemTimestamp: 0, fixed: 0, regressed: 0, malfunctioned: 0 },
       { id: "current", timestamp: 200, prevItemTimestamp: 100, fixed: 1, regressed: 0, malfunctioned: 0 },
