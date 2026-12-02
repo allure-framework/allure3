@@ -315,7 +315,8 @@
       "observed": "ფაქტობრივი",
       "estimate": "ტენდენციის შეფასება",
       "number": "{{value, number(signDisplay: exceptZero)}}",
-      "smallNumber": "{{value, number(signDisplay: exceptZero; maximumSignificantDigits: 3)}}"
+      "smallNumber": "{{value, number(signDisplay: exceptZero; maximumSignificantDigits: 3)}}",
+      "noChanges": "ცვლილებები არ არის"
     },
     "statusTransitions": {
       "title": "სტატუსის გადასვლები",
@@ -389,7 +390,6 @@
       "tooltips": {
         "newTests": "ახალი ტესტები",
         "removedTests": "წაშლილი ტესტები",
-        "noChanges": "ცვლილებები არ არის",
         "number": "{{value, number}}",
         "statusCount": "{{status}}: {{count}}",
         "current": "უახლესი ანგარიში ({{timestamp, timestamp_long_no_seconds}})",

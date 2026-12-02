@@ -12,7 +12,6 @@ type I18nKeys =
   | "legend.diffTrend"
   | TrendDetailsKey
   | "no-history"
-  | "no-results"
   | "ticks.current"
   | "ticks.history"
   | "tooltips.current"

@@ -18,7 +18,7 @@ import { computeVerticalAxisMargin, isEmptyChart } from "./utils";
 import styles from "./styles.scss";
 
 export type TrendDetailsKey =
-  `trendDetails.${"comparisonCount" | "growthRate" | "statusRate" | "perRunShift" | "number" | "smallNumber" | "netChange" | "cumulativeChange" | "observed" | "estimate"}`;
+  `trendDetails.${"noChanges" | "comparisonCount" | "growthRate" | "statusRate" | "perRunShift" | "number" | "smallNumber" | "netChange" | "cumulativeChange" | "observed" | "estimate"}`;
 
 type BarChartProps<T extends BarDatum> = {
   data: T[];
@@ -136,7 +136,7 @@ export const BarChart = <T extends BarDatum>(props: BarChartProps<T>) => {
   };
 
   const renderTrendComparison = (item: T) => {
-    if (!valueTrends) return;
+    if (!valueTrends || fittedTrends.length === 0) return;
     const { t } = valueTrends;
     const index = data.findIndex((entry) => entry[indexBy] === item[indexBy]);
     return (

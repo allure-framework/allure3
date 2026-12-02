@@ -381,15 +381,16 @@
       "comparisonCount_few": "На основе {{count, number}} сравнений",
       "comparisonCount_many": "На основе {{count, number}} сравнений",
       "comparisonCount_other": "На основе {{count, number}} сравнения",
-      "growthRate": "{{value}} теста за запуск",
-      "statusRate": "{{value}} чистых переходов за запуск",
+      "growthRate": "Тестов за запуск: {{value}}",
+      "statusRate": "Баланс переходов за запуск: {{value}}",
       "perRunShift": "Чистое изменение сдвигается на {{value}} за запуск",
       "netChange": "Чистое изменение за запуск",
       "cumulativeChange": "Накопленное чистое изменение",
       "observed": "Факт",
       "estimate": "Оценка тренда",
       "number": "{{value, number(signDisplay: exceptZero)}}",
-      "smallNumber": "{{value, number(signDisplay: exceptZero; maximumSignificantDigits: 3)}}"
+      "smallNumber": "{{value, number(signDisplay: exceptZero; maximumSignificantDigits: 3)}}",
+      "noChanges": "Нет изменений"
     },
     "statusTransitions": {
       "title": "Переходы статусов",
@@ -463,7 +464,6 @@
       "tooltips": {
         "newTests": "Новые тесты",
         "removedTests": "Удалённые тесты",
-        "noChanges": "Нет изменений",
         "number": "{{value, number}}",
         "statusCount": "{{status}}: {{count}}",
         "current": "Последний отчёт ({{timestamp, timestamp_long_no_seconds}})",

@@ -43,6 +43,24 @@ const current = (id: string, status: TestStatus = "passed"): TestResult => ({
 });
 
 describe("generateTestBaseGrowthDynamicsChart", () => {
+  it("keeps store order for runs with identical timestamps", () => {
+    const chart = generateTestBaseGrowthDynamicsChart({
+      options: { type: ChartType.TestBaseGrowthDynamics },
+      storeData: {
+        historyDataPoints: [
+          point("later", 100, [historical("A"), historical("B")]),
+          point("baseline", 100, [historical("A")]),
+        ],
+        testResults: [current("A"), current("B")],
+        statistic: { total: 2, passed: 2 },
+      },
+    });
+    expect(chart.data).toMatchObject([
+      { "id": "later", "new:passed": 1 },
+      { "id": "current", "new:passed": 0 },
+    ]);
+  });
+
   it("attributes removals to the first absent run, including the current run and the baseline comparison", () => {
     const storeData: AllureChartsStoreData = {
       historyDataPoints: [
@@ -82,7 +100,7 @@ describe("generateTestBaseGrowthDynamicsChart", () => {
 
   it("uses the removed test's last status and filters additions and removals by selected statuses", () => {
     const chart = generateTestBaseGrowthDynamicsChart({
-      options: { type: ChartType.TestBaseGrowthDynamics, statuses: ["failed"] },
+      options: { type: ChartType.TestBaseGrowthDynamics, statuses: ["failed", "failed"] },
       storeData: {
         historyDataPoints: [
           point("baseline", 100, [historical("removed-failed", "failed"), historical("removed-passed")]),

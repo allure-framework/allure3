@@ -308,15 +308,16 @@
     "trendDetails": {
       "comparisonCount_one": "Basierend auf {{count, number}} Vergleich",
       "comparisonCount_other": "Basierend auf {{count, number}} Vergleichen",
-      "growthRate": "{{value}} Tests pro Lauf",
-      "statusRate": "{{value}} Netto-Statuswechsel pro Lauf",
+      "growthRate": "Tests pro Lauf: {{value}}",
+      "statusRate": "Netto-Statuswechsel pro Lauf: {{value}}",
       "perRunShift": "Die Nettoänderung verschiebt sich pro Lauf um {{value}}",
       "netChange": "Nettoänderung in diesem Lauf",
       "cumulativeChange": "Kumulierte Nettoänderung",
       "observed": "Beobachtet",
       "estimate": "Trendschätzung",
       "number": "{{value, number(signDisplay: exceptZero)}}",
-      "smallNumber": "{{value, number(signDisplay: exceptZero; maximumSignificantDigits: 3)}}"
+      "smallNumber": "{{value, number(signDisplay: exceptZero; maximumSignificantDigits: 3)}}",
+      "noChanges": "Keine Änderungen"
     },
     "statusTransitions": {
       "title": "Statusübergänge",
@@ -390,7 +391,6 @@
       "tooltips": {
         "newTests": "Neue Tests",
         "removedTests": "Entfernte Tests",
-        "noChanges": "Keine Änderungen",
         "number": "{{value, number}}",
         "statusCount": "{{status}}: {{count}}",
         "current": "Neuester Bericht ({{timestamp, timestamp_long_no_seconds}})",

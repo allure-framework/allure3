@@ -34,7 +34,7 @@ it("uses only selected statuses and keeps a zero comparison in the cumulative tr
   render(
     <TestBaseGrowthDynamicsChartWidget
       title="Test base growth"
-      statuses={["passed"]}
+      statuses={["passed", "passed"]}
       data={[
         { ...noChange, "id": "first", "timestamp": 100, "new:passed": 1, "removed:passed": 4, "new:failed": 10 },
         { ...noChange, id: "second", timestamp: 200 },

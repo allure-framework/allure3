@@ -261,15 +261,16 @@
       "comparisonCount_few": "На основі {{count, number}} порівнянь",
       "comparisonCount_many": "На основі {{count, number}} порівнянь",
       "comparisonCount_other": "На основі {{count, number}} порівняння",
-      "growthRate": "{{value}} тестів за запуск",
-      "statusRate": "{{value}} чистих переходів за запуск",
+      "growthRate": "Тестів за запуск: {{value}}",
+      "statusRate": "Баланс переходів за запуск: {{value}}",
       "perRunShift": "Чиста зміна зсувається на {{value}} за кожен запуск",
       "netChange": "Чиста зміна в цьому запуску",
       "cumulativeChange": "Накопичена чиста зміна",
       "observed": "Фактичне значення",
       "estimate": "Оцінка за трендом",
       "number": "{{value, number(signDisplay: exceptZero)}}",
-      "smallNumber": "{{value, number(signDisplay: exceptZero; maximumSignificantDigits: 3)}}"
+      "smallNumber": "{{value, number(signDisplay: exceptZero; maximumSignificantDigits: 3)}}",
+      "noChanges": "Немає змін"
     },
     "statusTransitions": {
       "title": "Status transitions",
@@ -343,7 +344,6 @@
       "tooltips": {
         "newTests": "Нові тести",
         "removedTests": "Видалені тести",
-        "noChanges": "Немає змін",
         "number": "{{value, number}}",
         "statusCount": "{{status}}: {{count}}",
         "current": "Останній звіт ({{timestamp, timestamp_long_no_seconds}})",

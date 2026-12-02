@@ -11,7 +11,6 @@ type I18nKeys =
   | "legend.diffTrend"
   | TrendDetailsKey
   | "no-history"
-  | "no-results"
   | "ticks.current"
   | "ticks.history"
   | "tooltips.current"
@@ -19,8 +18,7 @@ type I18nKeys =
   | "tooltips.newTests"
   | "tooltips.removedTests"
   | "tooltips.number"
-  | "tooltips.statusCount"
-  | "tooltips.noChanges";
+  | "tooltips.statusCount";
 
 export type I18nProp = (key: I18nKeys, props?: Record<string, unknown>) => string;
 

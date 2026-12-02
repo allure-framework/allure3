@@ -45,7 +45,9 @@ const getStatusStats = (
 };
 
 export const TestBaseGrowthDynamicsChartWidget: FunctionalComponent<Props> = (props) => {
-  const { title, data, i18n, statuses } = props;
+  const { title, data, i18n } = props;
+  // Previously generated chart data may contain repeated filter entries.
+  const statuses = useMemo(() => [...new Set(props.statuses)], [props.statuses]);
 
   const currentData = data.find((item) => item.id === "current");
 
@@ -83,14 +85,14 @@ export const TestBaseGrowthDynamicsChartWidget: FunctionalComponent<Props> = (pr
       {
         id: "cumulativeTrend",
         label: i18n("legend.cumulativeTrend"),
-        color: "var(--color-chart-categorical-9)",
+        color: "var(--color-chart-trend-cumulative)",
         type: "point",
         lineStyle: "solid",
       },
       {
         id: "diffTrend",
         label: i18n("legend.diffTrend"),
-        color: "var(--color-chart-categorical-10)",
+        color: "var(--color-chart-trend-per-run)",
         type: "point",
         lineStyle: "dashed",
       },
@@ -116,20 +118,13 @@ export const TestBaseGrowthDynamicsChartWidget: FunctionalComponent<Props> = (pr
   }, [data, statusesWithPrefixes]);
 
   const isChartEmpty = chartData.every((item) => statusesWithPrefixes.every((status) => item[status] === 0));
-  // No data at all
   if (!currentData || isChartEmpty) {
     return (
       <Widget title={title}>
-        <EmptyView title={i18n("no-results")} icon={allureIcons.lineChartsBarChartSquare} />
-      </Widget>
-    );
-  }
-
-  // We have data only for current run, but no history
-  if (data.length < 2) {
-    return (
-      <Widget title={title}>
-        <EmptyView title={i18n("no-history")} icon={allureIcons.lineChartsBarChartSquare} />
+        <EmptyView
+          title={i18n(currentData ? "trendDetails.noChanges" : "no-history")}
+          icon={allureIcons.lineChartsBarChartSquare}
+        />
       </Widget>
     );
   }
@@ -205,7 +200,7 @@ export const TestBaseGrowthDynamicsChartWidget: FunctionalComponent<Props> = (pr
               ))}
               {groups.length === 0 && (
                 <Text className={styles.empty} type="ui" size="s">
-                  {i18n("tooltips.noChanges")}
+                  {i18n("trendDetails.noChanges")}
                 </Text>
               )}
             </>

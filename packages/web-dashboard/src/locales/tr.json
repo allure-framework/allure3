@@ -88,7 +88,8 @@
       "observed": "Gözlenen",
       "estimate": "Eğilim tahmini",
       "number": "{{value, number(signDisplay: exceptZero)}}",
-      "smallNumber": "{{value, number(signDisplay: exceptZero; maximumSignificantDigits: 3)}}"
+      "smallNumber": "{{value, number(signDisplay: exceptZero; maximumSignificantDigits: 3)}}",
+      "noChanges": "Değişiklik yok"
     },
     "statusTransitions": {
       "title": "Durum geçişleri",
@@ -162,7 +163,6 @@
       "tooltips": {
         "newTests": "Yeni testler",
         "removedTests": "Kaldırılan testler",
-        "noChanges": "Değişiklik yok",
         "number": "{{value, number}}",
         "statusCount": "{{status}}: {{count}}",
         "current": "Son rapor ({{timestamp, timestamp_long_no_seconds}})",

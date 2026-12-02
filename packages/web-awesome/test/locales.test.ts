@@ -152,7 +152,7 @@ it("defines diff trend summaries and comparisons in every locale", () => {
       charts.trendDetails?.estimate,
       charts.testBaseGrowthDynamics?.tooltips?.newTests,
       charts.testBaseGrowthDynamics?.tooltips?.removedTests,
-      charts.testBaseGrowthDynamics?.tooltips?.noChanges,
+      charts.trendDetails?.noChanges,
       charts.testBaseGrowthDynamics?.tooltips?.number,
       charts.testBaseGrowthDynamics?.tooltips?.statusCount,
     ]) {

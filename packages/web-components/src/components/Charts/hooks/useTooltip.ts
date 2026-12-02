@@ -1,6 +1,6 @@
 import type { Placement } from "@floating-ui/dom";
 import { autoUpdate, computePosition, flip, offset, shift } from "@floating-ui/dom";
-import { useCallback, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 
 export const useTooltip = <D extends Record<string, any>>(placement?: Placement) => {
   const tooltipRef = useRef<HTMLDivElement | null>(null);
@@ -8,6 +8,14 @@ export const useTooltip = <D extends Record<string, any>>(placement?: Placement)
   const [tooltipData, setData] = useState<D | null>(null);
   const tooltipTargetRef = useRef<Element | null>(null);
   const autoUpdateRef = useRef<() => void>(() => {});
+
+  useEffect(
+    () => () => {
+      autoUpdateRef.current();
+      tooltipTargetRef.current = null;
+    },
+    [],
+  );
 
   const handleShowTooltip = useCallback(
     async (target: Element, data: D) => {
