@@ -27,7 +27,7 @@ export const mockAllureStore = () => {
 type AxiosPostArgs = [url: string, data?: any, config?: AxiosRequestConfig];
 
 export const mockRequests = () => {
-  const closeLaunchRequest = vi.fn().mockResolvedValue({} as AxiosResponse);
+  const closeLaunchRequest = vi.fn<(...args: AxiosPostArgs) => any>().mockResolvedValue({} as AxiosResponse);
   const createLaunchCategoriesBulkRequest = vi
     .fn<(...args: AxiosPostArgs) => Promise<AxiosResponse<LaunchCategoryBulkResult[]>>>()
     .mockResolvedValue({} as AxiosResponse);
@@ -72,7 +72,7 @@ export const mockRequests = () => {
 
   // returns nothing by default, so the mock answers with ids for every uploaded result; may be overridden to fail
   const uploadTestResultsRequest = vi.fn<(...args: AxiosPostArgs) => Promise<AxiosResponse | undefined> | undefined>();
-  const reopenLaunchRequest = vi.fn().mockResolvedValue({} as AxiosResponse);
+  const reopenLaunchRequest = vi.fn<(...args: AxiosPostArgs) => any>().mockResolvedValue({} as AxiosResponse);
 
   const axiosTestInstanse = axios.create({
     baseURL: "https://allurereport.org",
