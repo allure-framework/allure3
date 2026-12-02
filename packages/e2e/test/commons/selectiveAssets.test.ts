@@ -437,7 +437,8 @@ test("live generation keeps viewers for attachments arriving after the page open
     server = await serveReport(join(reportDir, "awesome"));
     await page.goto(server.url);
     await expect(page.getByTestId("tree-leaf")).toHaveCount(0);
-    await writeFile(join(resultsDir, "late.mmd"), "sequenceDiagram\nClient->>Server: late attachment");
+    const diagram = "sequenceDiagram\nClient->>Server: late attachment";
+    await writeFile(join(resultsDir, "late.mmd"), diagram);
     await writeFile(
       join(resultsDir, "late-result.json"),
       JSON.stringify({
@@ -449,11 +450,18 @@ test("live generation keeps viewers for attachments arriving after the page open
       }),
     );
     await generation.readDirectory(resultsDir);
-    // Single-file clients consume a complete new HTML snapshot on full reload.
-    await expect(async () => {
-      await page.reload({ waitUntil: "domcontentloaded" });
-      await expect(page.getByTestId("tree-leaf").filter({ hasText: "Late diagram" })).toBeVisible();
-    }).toPass({ timeout: 10000 });
+    const encodedDiagram = Buffer.from(diagram).toString("base64");
+    await expect
+      .poll(
+        async () => {
+          const html = await readFile(join(reportDir, "awesome", "index.html"), "utf8");
+          return html.trimEnd().endsWith("</html>") && html.includes(encodedDiagram);
+        },
+        { message: "live snapshot includes the late attachment", timeout: 10_000 },
+      )
+      .toBe(true);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId("tree-leaf").filter({ hasText: "Late diagram" })).toBeVisible();
     expect(embeddedScripts(await readFile(join(reportDir, "awesome", "index.html"), "utf8"))).toEqual(initial);
     await page.context().setOffline(true);
     await page.getByText("Late diagram", { exact: true }).click();
