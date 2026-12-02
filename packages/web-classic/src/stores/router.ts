@@ -1,4 +1,4 @@
-import { parseTestResultRoute } from "@allurereport/web-commons";
+import { getHistoryUrl, parseTestResultRoute } from "@allurereport/web-commons";
 import { computed, signal } from "@preact/signals";
 
 type NavigateToString = string;
@@ -45,7 +45,7 @@ const parseHash = () => {
     hash = `#${TEST_RESULT_PAGE}/${testResultId}`;
     const url = new URL(globalThis.location.href);
     url.hash = hash;
-    history.replaceState(history.state, "", url);
+    history.replaceState(history.state, "", getHistoryUrl(url));
   }
 
   return parseRoute(hash);
@@ -77,7 +77,7 @@ export const navigateTo = (path: NavigateToString | NavigateToObject) => {
     newHash = `${tabName}/${id || ""}/${testResultId || ""}${testResultTab ? `/${testResultTab}` : ""}`;
   }
 
-  history.pushState(null, "", `#${newHash}`);
+  history.pushState(null, "", getHistoryUrl(`#${newHash}`));
 
   handleHashChange();
 };
