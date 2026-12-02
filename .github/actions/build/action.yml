@@ -2,9 +2,6 @@ name: Setup project
 description: Set up Node.js, install deps and build project
 
 inputs:
-  node-version:
-    description: Node.js version
-    default: "24.14.x"
   registry-url:
     description: Optional npm registry URL
     default: ""
@@ -29,7 +26,6 @@ runs:
     - name: Setup node and install dependencies
       uses: ./.github/actions/install
       with:
-        node-version: ${{ inputs.node-version }}
         registry-url: ${{ inputs.registry-url }}
         yarn-hardened-mode: ${{ inputs.yarn-hardened-mode }}
     - name: Restore Vite Task cache
