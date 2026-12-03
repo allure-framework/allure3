@@ -7,9 +7,8 @@ beforeEach(async () => {
   await story("index");
 });
 
-it("should request a server reload on update", async () => {
-  const reload = vi.fn(async () => {});
-  const plugin = new ServerReloadPlugin({
+const createPlugin = (reload: () => Promise<void>) =>
+  new ServerReloadPlugin({
     server: {
       url: "http://example.test",
       port: 80,
@@ -19,7 +18,23 @@ it("should request a server reload on update", async () => {
     },
   });
 
+it("should request a server reload on update", async () => {
+  const reload = vi.fn(async () => {});
+  const plugin = createPlugin(reload);
+
   await plugin.update();
 
   expect(reload).toHaveBeenCalledTimes(1);
+});
+
+it("should reject the update when the server reload fails", async () => {
+  const error = new Error("reload failed");
+  const reload = Promise.reject(error);
+  // Mark the mock promise handled so the assertion isolates the result of update().
+  void reload.catch(() => {});
+  const plugin = createPlugin(() => reload);
+
+  const update = plugin.update();
+
+  await expect(update).rejects.toBe(error);
 });
