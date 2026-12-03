@@ -259,7 +259,12 @@ const renderLinks = (label: string, links: ContextLink[]): string | undefined =>
     return undefined;
   }
 
-  return `**${escapeHtml(label)}:** ${links.map((item) => link(item.label, item.href)).join(", ")}`;
+  const linkItems = links.map((item) => {
+    const prefix = item.prefix ? `*${item.prefix}* - ` : "";
+    return `${prefix}${link(item.label, item.href)}`;
+  });
+
+  return `**${escapeHtml(label)}:** ${linkItems.join(", ")}`;
 };
 
 const renderReportLinks = (reports: ReportContextTestReport[]): string[] => {
