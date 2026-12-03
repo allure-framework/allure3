@@ -254,17 +254,21 @@ const toReportLink = (report: ReportContextTestReport): ReportLink | undefined =
 const sortLinks = (links: ReportLink[]): ReportLink[] =>
   links.toSorted((left, right) => left.kind.localeCompare(right.kind) || left.label.localeCompare(right.label));
 
+const linkRow = (links: ContextLink[]): string => {
+  return links
+    .map((item) => {
+      const prefix = item.prefix ? `*${item.prefix}* - ` : "";
+      return `${prefix}${link(item.label, item.href)}`;
+    })
+    .join(", ");
+};
+
 const renderLinks = (label: string, links: ContextLink[]): string | undefined => {
   if (!links.length) {
     return undefined;
   }
 
-  const linkItems = links.map((item) => {
-    const prefix = item.prefix ? `*${item.prefix}* - ` : "";
-    return `${prefix}${link(item.label, item.href)}`;
-  });
-
-  return `**${escapeHtml(label)}:** ${linkItems.join(", ")}`;
+  return `**${escapeHtml(label)}:** ${linkRow(links)}`;
 };
 
 const renderReportLinks = (reports: ReportContextTestReport[]): string[] => {
@@ -289,7 +293,7 @@ const renderReportLinks = (reports: ReportContextTestReport[]): string[] => {
   const reportItems = reportLinks.map(({ label, href, context }) => {
     const links = [{ label: "Report", href }, ...context];
 
-    return `* ${escapeHtml(label)} - ${links.map((item) => link(item.label, item.href)).join(", ")}`;
+    return `* ${escapeHtml(label)} - ${linkRow(links)}`;
   });
 
   return [["**Reports:**", ...reportItems].join("\n"), renderLinks("Allure TestOps", testOpsLinks)].filter(

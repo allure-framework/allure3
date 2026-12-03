@@ -367,7 +367,7 @@ describe("CI report context", () => {
 
     for (const revision of ["a", "b"]) {
       expect(markdown).toContain(
-        `* ${revision} - <a href="https://reports.example.com/${revision}">Report</a>, <a href="https://gitlab.example.com/org/repo/-/commit/${revision.repeat(40)}">${revision.repeat(8)}</a>, <a href="https://gitlab.example.com/pipelines/${revision}">${revision}</a>`,
+        `* ${revision} - <a href="https://reports.example.com/${revision}">Report</a>, *sha* - <a href="https://gitlab.example.com/org/repo/-/commit/${revision.repeat(40)}">${revision.repeat(8)}</a>, *ci* - <a href="https://gitlab.example.com/pipelines/${revision}">${revision}</a>`,
       );
     }
     expect(markdown).not.toContain("publisher");
@@ -403,10 +403,10 @@ describe("CI report context", () => {
     const markdown = renderReportSummaryMarkdown(createReportContextFromData({ reports: [first, second] }));
 
     expect(markdown).toContain(
-      '**Reports:**\n* a - <a href="https://reports.example.com">Report</a>, <a href="https://ci.example.com/pipelines/42">Tests</a>',
+      '**Reports:**\n* a - <a href="https://reports.example.com">Report</a>, *ci* - <a href="https://ci.example.com/pipelines/42">Tests</a>',
     );
     expect(markdown).toContain(
-      `* b - <a href="https://reports.example.com">Report</a>${second.ciRunHref ? `, <a href="${second.ciRunHref}">${second.ciRunName}</a>` : ""}`,
+      `* b - <a href="https://reports.example.com">Report</a>${second.ciRunHref ? `, *ci* - <a href="${second.ciRunHref}">${second.ciRunName}</a>` : ""}\n`,
     );
   });
 
