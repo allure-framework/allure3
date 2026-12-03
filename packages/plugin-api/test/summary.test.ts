@@ -145,6 +145,7 @@ describe("summary utils", () => {
     expect(summary).toEqual({
       stats,
       status: getWorstStatus(allTrs.map(({ status }) => status)),
+      hasComparisonHistory: true,
       newTests: ["t1", "t2"],
       flakyTests: ["t2"],
       retryTests: ["t1"],
@@ -306,6 +307,7 @@ describe("summary utils", () => {
     expect(summary).not.toHaveProperty("globalErrorsCount");
     expect(store.allNewTestResults).toHaveBeenCalledWith(undefined, []);
     expect(store.allTestResults).toHaveBeenCalledWith({ includeRetries: true });
+    expect(summary.hasComparisonHistory).toBe(false);
   });
 
   it("createPluginSummary marks failed when global errors exist even with passed tests and exit 0", async () => {

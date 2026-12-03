@@ -168,12 +168,16 @@ const formatFlag = (
   return href ? link(label, href) : label;
 };
 
+// Older summaries may not record history availability. Keep their new-test links visible.
+const shouldShowNew = (reports: ReportContextTestReport[]): boolean =>
+  reports.some(({ hasComparisonHistory }) => hasComparisonHistory !== false);
+
 const renderTable = (
   rows: ReportSummaryMarkdownRow[],
   includeResolutions: boolean,
+  includeNew: boolean,
   options: RenderReportSummaryMarkdownOptions,
 ): string => {
-  const includeNew = rows.some(({ flags, stats }) => flags.new !== stats.total);
   const headers = [
     "&nbsp;&nbsp;&nbsp;&nbsp;",
     "Environment",
@@ -341,9 +345,10 @@ const renderFilteredReports = (
   }
 
   const includeResolutions = rows.some(({ resolutions }) => resolutions && hasResolutions(resolutions));
+  const includeNew = shouldShowNew(reports);
   const links = renderReportLinks(reports);
 
-  return ["**Filtered Reports**", renderTable(rows, includeResolutions, options), ...links].join("\n\n");
+  return ["**Filtered Reports**", renderTable(rows, includeResolutions, includeNew, options), ...links].join("\n\n");
 };
 
 const renderArtifacts = (artifacts: ReportContextArtifact[]): string | undefined => {
@@ -401,9 +406,10 @@ export const renderReportSummaryMarkdown = (
     })),
   ];
   const includeResolutions = hasResolutions(context.totals.resolutions);
+  const includeNew = shouldShowNew(context.reports);
   const sections = [
     `# ${escapeHtml(title)}`,
-    renderTable(aggregateRows, includeResolutions, renderOptions),
+    renderTable(aggregateRows, includeResolutions, includeNew, renderOptions),
     renderPublicationWarnings(context.reports),
     ...renderReportLinks(regularReports),
     renderFilteredReports(filteredReports, renderOptions),

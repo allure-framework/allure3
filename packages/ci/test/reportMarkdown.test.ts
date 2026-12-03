@@ -111,11 +111,12 @@ describe("report markdown", () => {
 `);
   });
 
-  it("omits the New column when every row contains only new tests", () => {
+  it("omits the New column on the first run without comparison history", () => {
     const stats = { total: 3, passed: 3, failed: 0, broken: 0, skipped: 0, unknown: 0 };
     const flags = { new: 3, flaky: 1, retry: 2 };
     const duration = 10;
     const input = context({
+      reports: [{ name: "Awesome", stats, status: "passed", duration, hasComparisonHistory: false }],
       totals: { stats, flags, duration, resolutions: { issues: 0, muted: 0, accepted: 0 } },
       environments: [{ name: "Linux", stats, flags, duration }],
     });
@@ -129,6 +130,23 @@ describe("report markdown", () => {
       ["1", "2 |"],
       ["1", "2 |"],
     ]);
+  });
+
+  it("omits New from the filtered table when only the aggregate table has comparison history", () => {
+    const stats = { total: 1, passed: 1, failed: 0, broken: 0, skipped: 0, unknown: 0 };
+    const report = { name: "Full report", stats, status: "passed" as const, duration: 10, newTests: ["test-b"] };
+    const input = context({
+      reports: [
+        { ...report, hasComparisonHistory: true },
+        { ...report, name: "Smoke report", filtered: true, hasComparisonHistory: false },
+      ],
+      totals: { ...context().totals, stats, flags: { new: 1, flaky: 0, retry: 0 } },
+    });
+
+    const [aggregate, filtered] = renderReportSummaryMarkdown(input).split("**Filtered Reports**");
+
+    expect(aggregate).toContain("| Stats | New | Flaky | Retry |");
+    expect(filtered).toContain("| Stats | Flaky | Retry |");
   });
 
   it("classifies TestOps links by pluginId, not by plugin display name", () => {
