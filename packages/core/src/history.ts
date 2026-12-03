@@ -30,7 +30,7 @@ const createHistoryItems = (testResults: TestResult[], remoteUrl: string) => {
         retryHash,
         status,
         retries = [],
-        error: { message, trace } = {},
+        error: { message, trace } = {} as NonNullable<TestResult["error"]>,
         start,
         stop,
         duration,

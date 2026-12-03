@@ -1,4 +1,6 @@
-import { vi } from "vite-plus/test";
+import { type Mock, vi } from "vite-plus/test";
+
+type AnyMock = Mock<(...args: any[]) => any>;
 
 export const BASE_URL = "http://allurereport.org";
 
@@ -50,7 +52,14 @@ AllureStoreMock.prototype = {
   qualityGateResults: vi.fn().mockResolvedValue([]),
 };
 
-export const AxiosMock = {
+export const AxiosMock: {
+  defaults: { baseURL: string };
+  interceptors: { request: { use: AnyMock } };
+  get: AnyMock;
+  post: AnyMock;
+  postForm: AnyMock;
+  patch: AnyMock;
+} = {
   defaults: {
     baseURL: BASE_URL,
   },
@@ -65,4 +74,4 @@ export const AxiosMock = {
   patch: vi.fn(),
 };
 
-export const AxiosCreateMock = vi.fn(() => AxiosMock);
+export const AxiosCreateMock: Mock<() => typeof AxiosMock> = vi.fn(() => AxiosMock);
