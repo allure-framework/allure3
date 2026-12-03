@@ -1,6 +1,12 @@
 import { gunzipSync } from "node:zlib";
 
-import type { AllureQualityGateResult, EnvironmentIdentity, Statistic, TestResult } from "@allurereport/core-api";
+import type {
+  AllureQualityGateResult,
+  EnvironmentIdentity,
+  Statistic,
+  TestEnvGroup,
+  TestResult,
+} from "@allurereport/core-api";
 import { collectGitHead } from "@allurereport/git";
 import type { AllureStore, PluginContext, ReportFiles } from "@allurereport/plugin-api";
 import { readReportStaticAssets } from "@allurereport/plugin-api/static-assets";
@@ -1017,6 +1023,33 @@ describe("plugin", () => {
       reportName: "Test report",
       reportFiles,
       output: "/tmp/out",
+    });
+
+    it("should write test environment groups to report data files", async () => {
+      const group: TestEnvGroup = {
+        id: "login",
+        name: "logs in",
+        status: "passed",
+        testResultsByEnv: { staging: "tr-staging" },
+      };
+      const store: AllureStore = {
+        ...makeSingleFileStore([]),
+        allTestEnvGroups: vi.fn().mockResolvedValue([group]),
+      };
+      const files = new Map<string, Buffer>();
+      const context = makeSingleFileContext({
+        addFile: vi.fn(async (path: string, data: Buffer) => {
+          files.set(path, data);
+          return path;
+        }),
+      });
+      const plugin = new AwesomePlugin({ charts: [], singleFile: false });
+
+      await plugin.start(context);
+      await plugin.done(context, store);
+
+      const file = files.get("data/test-env-groups/login.json");
+      expect(file && JSON.parse(file.toString("utf8"))).toEqual(group);
     });
 
     /** Extract the allureReportData key→base64-value map embedded in index.html */
