@@ -111,6 +111,26 @@ describe("report markdown", () => {
 `);
   });
 
+  it("omits the New column when every row contains only new tests", () => {
+    const stats = { total: 3, passed: 3, failed: 0, broken: 0, skipped: 0, unknown: 0 };
+    const flags = { new: 3, flaky: 1, retry: 2 };
+    const duration = 10;
+    const input = context({
+      totals: { stats, flags, duration, resolutions: { issues: 0, muted: 0, accepted: 0 } },
+      environments: [{ name: "Linux", stats, flags, duration }],
+    });
+
+    const markdown = renderReportSummaryMarkdown(input);
+    const [header, divider, ...rows] = markdown.split("\n").filter((line) => line.startsWith("|"));
+
+    expect(header).toBe("| &nbsp;&nbsp;&nbsp;&nbsp; | Environment | Duration | Stats | Flaky | Retry |");
+    expect(divider).toBe("| --- | --- | --- | --- | --- | --- |");
+    expect(rows.map((row) => row.split(" | ").slice(4))).toEqual([
+      ["1", "2 |"],
+      ["1", "2 |"],
+    ]);
+  });
+
   it("classifies TestOps links by pluginId, not by plugin display name", () => {
     const withPluginId = renderReportSummaryMarkdown(
       context({

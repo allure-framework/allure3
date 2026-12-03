@@ -173,13 +173,14 @@ const renderTable = (
   includeResolutions: boolean,
   options: RenderReportSummaryMarkdownOptions,
 ): string => {
+  const includeNew = rows.some(({ flags, stats }) => flags.new !== stats.total);
   const headers = [
     "&nbsp;&nbsp;&nbsp;&nbsp;",
     "Environment",
     "Duration",
     "Stats",
     ...(includeResolutions ? ["Resolutions"] : []),
-    "New",
+    ...(includeNew ? ["New"] : []),
     "Flaky",
     "Retry",
   ];
@@ -191,7 +192,7 @@ const renderTable = (
       tableCell(formatDuration(row.duration)),
       formatStats(row.stats),
       ...(includeResolutions ? [formatResolutions(row.resolutions)] : []),
-      formatFlag("new", row, options),
+      ...(includeNew ? [formatFlag("new", row, options)] : []),
       formatFlag("flaky", row, options),
       formatFlag("retry", row, options),
     ].join(" | "),
