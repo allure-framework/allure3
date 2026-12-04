@@ -1341,6 +1341,20 @@ describe("cucumberjson reader", () => {
   });
 
   describe("behave", () => {
+    it("should preserve multiline scenario descriptions and failure traces", async () => {
+      const visitor = await readResults(cucumberjson, {
+        "cucumberjsondata/behave/multilineText.json": "cucumber.json",
+      });
+
+      const trace = "ASSERT FAILED: Stock mismatch\n\n  Expected 3 items";
+      expect(visitor.visitTestResult.mock.calls[0][0]).toMatchObject({
+        description: "Check the stock.\nKeep the original count.",
+        status: "failed",
+        trace,
+        steps: [{ status: "failed", trace }],
+      });
+    });
+
     describe("stepNames", () => {
       it("should join the keyword and the name with a whitespace", async () => {
         const visitor = await readResults(cucumberjson, {
