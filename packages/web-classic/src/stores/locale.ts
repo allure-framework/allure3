@@ -1,5 +1,10 @@
 import { formatDuration } from "@allurereport/core-api";
-import { getLocaleDateTimeOverride, getReportOptions } from "@allurereport/web-commons";
+import {
+  getLocaleDateTimeOverride,
+  getReportOptions,
+  readLocalStorage,
+  writeLocalStorage,
+} from "@allurereport/web-commons";
 import { computed, signal } from "@preact/signals";
 import i18next, { type TOptions } from "i18next";
 
@@ -43,7 +48,7 @@ export const currentLocaleIso = computed(() => {
 });
 
 export const getLocale = () => {
-  const locale = localStorage.getItem("currentLocale") || reportLanguage || DEFAULT_LOCALE;
+  const locale = readLocalStorage("currentLocale") || reportLanguage || DEFAULT_LOCALE;
   setLocale(locale as LangLocale);
 };
 
@@ -150,7 +155,7 @@ export const useI18n = (namespace?: string) => {
 
 export const setLocale = async (locale: LangLocale) => {
   await i18next.changeLanguage(locale);
-  localStorage.setItem("currentLocale", locale);
+  writeLocalStorage("currentLocale", locale);
   currentLocale.value = locale;
   document.documentElement.dir = ["ar", "he", "fa"].includes(locale) ? "rtl" : "ltr";
 };
