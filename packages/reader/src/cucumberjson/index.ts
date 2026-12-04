@@ -152,6 +152,9 @@ const processScenario = async (
 
 const shouldProcessScenario = ({ type }: PreProcessedScenario) => type !== "background";
 
+const readMultilineText = (value: unknown): string | undefined =>
+  isArray(value) && value.length > 0 && value.every(isString) ? value.join("\n") : ensureString(value);
+
 const preProcessSteps = async (visitor: ResultsVisitor, steps: readonly CucumberStep[]) => {
   const preProcessedSteps: PreProcessedStep[] = [];
   for (const step of steps) {
@@ -168,7 +171,7 @@ const preProcessOneStep = async (visitor: ResultsVisitor, step: CucumberStep): P
     keyword: ensureString(keyword)?.trim(),
     status: status ?? "unknown",
     duration: ensureInt(duration),
-    errorMessage,
+    errorMessage: readMultilineText(errorMessage),
     attachments: await processStepAttachments(visitor, step),
   };
 };
@@ -337,7 +340,7 @@ const preProcessScenario = (scenario: CucumberFeatureElement): PreProcessedScena
   return {
     id: ensureString(scenario.id),
     name: ensureString(scenario.name),
-    description: ensureString(scenario.description),
+    description: readMultilineText(scenario.description),
     tags: parseTags(scenario.tags),
     type: scenario.type,
   };
