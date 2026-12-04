@@ -37,6 +37,7 @@ export type CucumberStep = {
   output?: string[];
   result: CucumberStepResult;
   rows?: unknown; // CucumberDatatableRow[]
+  table?: { headings: string[]; rows: string[][] }; // Behave
   arguments?: unknown; // CucumberJsStepArgument[]; Cucumber-JS
 };
 

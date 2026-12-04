@@ -1352,6 +1352,30 @@ describe("cucumberjson reader", () => {
         });
       });
     });
+
+    it("should attach the table headings and rows to the step as CSV", async () => {
+      const visitor = await readResults(cucumberjson, {
+        "cucumberjsondata/behave/dataTable.json": "cucumber.json",
+      });
+
+      expect(visitor.visitAttachmentFile.mock.calls).toHaveLength(1);
+      const attachment = visitor.visitAttachmentFile.mock.calls[0][0];
+      expect(await attachment.asUtf8String()).toBe('"item","count"\r\n"apple, green","2"\r\n"pear ""Anjou""","3"');
+      expect(visitor.visitTestResult.mock.calls[0][0].steps).toMatchObject([
+        {
+          name: "Given the stock contains",
+          steps: [
+            {
+              type: "attachment",
+              name: "Data",
+              contentType: "text/csv",
+              originalFileName: attachment.getOriginalFileName(),
+            },
+          ],
+        },
+        { name: "When the stock has been processed", steps: [] },
+      ]);
+    });
   });
 
   describe("cucumberjs", () => {

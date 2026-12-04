@@ -176,7 +176,7 @@ const preProcessOneStep = async (visitor: ResultsVisitor, step: CucumberStep): P
 const processStepAttachments = async (visitor: ResultsVisitor, step: CucumberStep) =>
   [
     await processStepDocStringAttachment(visitor, step.doc_string),
-    await processStepDataTableAttachment(visitor, step.rows),
+    await processStepDataTableAttachment(visitor, step.rows ?? getBehaveTableRows(step.table)),
     ...(await processCucumberJsStepArguments(visitor, step.arguments as CucumberJsStepArgument[])),
     ...(await processStepEmbeddingAttachments(visitor, step)),
   ].filter((s): s is RawTestAttachment => typeof s !== "undefined");
@@ -193,6 +193,12 @@ const processStepDocStringAttachment = async (visitor: ResultsVisitor, docString
         ensureString(contentType) || "text/markdown",
       );
     }
+  }
+};
+
+const getBehaveTableRows = (table: CucumberStep["table"]) => {
+  if (isArray(table?.headings) && isArray(table.rows)) {
+    return [table.headings, ...table.rows].map((cells) => ({ cells }));
   }
 };
 
