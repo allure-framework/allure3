@@ -332,9 +332,8 @@ To see categories in action, use the demo setup in the `packages/sandbox` folder
 
 You can also use `allurerc.json`, `allurerc.yaml`, or `allurerc.yml` files as a declarative way to configure Allure 3.
 
-> [!WARNING]  
-> Declarative formats don't support advanced features such as tests filtering or environments.
-> If you need these features, please consider using the `allurerc.ts`, `allurerc.mts`, `allurerc.cts`, `allurerc.mjs`, or `allurerc.js` files.
+> [!INFO]  
+> To use dynamic features in this configuration file format, see documentation for [CEL](https://allurereport.org/docs/v3/configure-expressions/) support.
 
 ## Official CI/CD Integrations
 
