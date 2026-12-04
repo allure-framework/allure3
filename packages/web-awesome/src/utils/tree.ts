@@ -1,6 +1,16 @@
 import type { ReportRecursiveTree as RecursiveTree } from "types";
 import type { ReportTree, ReportTreeLeaf } from "types";
 
+export const getTreeControlLabels = (t: (key: string) => string) => ({
+  showMoreLabel: t("showMore"),
+  subtreeToggleLabels: {
+    "expand-first-level": t("expandFirstLevel"),
+    "collapse-to-first-level": t("collapseToFirstLevel"),
+    "expand-all": t("expandAll"),
+    "collapse-all": t("collapseAll"),
+  },
+});
+
 export const compactTreeGroups = (tree: RecursiveTree, groupsById: ReportTree["groupsById"]): RecursiveTree => ({
   ...tree,
   trees: tree.trees.map((group) => {

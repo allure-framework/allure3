@@ -24,6 +24,8 @@
     "globalErrors": "전역 오류",
     "qualityGates": "품질 게이트",
     "categories": "카테고리",
+    "resultFailures": "미해결 문제 · 실패 {{failed}}개, 오류 {{broken}}개 (전체 {{total}}개)",
+    "categoryFailures": "전체 {{total}}개 중 {{affected}}개에 미해결 문제 있음",
     "resolutionCategories": "Resolutions"
   },
   "search": {

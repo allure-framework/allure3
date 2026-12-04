@@ -24,6 +24,8 @@
     "globalErrors": "Globale Fouten",
     "qualityGates": "Kwaliteitspoorten",
     "categories": "Categorieën",
+    "resultFailures": "Onopgeloste fouten · {{failed}} mislukt, {{broken}} defect ({{total}} in totaal)",
+    "categoryFailures": "{{affected}} van {{total}} met onopgeloste fouten",
     "resolutionCategories": "Resolutions"
   },
   "search": {

@@ -24,6 +24,8 @@
     "globalErrors": "שגיאות גלובליות",
     "qualityGates": "שערי איכות",
     "categories": "קטגוריות",
+    "resultFailures": "כשלים שטרם נפתרו · {{failed}} נכשלו, {{broken}} נשברו ({{total}} בסך הכול)",
+    "categoryFailures": "{{affected}} מתוך {{total}} עם כשלים שטרם נפתרו",
     "resolutionCategories": "Resolutions"
   },
   "search": {

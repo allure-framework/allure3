@@ -24,6 +24,8 @@
     "globalErrors": "Глобальные Ошибки",
     "qualityGates": "Ворота Качества",
     "categories": "Категории",
+    "resultFailures": "Неустранённые сбои · {{failed}} неудачных, {{broken}} сломанных (всего {{total}})",
+    "categoryFailures": "{{affected}} из {{total}} с неустранёнными сбоями",
     "resolutionCategories": "Resolutions"
   },
   "search": {

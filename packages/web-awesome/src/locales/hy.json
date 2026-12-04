@@ -24,6 +24,8 @@
     "globalErrors": "Գլոբալ սխալներ",
     "qualityGates": "Որակի դարպասներ",
     "categories": "Կատեգորիաներ",
+    "resultFailures": "Չլուծված խնդիրներ · {{failed}} ձախողված, {{broken}} խափանված (ընդամենը՝ {{total}})",
+    "categoryFailures": "{{total}} խմբերից {{affected}}-ում կան չլուծված խնդիրներ",
     "resolutionCategories": "Resolutions"
   },
   "search": {

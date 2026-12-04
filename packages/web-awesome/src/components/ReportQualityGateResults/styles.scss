@@ -1,5 +1,3 @@
-@import "~@allurereport/web-components/mixins.scss";
-
 .report-quality-gate-results {
   padding: 12px 0 32px 8px;
   min-height: 320px;
@@ -7,10 +5,15 @@
 
 .report-quality-gate-results-list {
   min-width: 0;
-  padding: 20px 0;
+  padding: 16px 0 48px;
+}
 
-  & > li + li {
-    margin-top: 12px;
+.report-quality-gate-result {
+  padding: 12px 8px;
+  list-style: none;
+
+  &:not(:last-child) {
+    border-bottom: 1px solid var(--color-border-subtle);
   }
 }
 
@@ -21,21 +24,29 @@
   justify-content: center;
 }
 
-.report-quality-gate-result {
+.report-quality-gate-result-header {
   display: flex;
-  align-items: flex-start;
-  gap: 0 8px;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
+  overflow-wrap: anywhere;
+}
 
-  b {
-    font-weight: 700;
+.report-quality-gate-result-icons {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 4px;
+
+  button:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
   }
 }
 
-.report-quality-gate-result-icon {
-  flex: 0 0 auto;
-  margin-top: 3px;
-  color: var(--color-status-failed-chart);
+.report-quality-gate-result-arrow-spacer {
+  width: 24px;
+  height: 24px;
 }
 
 .report-quality-gate-result-icon-failed {
@@ -47,11 +58,12 @@
 }
 
 .report-quality-gate-result-content {
-  flex: 1 1 auto;
   min-width: 0;
+  // Align the body with the title after the chevron and status icon.
+  margin-inline-start: 52px;
 
-  & > * + * {
-    margin-top: 4px;
+  b {
+    font-weight: 700;
   }
 }
 
@@ -60,6 +72,7 @@
 }
 
 .report-quality-gate-result-command {
+  margin-top: 4px;
   color: var(--color-text-secondary);
   overflow-wrap: anywhere;
 
@@ -72,13 +85,6 @@
   margin-top: 12px;
   min-width: 0;
   max-width: 100%;
-}
-
-.report-quality-gate-result-test-results-tree {
-  margin-top: 4px;
-  min-width: 0;
-  max-width: 100%;
-  overflow: hidden;
 }
 
 .report-quality-gate-section {

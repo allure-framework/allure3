@@ -79,7 +79,7 @@ export const isReportRootTabsContext = (): boolean => {
     return true;
   }
 
-  if (testResultRoute.value.matches) {
+  if (currentTrId.value) {
     return false;
   }
 
@@ -92,7 +92,7 @@ export const isReportResultsTreeVisible = (): boolean => {
     return false;
   }
 
-  if (testResultRoute.value.matches && !isSplitMode.value) {
+  if (currentTrId.value && !isSplitMode.value) {
     return false;
   }
 
@@ -141,7 +141,7 @@ export const syncKeyboardStateFromRoute = () => {
 
   const hasTest = Boolean(currentTrId.value);
   const split = isSplitMode.value;
-  const fullPageTest = testResultRoute.value.matches && !split;
+  const fullPageTest = hasTest && !split;
 
   if (fullPageTest) {
     focusTestResultPane();
@@ -159,12 +159,12 @@ export const syncKeyboardStateFromRoute = () => {
 };
 
 export const isHotkeyScopeActive = (scope: "global" | "tree" | "testResult"): boolean => {
-  if (isSplitMode.value) {
-    return scope === "global" || scope === activePane.value;
+  if (scope === "tree") {
+    return isTreeNavigationContext();
   }
 
-  if (scope === "tree") {
-    return isReportRootTabsContext() && (isSplitMode.value ? activePane.value === "tree" : true);
+  if (isSplitMode.value) {
+    return scope === "global" || scope === activePane.value;
   }
 
   if (scope === "testResult") {
