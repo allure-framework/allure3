@@ -215,7 +215,7 @@ export class TestOpsUploader {
       total: 1,
       message: "Uploading global attachments",
       unitLabel: "request uploaded",
-      prefix: "[TestOpsPlugin]",
+      log: (message) => this.logger.info(message),
     });
     let completed = false;
 
@@ -223,9 +223,13 @@ export class TestOpsUploader {
       progressLogger.log(true);
       const result = await this.#uploadQueue.run(
         "global-attachments",
-        () =>
-          this.client.uploadGlobalAttachments({
-            attachments,
+        async () => {
+          const pending = this.pendingGlobalAttachments(attachments);
+          if (!pending.length) {
+            return;
+          }
+          await this.client.uploadGlobalAttachments({
+            attachments: pending,
             attachmentsResolver,
             onProgress: (percent) => {
               if (!completed && percent >= 100) {
@@ -233,8 +237,10 @@ export class TestOpsUploader {
                 progressLogger.increment();
               }
             },
-          }),
-        this.#retryHooks("global attachments"),
+          });
+          pending.forEach(({ id }) => this.#uploadedGlobalAttachmentIds.add(id));
+        },
+        { ...this.#retryHooks("global attachments"), independentBatch: true },
       );
 
       if (result.deferred) {
@@ -244,10 +250,6 @@ export class TestOpsUploader {
       if (!completed) {
         progressLogger.increment();
       }
-
-      attachments.forEach((attachment) => {
-        this.#uploadedGlobalAttachmentIds.add(attachment.id);
-      });
 
       progressLogger.log(true);
     } catch (error) {
@@ -267,7 +269,7 @@ export class TestOpsUploader {
       total: 1,
       message: "Uploading global errors",
       unitLabel: "request uploaded",
-      prefix: "[TestOpsPlugin]",
+      log: (message) => this.logger.info(message),
     });
     let completed = false;
 
@@ -275,14 +277,20 @@ export class TestOpsUploader {
       progressLogger.log(true);
       const result = await this.#uploadQueue.run(
         "global-errors",
-        () =>
-          this.client.uploadGlobalErrors(results, (percent) => {
+        async () => {
+          const pending = this.pendingGlobalErrors(results);
+          if (!pending.length) {
+            return;
+          }
+          await this.client.uploadGlobalErrors(pending, (percent) => {
             if (!completed && percent >= 100) {
               completed = true;
               progressLogger.increment();
             }
-          }),
-        this.#retryHooks("global errors"),
+          });
+          pending.forEach((error) => this.#uploadedGlobalErrors.add(error));
+        },
+        { ...this.#retryHooks("global errors"), independentBatch: true },
       );
 
       if (result.deferred) {
@@ -292,10 +300,6 @@ export class TestOpsUploader {
       if (!completed) {
         progressLogger.increment();
       }
-
-      results.forEach((error) => {
-        this.#uploadedGlobalErrors.add(error);
-      });
 
       progressLogger.log(true);
     } catch (error) {
@@ -329,7 +333,7 @@ export class TestOpsUploader {
       total: totalCount,
       message: `Uploading ${label}`,
       unitLabel: totalCount === 1 ? "test result uploaded" : "test results uploaded",
-      prefix: "[TestOpsPlugin]",
+      log: (message) => this.logger.info(message),
       silent: !!options.silent,
     });
 
@@ -400,7 +404,7 @@ export class TestOpsUploader {
       total: 1,
       message: "Uploading quality gate results",
       unitLabel: "request uploaded",
-      prefix: "[TestOpsPlugin]",
+      log: (message) => this.logger.info(message),
     });
     let completed = false;
 
