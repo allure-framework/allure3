@@ -24,6 +24,17 @@ describe("cucumberjson reader", () => {
   // As implemented in https://github.com/cucumber/cucumber-ruby or https://github.com/cucumber/json-formatter (which
   // uses cucumber-ruby as the reference for its tests).
   describe("reference", () => {
+    it("should read scenarios from every feature in the file", async () => {
+      const visitor = await readResults(cucumberjson, {
+        "cucumberjsondata/reference/multipleFeatures.json": "cucumber.json",
+      });
+
+      expect(visitor.visitTestResult.mock.calls.map(([result]) => result.fullName)).toEqual([
+        "features/login.feature#Sign in",
+        "features/cart.feature#Add an item",
+      ]);
+    });
+
     describe("names", () => {
       it("should parse names", async () => {
         const visitor = await readResults(cucumberjson, {

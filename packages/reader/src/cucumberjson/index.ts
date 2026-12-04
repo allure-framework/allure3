@@ -98,10 +98,8 @@ export const cucumberjson: ResultsReader = {
         let oneOrMoreFeaturesParsed = false;
 
         for (const feature of parsed) {
-          oneOrMoreFeaturesParsed ||= await processFeature(visitor, originalFileName, feature);
-
-          if (oneOrMoreFeaturesParsed) {
-            break;
+          if (await processFeature(visitor, originalFileName, feature)) {
+            oneOrMoreFeaturesParsed = true;
           }
         }
 
@@ -274,8 +272,10 @@ const formatDataTableCell = (cell: string) => {
   return `"${escapedCell}"`;
 };
 
-const isCucumberFeature = ({ keyword, elements }: CucumberFeature) =>
-  typeof keyword === "string" && keyword.toLowerCase() === "feature" && Array.isArray(elements);
+const isCucumberFeature = (feature: CucumberFeature) =>
+  typeof feature?.keyword === "string" &&
+  feature.keyword.toLowerCase() === "feature" &&
+  Array.isArray(feature.elements);
 
 const pairWithAllureSteps = (preProcessedCucumberSteps: readonly PreProcessedStep[]) =>
   preProcessedCucumberSteps.map((c) => {
