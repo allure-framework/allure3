@@ -332,7 +332,7 @@ To see categories in action, use the demo setup in the `packages/sandbox` folder
 
 You can also use `allurerc.json`, `allurerc.yaml`, or `allurerc.yml` files as a declarative way to configure Allure 3.
 
-> [!INFO]  
+> [!TIP]  
 > To use dynamic features in this configuration file format, see documentation for [CEL](https://allurereport.org/docs/v3/configure-expressions/) support.
 
 ## Official CI/CD Integrations
