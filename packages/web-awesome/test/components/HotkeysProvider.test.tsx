@@ -68,6 +68,8 @@ describe("HotkeysProvider", () => {
     { name: "Cmd+F", init: { key: "f", code: "KeyF", metaKey: true } },
     { name: "Cmd+Z", init: { key: "z", code: "KeyZ", metaKey: true } },
     { name: "Alt+ArrowLeft", init: { key: "ArrowLeft", code: "ArrowLeft", altKey: true } },
+    { name: "Shift+ArrowRight", init: { key: "ArrowRight", code: "ArrowRight", shiftKey: true } },
+    { name: "Shift+ArrowDown", init: { key: "ArrowDown", code: "ArrowDown", shiftKey: true } },
   ])("leaves the browser shortcut $name to the browser", ({ init }) => {
     expect(press(init).defaultPrevented).toBe(false);
   });
