@@ -332,8 +332,9 @@ To see categories in action, use the demo setup in the `packages/sandbox` folder
 
 You can also use `allurerc.json`, `allurerc.yaml`, or `allurerc.yml` files as a declarative way to configure Allure 3.
 
-> [!TIP]  
-> To use dynamic features in this configuration file format, see documentation for [CEL](https://allurereport.org/docs/v3/configure-expressions/) support.
+> [!TIP]
+> Some configuration options accept CEL expressions. See the [CEL expressions documentation](https://allurereport.org/docs/v3/configure-expressions/) for supported options.
+> For features that require code, such as category matchers written as functions, use `allurerc.ts`, `allurerc.mts`, `allurerc.cts`, `allurerc.mjs`, or `allurerc.js`.
 
 ## Official CI/CD Integrations
 
