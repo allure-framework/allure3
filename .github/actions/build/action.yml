@@ -27,7 +27,6 @@ runs:
       uses: ./.github/actions/install
       with:
         registry-url: ${{ inputs.registry-url }}
-        yarn-hardened-mode: ${{ inputs.yarn-hardened-mode }}
     - name: Restore Vite Task cache
       id: build-cache
       uses: actions/cache/restore@v6
