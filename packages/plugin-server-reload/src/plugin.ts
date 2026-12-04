@@ -10,6 +10,6 @@ export class ServerReloadPlugin implements Plugin {
   ) {}
 
   update = async () => {
-    this.options.server.reload();
+    await this.options.server.reload();
   };
 }
