@@ -1,0 +1,26 @@
+[
+  {
+    "keyword": "Feature",
+    "name": "Inventory",
+    "elements": [
+      {
+        "type": "scenario",
+        "name": "Import stock",
+        "steps": [
+          {
+            "keyword": "Given",
+            "name": "the stock contains",
+            "table": {
+              "headings": ["item", "count"],
+              "rows": [
+                ["apple, green", "2"],
+                ["pear \"Anjou\"", "3"]
+              ]
+            }
+          },
+          { "keyword": "When", "name": "the stock has been processed" }
+        ]
+      }
+    ]
+  }
+]
