@@ -5,13 +5,13 @@ export type UploadRunResult<T> = { deferred: false; value: T } | { deferred: tru
 const isSuspendingError = (error: unknown): boolean => classifyError(error) === ErrorKind.ResourceRecoverable;
 
 export class UploadQueue {
-  #pending = new Map<string, () => Promise<unknown>>();
+  #pending = new Map<string | symbol, { name: string; task: () => Promise<unknown> }>();
   // names whose latest run failed with an error that is not retried
   #failed = new Set<string>();
   #suspended = false;
 
   get pendingNames(): string[] {
-    return [...this.#pending.keys()];
+    return [...this.#pending.values()].map(({ name }) => name);
   }
 
   get failedNames(): string[] {
@@ -21,12 +21,14 @@ export class UploadQueue {
   async run<T>(
     name: string,
     task: () => Promise<T>,
-    options: RetryOptions & { onDeferred?: (error?: unknown) => void } = {},
+    options: RetryOptions & { independentBatch?: boolean; onDeferred?: (error?: unknown) => void } = {},
   ): Promise<UploadRunResult<T>> {
-    const { onDeferred, ...retryOptions } = options;
+    const { independentBatch, onDeferred, ...retryOptions } = options;
+    // A snapshot supersedes older calls with the same name. An independent batch only contains its own items.
+    const key = independentBatch ? Symbol(name) : name;
 
     if (this.#suspended) {
-      this.#pending.set(name, task);
+      this.#pending.set(key, { name, task });
       this.#failed.delete(name);
       onDeferred?.();
       return { deferred: true };
@@ -34,7 +36,7 @@ export class UploadQueue {
 
     try {
       const value = await withUploadRetry(task, retryOptions);
-      this.#pending.delete(name);
+      this.#pending.delete(key);
       this.#failed.delete(name);
       return { deferred: false, value };
     } catch (error) {
@@ -44,7 +46,7 @@ export class UploadQueue {
         throw error;
       }
 
-      this.#pending.set(name, task);
+      this.#pending.set(key, { name, task });
       this.#failed.delete(name);
       this.#suspended = isSuspendingError(error);
       onDeferred?.(error);
@@ -53,20 +55,19 @@ export class UploadQueue {
   }
 
   async flush(retryOptions: RetryOptions = {}): Promise<string[]> {
-    const remaining = new Map(this.#pending);
-
-    for (const [name, task] of this.#pending) {
+    for (const [key, entry] of this.#pending) {
       try {
-        await withUploadRetry(task, retryOptions);
-        remaining.delete(name);
+        await withUploadRetry(entry.task, retryOptions);
+        if (this.#pending.get(key) === entry) {
+          this.#pending.delete(key);
+        }
       } catch {
         continue;
       }
     }
 
-    this.#pending = remaining;
-    this.#suspended = remaining.size > 0;
+    this.#suspended = this.#pending.size > 0;
 
-    return [...remaining.keys()];
+    return this.pendingNames;
   }
 }
