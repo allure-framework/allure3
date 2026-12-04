@@ -54,6 +54,7 @@
   "resolutions": {
     "@babel/core": "7.29.7",
     "brace-expansion": "5.0.12",
+    "dompurify": "^3.5.0",
     "esbuild": "^0.25.0",
     "fast-xml-parser": "^5.7.0",
     "ip-address@npm:^9.0.5": "10.7.4",
