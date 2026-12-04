@@ -155,6 +155,7 @@ describe("plugin", () => {
         newTests: [],
         flakyTests: [],
         retryTests: [],
+        hasComparisonHistory: false,
         meta: {
           reportId: fixtures.context.reportUuid,
           singleFile: false,
@@ -182,6 +183,7 @@ describe("plugin", () => {
         },
         newTests: [],
         flakyTests: [],
+        hasComparisonHistory: false,
         retryTests: [],
         filtered: true,
         meta: {

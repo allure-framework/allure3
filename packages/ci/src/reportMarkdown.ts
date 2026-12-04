@@ -168,9 +168,14 @@ const formatFlag = (
   return href ? link(label, href) : label;
 };
 
+// Older summaries may not record history availability. Keep their new-test links visible.
+const shouldShowNew = (reports: ReportContextTestReport[]): boolean =>
+  reports.some(({ hasComparisonHistory }) => hasComparisonHistory !== false);
+
 const renderTable = (
   rows: ReportSummaryMarkdownRow[],
   includeResolutions: boolean,
+  includeNew: boolean,
   options: RenderReportSummaryMarkdownOptions,
 ): string => {
   const headers = [
@@ -179,7 +184,7 @@ const renderTable = (
     "Duration",
     "Stats",
     ...(includeResolutions ? ["Resolutions"] : []),
-    "New",
+    ...(includeNew ? ["New"] : []),
     "Flaky",
     "Retry",
   ];
@@ -191,7 +196,7 @@ const renderTable = (
       tableCell(formatDuration(row.duration)),
       formatStats(row.stats),
       ...(includeResolutions ? [formatResolutions(row.resolutions)] : []),
-      formatFlag("new", row, options),
+      ...(includeNew ? [formatFlag("new", row, options)] : []),
       formatFlag("flaky", row, options),
       formatFlag("retry", row, options),
     ].join(" | "),
@@ -253,12 +258,21 @@ const toReportLink = (report: ReportContextTestReport): ReportLink | undefined =
 const sortLinks = (links: ReportLink[]): ReportLink[] =>
   links.toSorted((left, right) => left.kind.localeCompare(right.kind) || left.label.localeCompare(right.label));
 
+const linkRow = (links: ContextLink[]): string => {
+  return links
+    .map((item) => {
+      const prefix = item.prefix ? `*${item.prefix}* - ` : "";
+      return `${prefix}${link(item.label, item.href)}`;
+    })
+    .join(", ");
+};
+
 const renderLinks = (label: string, links: ContextLink[]): string | undefined => {
   if (!links.length) {
     return undefined;
   }
 
-  return `**${escapeHtml(label)}:** ${links.map((item) => link(item.label, item.href)).join(", ")}`;
+  return `**${escapeHtml(label)}:** ${linkRow(links)}`;
 };
 
 const renderReportLinks = (reports: ReportContextTestReport[]): string[] => {
@@ -283,7 +297,7 @@ const renderReportLinks = (reports: ReportContextTestReport[]): string[] => {
   const reportItems = reportLinks.map(({ label, href, context }) => {
     const links = [{ label: "Report", href }, ...context];
 
-    return `* ${escapeHtml(label)} - ${links.map((item) => link(item.label, item.href)).join(", ")}`;
+    return `* ${escapeHtml(label)} - ${linkRow(links)}`;
   });
 
   return [["**Reports:**", ...reportItems].join("\n"), renderLinks("Allure TestOps", testOpsLinks)].filter(
@@ -331,9 +345,10 @@ const renderFilteredReports = (
   }
 
   const includeResolutions = rows.some(({ resolutions }) => resolutions && hasResolutions(resolutions));
+  const includeNew = shouldShowNew(reports);
   const links = renderReportLinks(reports);
 
-  return ["**Filtered Reports**", renderTable(rows, includeResolutions, options), ...links].join("\n\n");
+  return ["**Filtered Reports**", renderTable(rows, includeResolutions, includeNew, options), ...links].join("\n\n");
 };
 
 const renderArtifacts = (artifacts: ReportContextArtifact[]): string | undefined => {
@@ -391,9 +406,10 @@ export const renderReportSummaryMarkdown = (
     })),
   ];
   const includeResolutions = hasResolutions(context.totals.resolutions);
+  const includeNew = shouldShowNew(context.reports);
   const sections = [
     `# ${escapeHtml(title)}`,
-    renderTable(aggregateRows, includeResolutions, renderOptions),
+    renderTable(aggregateRows, includeResolutions, includeNew, renderOptions),
     renderPublicationWarnings(context.reports),
     ...renderReportLinks(regularReports),
     renderFilteredReports(filteredReports, renderOptions),

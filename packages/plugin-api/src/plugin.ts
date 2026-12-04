@@ -114,6 +114,8 @@ export interface PluginSummary {
   duration: number;
   plugin?: string;
   pluginId?: string;
+  /** Whether prior run data was available when classifying new tests. */
+  hasComparisonHistory?: boolean;
   newTests?: string[];
   flakyTests?: string[];
   retryTests?: string[];

@@ -1,7 +1,7 @@
 import { type CiDescriptor, GitProvider } from "@allurereport/core-api";
 import type { PluginSummary } from "@allurereport/plugin-api";
 
-export type ContextLink = { label: string; href: string };
+export type ContextLink = { label: string; href: string; prefix?: string };
 
 const browserUrl = (value: string | undefined): string | undefined => {
   if (!value) {
@@ -106,11 +106,11 @@ export const reportCiContextLinks = (report: ReportCiContext): ContextLink[] => 
   const runUrl = browserUrl(report.ciRunHref);
 
   if (sha && shaUrl) {
-    links.push({ label: sha.slice(0, 8), href: shaUrl });
+    links.push({ label: sha.slice(0, 8), href: shaUrl, prefix: "sha" });
   }
 
   if (runUrl) {
-    links.push({ label: report.ciRunName || "CI run", href: runUrl });
+    links.push({ label: report.ciRunName || "CI run", href: runUrl, prefix: "ci" });
   }
 
   return links;
