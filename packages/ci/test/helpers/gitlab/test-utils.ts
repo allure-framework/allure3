@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import axios, { AxiosHeaders, type AxiosResponse } from "axios";
-import { type Mock, vi } from "vite-plus/test";
+import { type Mock, type MockInstance, vi } from "vite-plus/test";
 
 import { getEnv } from "../../../src/utils.js";
 
@@ -36,7 +36,9 @@ export const gitlabEnv = (overrides: Record<string, string> = {}) => ({
   ...overrides,
 });
 
-export const stubRequest = (handler: (call: RequestCall) => ResponseData | Promise<ResponseData>) => {
+export const stubRequest = (
+  handler: (call: RequestCall) => ResponseData | Promise<ResponseData>,
+): { calls: RequestCall[]; request: MockInstance<typeof axios.request> } => {
   const calls: RequestCall[] = [];
   const request = vi.spyOn(axios, "request").mockImplementation(async (config) => {
     const headers = new AxiosHeaders();

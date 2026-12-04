@@ -120,7 +120,9 @@ describe("summary utils", () => {
       },
     ];
     const store = {
-      allTestResults: vi.fn(({ includeRetries } = {}) => Promise.resolve(includeRetries ? allTrsWithRetries : allTrs)),
+      allTestResults: vi.fn(({ includeRetries }: { includeRetries?: boolean } = {}) =>
+        Promise.resolve(includeRetries ? allTrsWithRetries : allTrs),
+      ),
       allNewTestResults: vi.fn().mockResolvedValue(newTrs),
       testsStatistic: vi.fn().mockResolvedValue(stats),
       retriesByTr,
@@ -222,7 +224,7 @@ describe("summary utils", () => {
     const current = testResult({ id: "current", retryHash: "retry-current" });
     const existing = testResult({ id: "existing" });
     const store = {
-      allTestResults: vi.fn(({ includeRetries } = {}) =>
+      allTestResults: vi.fn(({ includeRetries }: { includeRetries?: boolean } = {}) =>
         Promise.resolve(
           includeRetries
             ? [
@@ -265,7 +267,7 @@ describe("summary utils", () => {
     const filter = (tr: TestResult) => tr.id !== "hidden";
     const store = {
       allCheckResults: vi.fn().mockResolvedValue([]),
-      allTestResults: vi.fn(({ includeRetries } = {}) =>
+      allTestResults: vi.fn(({ includeRetries }: { includeRetries?: boolean } = {}) =>
         Promise.resolve(includeRetries ? [first, retried, last] : [first, last]),
       ),
       allNewTestResults: vi.fn().mockResolvedValue([]),
@@ -362,7 +364,9 @@ describe("summary utils", () => {
     const exitCode = { original: 1 };
     const passedOnly = testResult({ id: "passed-1", status: "passed" });
     const store = {
-      allTestResults: vi.fn(({ includeRetries } = {}) => Promise.resolve(includeRetries ? [passedOnly] : [passedOnly])),
+      allTestResults: vi.fn(({ includeRetries }: { includeRetries?: boolean } = {}) =>
+        Promise.resolve(includeRetries ? [passedOnly] : [passedOnly]),
+      ),
       allNewTestResults: vi.fn().mockResolvedValue([]),
       testsStatistic: vi.fn().mockResolvedValue({ total: 1, passed: 1 }),
       retriesByTr: vi.fn().mockResolvedValue([]),

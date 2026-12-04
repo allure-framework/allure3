@@ -18,9 +18,9 @@ __metadata:
   dependencies:
     "@allurereport/common-config": "workspace:*"
     "@types/node": "npm:^20.19.43"
-    "@vitest/coverage-istanbul": "npm:^5.0.5"
+    "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
-    "@vitest/snapshot": "npm:^5.0.5"
+    "@vitest/snapshot": "npm:^5.1.1"
     allure-js-commons: "npm:^3.15.0"
     allure-tinybench: "npm:^3.15.0"
     allure-vitest: "npm:^3.15.0"
@@ -28,9 +28,9 @@ __metadata:
     tinybench: "npm:6.2.3"
     tslib: "npm:^2.7.0"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^1.3.0"
-    vite-plus: "npm:^1.3.0"
-    vitest: "npm:^5.0.5"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite-plus: "npm:^1.8.0"
+    vitest: "npm:^5.1.1"
   languageName: unknown
   linkType: soft
 
@@ -44,7 +44,7 @@ __metadata:
     "@types/d3-shape": "npm:^3.1.8"
     "@types/mime-types": "npm:^3.0.1"
     "@types/node": "npm:^20.19.43"
-    "@vitest/coverage-istanbul": "npm:^5.0.5"
+    "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     allure-js-commons: "npm:^3.15.0"
     allure-vitest: "npm:^3.15.0"
@@ -52,9 +52,9 @@ __metadata:
     rimraf: "npm:^6.1.3"
     tslib: "npm:^2.7.0"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^1.3.0"
-    vite-plus: "npm:^1.3.0"
-    vitest: "npm:^5.0.5"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite-plus: "npm:^1.8.0"
+    vitest: "npm:^5.1.1"
   languageName: unknown
   linkType: soft
 
@@ -66,18 +66,18 @@ __metadata:
     "@allurereport/core-api": "workspace:*"
     "@allurereport/plugin-api": "workspace:*"
     "@types/node": "npm:^20.19.43"
-    "@vitest/coverage-istanbul": "npm:^5.0.5"
+    "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
-    "@vitest/snapshot": "npm:^5.0.5"
+    "@vitest/snapshot": "npm:^5.1.1"
     allure-js-commons: "npm:^3.15.0"
     allure-vitest: "npm:^3.15.0"
     axios: "npm:^1.20.0"
     glob: "npm:^15.0.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^1.3.0"
-    vite-plus: "npm:^1.3.0"
-    vitest: "npm:^5.0.5"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite-plus: "npm:^1.8.0"
+    vitest: "npm:^5.1.1"
   languageName: unknown
   linkType: soft
 
@@ -89,7 +89,7 @@ __metadata:
     "@allurereport/core-api": "workspace:*"
     "@types/lodash.debounce": "npm:^4.0.9"
     "@types/node": "npm:^20.19.43"
-    "@vitest/coverage-istanbul": "npm:^5.0.5"
+    "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     allure-js-commons: "npm:^3.15.0"
     allure-vitest: "npm:^3.15.0"
@@ -97,9 +97,9 @@ __metadata:
     rimraf: "npm:^6.1.3"
     tslib: "npm:^2.7.0"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^1.3.0"
-    vite-plus: "npm:^1.3.0"
-    vitest: "npm:^5.0.5"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite-plus: "npm:^1.8.0"
+    vitest: "npm:^5.1.1"
     yoctocolors: "npm:^2.2.0"
   languageName: unknown
   linkType: soft
@@ -110,16 +110,16 @@ __metadata:
   dependencies:
     "@playwright/test": "npm:^1.62.1"
     "@types/node": "npm:^20.19.43"
-    "@vitest/coverage-istanbul": "npm:^5.0.5"
+    "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     allure-js-commons: "npm:^3.15.0"
     allure-vitest: "npm:^3.15.0"
     glob: "npm:^15.0.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^1.3.0"
-    vite-plus: "npm:^1.3.0"
-    vitest: "npm:^5.0.5"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite-plus: "npm:^1.8.0"
+    vitest: "npm:^5.1.1"
   peerDependencies:
     "@playwright/test": ^1
   peerDependenciesMeta:
@@ -136,17 +136,17 @@ __metadata:
     "@marcbachmann/cel-js": "npm:^8.0.0"
     "@types/d3-shape": "npm:^3.1.8"
     "@types/node": "npm:^20.19.43"
-    "@vitest/coverage-istanbul": "npm:^5.0.5"
+    "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
-    "@vitest/snapshot": "npm:^5.0.5"
+    "@vitest/snapshot": "npm:^5.1.1"
     allure-js-commons: "npm:^3.15.0"
     allure-vitest: "npm:^3.15.0"
     d3-shape: "npm:^3.2.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^1.3.0"
-    vite-plus: "npm:^1.3.0"
-    vitest: "npm:^5.0.5"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite-plus: "npm:^1.8.0"
+    vitest: "npm:^5.1.1"
   languageName: unknown
   linkType: soft
 
@@ -179,9 +179,9 @@ __metadata:
     "@allurereport/summary": "workspace:*"
     "@types/node": "npm:^20.19.43"
     "@types/zip-stream": "npm:^7.0.0"
-    "@vitest/coverage-istanbul": "npm:^5.0.5"
+    "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
-    "@vitest/snapshot": "npm:^5.0.5"
+    "@vitest/snapshot": "npm:^5.1.1"
     allure-js-commons: "npm:^3.15.0"
     allure-node-performance: "npm:^3.15.0"
     allure-vitest: "npm:^3.15.0"
@@ -192,9 +192,9 @@ __metadata:
     rimraf: "npm:^6.1.3"
     tslib: "npm:^2.7.0"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^1.3.0"
-    vite-plus: "npm:^1.3.0"
-    vitest: "npm:^5.0.5"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite-plus: "npm:^1.8.0"
+    vitest: "npm:^5.1.1"
     yaml: "npm:^2.9.1"
     yoctocolors: "npm:^2.2.0"
     zip-stream: "npm:^7.0.5"
@@ -207,7 +207,7 @@ __metadata:
   dependencies:
     "@allurereport/common-config": "workspace:*"
     "@types/node": "npm:^20.19.43"
-    "@vitest/coverage-istanbul": "npm:^5.0.5"
+    "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     allure-js-commons: "npm:^3.15.0"
     allure-vitest: "npm:^3.15.0"
@@ -215,9 +215,9 @@ __metadata:
     rimraf: "npm:^6.1.3"
     ts-node: "npm:^10.9.2"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^1.3.0"
-    vite-plus: "npm:^1.3.0"
-    vitest: "npm:^5.0.5"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite-plus: "npm:^1.8.0"
+    vitest: "npm:^5.1.1"
   languageName: unknown
   linkType: soft
 
@@ -254,15 +254,15 @@ __metadata:
     "@allurereport/common-config": "workspace:*"
     "@allurereport/core-api": "workspace:*"
     "@types/node": "npm:^20.19.43"
-    "@vitest/coverage-istanbul": "npm:^5.0.5"
+    "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
-    "@vitest/snapshot": "npm:^5.0.5"
+    "@vitest/snapshot": "npm:^5.1.1"
     allure-vitest: "npm:^3.15.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^1.3.0"
-    vite-plus: "npm:^1.3.0"
-    vitest: "npm:^5.0.5"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite-plus: "npm:^1.8.0"
+    vitest: "npm:^5.1.1"
   languageName: unknown
   linkType: soft
 
@@ -280,7 +280,7 @@ __metadata:
     sherif: "npm:^1.13.0"
     tslib: "npm:^2.7.0"
     typescript: "npm:^5.9.3"
-    vite-plus: "npm:^1.3.0"
+    vite-plus: "npm:^1.8.0"
   languageName: unknown
   linkType: soft
 
@@ -293,15 +293,15 @@ __metadata:
     "@allurereport/plugin-api": "workspace:*"
     "@allurereport/reader-api": "workspace:*"
     "@types/node": "npm:^20.19.43"
-    "@vitest/coverage-istanbul": "npm:^5.0.5"
+    "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     allure-js-commons: "npm:^3.15.0"
     allure-vitest: "npm:^3.15.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^1.3.0"
-    vite-plus: "npm:^1.3.0"
-    vitest: "npm:^5.0.5"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite-plus: "npm:^1.8.0"
+    vitest: "npm:^5.1.1"
     yaml: "npm:^2.9.1"
   languageName: unknown
   linkType: soft
@@ -315,16 +315,16 @@ __metadata:
     "@allurereport/plugin-api": "workspace:*"
     "@allurereport/web-allure2": "workspace:*"
     "@types/node": "npm:^20.19.43"
-    "@vitest/coverage-istanbul": "npm:^5.0.5"
+    "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     allure-js-commons: "npm:^3.15.0"
     allure-vitest: "npm:^3.15.0"
     handlebars: "npm:^4.7.10"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^1.3.0"
-    vite-plus: "npm:^1.3.0"
-    vitest: "npm:^5.0.5"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite-plus: "npm:^1.8.0"
+    vitest: "npm:^5.1.1"
   languageName: unknown
   linkType: soft
 
@@ -336,17 +336,17 @@ __metadata:
     "@allurereport/core-api": "workspace:*"
     "@types/node": "npm:^20.19.43"
     "@types/tar-stream": "npm:^3.1.4"
-    "@vitest/coverage-istanbul": "npm:^5.0.5"
+    "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
-    "@vitest/snapshot": "npm:^5.0.5"
+    "@vitest/snapshot": "npm:^5.1.1"
     allure-js-commons: "npm:^3.15.0"
     allure-vitest: "npm:^3.15.0"
     rimraf: "npm:^6.1.3"
     tar-stream: "npm:3.1.7"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^1.3.0"
-    vite-plus: "npm:^1.3.0"
-    vitest: "npm:^5.0.5"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite-plus: "npm:^1.8.0"
+    vitest: "npm:^5.1.1"
   languageName: unknown
   linkType: soft
 
@@ -364,7 +364,7 @@ __metadata:
     "@types/d3-shape": "npm:^3.1.8"
     "@types/markdown-it": "npm:^14.2.0"
     "@types/node": "npm:^20.19.43"
-    "@vitest/coverage-istanbul": "npm:^5.0.5"
+    "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     allure-js-commons: "npm:^3.15.0"
     allure-vitest: "npm:^3.15.0"
@@ -373,9 +373,9 @@ __metadata:
     markdown-it: "npm:^15.0.3"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^1.3.0"
-    vite-plus: "npm:^1.3.0"
-    vitest: "npm:^5.0.5"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite-plus: "npm:^1.8.0"
+    vitest: "npm:^5.1.1"
   languageName: unknown
   linkType: soft
 
@@ -394,7 +394,7 @@ __metadata:
     "@types/d3-shape": "npm:^3.1.8"
     "@types/markdown-it": "npm:^14.2.0"
     "@types/node": "npm:^20.19.43"
-    "@vitest/coverage-istanbul": "npm:^5.0.5"
+    "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     allure-js-commons: "npm:^3.15.0"
     allure-vitest: "npm:^3.15.0"
@@ -403,9 +403,9 @@ __metadata:
     markdown-it: "npm:^15.0.3"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^1.3.0"
-    vite-plus: "npm:^1.3.0"
-    vitest: "npm:^5.0.5"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite-plus: "npm:^1.8.0"
+    vitest: "npm:^5.1.1"
   languageName: unknown
   linkType: soft
 
@@ -418,15 +418,15 @@ __metadata:
     "@allurereport/plugin-api": "workspace:*"
     "@marcbachmann/cel-js": "npm:^8.0.0"
     "@types/node": "npm:^20.19.43"
-    "@vitest/coverage-istanbul": "npm:^5.0.5"
+    "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     allure-js-commons: "npm:^3.15.0"
     allure-vitest: "npm:^3.15.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^1.3.0"
-    vite-plus: "npm:^1.3.0"
-    vitest: "npm:^5.0.5"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite-plus: "npm:^1.8.0"
+    vitest: "npm:^5.1.1"
   languageName: unknown
   linkType: soft
 
@@ -442,7 +442,7 @@ __metadata:
     "@allurereport/web-dashboard": "workspace:*"
     "@types/d3-shape": "npm:^3.1.8"
     "@types/node": "npm:^20.19.43"
-    "@vitest/coverage-istanbul": "npm:^5.0.5"
+    "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     allure-js-commons: "npm:^3.15.0"
     allure-vitest: "npm:^3.15.0"
@@ -450,9 +450,9 @@ __metadata:
     handlebars: "npm:^4.7.10"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^1.3.0"
-    vite-plus: "npm:^1.3.0"
-    vitest: "npm:^5.0.5"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite-plus: "npm:^1.8.0"
+    vitest: "npm:^5.1.1"
   languageName: unknown
   linkType: soft
 
@@ -465,16 +465,16 @@ __metadata:
     "@allurereport/plugin-api": "workspace:*"
     "@faker-js/faker": "npm:^10.6.0"
     "@types/node": "npm:^20.19.43"
-    "@vitest/coverage-istanbul": "npm:^5.0.5"
+    "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     allure-js-commons: "npm:^3.15.0"
     allure-vitest: "npm:^3.15.0"
     axios: "npm:^1.20.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^1.3.0"
-    vite-plus: "npm:^1.3.0"
-    vitest: "npm:^5.0.5"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite-plus: "npm:^1.8.0"
+    vitest: "npm:^5.1.1"
   languageName: unknown
   linkType: soft
 
@@ -486,16 +486,16 @@ __metadata:
     "@allurereport/core-api": "workspace:*"
     "@allurereport/plugin-api": "workspace:*"
     "@types/node": "npm:^20.19.43"
-    "@vitest/coverage-istanbul": "npm:^5.0.5"
+    "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
-    "@vitest/snapshot": "npm:^5.0.5"
+    "@vitest/snapshot": "npm:^5.1.1"
     allure-js-commons: "npm:^3.15.0"
     allure-vitest: "npm:^3.15.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^1.3.0"
-    vite-plus: "npm:^1.3.0"
-    vitest: "npm:^5.0.5"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite-plus: "npm:^1.8.0"
+    vitest: "npm:^5.1.1"
     yoctocolors: "npm:^2.2.0"
   languageName: unknown
   linkType: soft
@@ -509,16 +509,16 @@ __metadata:
     "@allurereport/plugin-api": "workspace:*"
     "@types/mjml": "npm:^5"
     "@types/node": "npm:^20.19.43"
-    "@vitest/coverage-istanbul": "npm:^5.0.5"
+    "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     allure-js-commons: "npm:^3.15.0"
     allure-vitest: "npm:^3.15.0"
     mjml: "npm:^5.4.1"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^1.3.0"
-    vite-plus: "npm:^1.3.0"
-    vitest: "npm:^5.0.5"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite-plus: "npm:^1.8.0"
+    vitest: "npm:^5.1.1"
   languageName: unknown
   linkType: soft
 
@@ -535,9 +535,9 @@ __metadata:
     allure-vitest: "npm:^3.15.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^1.3.0"
-    vite-plus: "npm:^1.3.0"
-    vitest: "npm:^5.0.5"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite-plus: "npm:^1.8.0"
+    vitest: "npm:^5.1.1"
   languageName: unknown
   linkType: soft
 
@@ -549,16 +549,16 @@ __metadata:
     "@allurereport/core-api": "workspace:*"
     "@allurereport/plugin-api": "workspace:*"
     "@types/node": "npm:^20.19.43"
-    "@vitest/coverage-istanbul": "npm:^5.0.5"
+    "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
-    "@vitest/snapshot": "npm:^5.0.5"
+    "@vitest/snapshot": "npm:^5.1.1"
     allure-js-commons: "npm:^3.15.0"
     allure-vitest: "npm:^3.15.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^1.3.0"
-    vite-plus: "npm:^1.3.0"
-    vitest: "npm:^5.0.5"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite-plus: "npm:^1.8.0"
+    vitest: "npm:^5.1.1"
     yoctocolors: "npm:^2.2.0"
   languageName: unknown
   linkType: soft
@@ -571,16 +571,16 @@ __metadata:
     "@allurereport/plugin-api": "workspace:*"
     "@allurereport/static-server": "workspace:*"
     "@types/node": "npm:^20.19.43"
-    "@vitest/coverage-istanbul": "npm:^5.0.5"
+    "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
-    "@vitest/snapshot": "npm:^5.0.5"
+    "@vitest/snapshot": "npm:^5.1.1"
     allure-js-commons: "npm:^3.15.0"
     allure-vitest: "npm:^3.15.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^1.3.0"
-    vite-plus: "npm:^1.3.0"
-    vitest: "npm:^5.0.5"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite-plus: "npm:^1.8.0"
+    vitest: "npm:^5.1.1"
   languageName: unknown
   linkType: soft
 
@@ -592,15 +592,15 @@ __metadata:
     "@allurereport/core-api": "workspace:*"
     "@allurereport/plugin-api": "workspace:*"
     "@types/node": "npm:^20.19.43"
-    "@vitest/coverage-istanbul": "npm:^5.0.5"
+    "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     allure-js-commons: "npm:^3.15.0"
     allure-vitest: "npm:^3.15.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^1.3.0"
-    vite-plus: "npm:^1.3.0"
-    vitest: "npm:^5.0.5"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite-plus: "npm:^1.8.0"
+    vitest: "npm:^5.1.1"
   languageName: unknown
   linkType: soft
 
@@ -619,9 +619,9 @@ __metadata:
     "@types/d3-shape": "npm:^3.1.8"
     "@types/lodash-es": "npm:^4"
     "@types/node": "npm:^20.19.43"
-    "@vitest/coverage-istanbul": "npm:^5.0.5"
+    "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
-    "@vitest/snapshot": "npm:^5.0.5"
+    "@vitest/snapshot": "npm:^5.1.1"
     allure-js-commons: "npm:^3.15.0"
     allure-vitest: "npm:^3.15.0"
     axios: "npm:^1.20.0"
@@ -630,9 +630,9 @@ __metadata:
     p-limit: "npm:^7.3.3"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^1.3.0"
-    vite-plus: "npm:^1.3.0"
-    vitest: "npm:^5.0.5"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite-plus: "npm:^1.8.0"
+    vitest: "npm:^5.1.1"
     yoctocolors: "npm:^2.2.0"
   languageName: unknown
   linkType: soft
@@ -645,15 +645,15 @@ __metadata:
     "@allurereport/core-api": "workspace:*"
     "@allurereport/plugin-api": "workspace:*"
     "@types/node": "npm:^20.19.43"
-    "@vitest/coverage-istanbul": "npm:^5.0.5"
+    "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     allure-js-commons: "npm:^3.15.0"
     allure-vitest: "npm:^3.15.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^1.3.0"
-    vite-plus: "npm:^1.3.0"
-    vitest: "npm:^5.0.5"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite-plus: "npm:^1.8.0"
+    vitest: "npm:^5.1.1"
   languageName: unknown
   linkType: soft
 
@@ -665,16 +665,16 @@ __metadata:
     "@allurereport/core-api": "workspace:*"
     "@allurereport/plugin-api": "workspace:*"
     "@types/node": "npm:^20.19.43"
-    "@vitest/coverage-istanbul": "npm:^5.0.5"
+    "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     allure-js-commons: "npm:^3.15.0"
     allure-vitest: "npm:^3.15.0"
     axios: "npm:^1.20.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^1.3.0"
-    vite-plus: "npm:^1.3.0"
-    vitest: "npm:^5.0.5"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite-plus: "npm:^1.8.0"
+    vitest: "npm:^5.1.1"
   languageName: unknown
   linkType: soft
 
@@ -687,7 +687,7 @@ __metadata:
     "@allurereport/plugin-api": "workspace:*"
     "@types/mime-types": "npm:^3.0.1"
     "@types/node": "npm:^20.19.43"
-    "@vitest/coverage-istanbul": "npm:^5.0.5"
+    "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     allure-js-commons: "npm:^3.15.0"
     allure-vitest: "npm:^3.15.0"
@@ -696,9 +696,9 @@ __metadata:
     ts-node: "npm:^10.9.2"
     tslib: "npm:^2.7.0"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^1.3.0"
-    vite-plus: "npm:^1.3.0"
-    vitest: "npm:^5.0.5"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite-plus: "npm:^1.8.0"
+    vitest: "npm:^5.1.1"
   languageName: unknown
   linkType: soft
 
@@ -712,7 +712,7 @@ __metadata:
     "@allurereport/reader-api": "workspace:*"
     "@types/archiver": "npm:^6.0.3"
     "@types/node": "npm:^20.19.43"
-    "@vitest/coverage-istanbul": "npm:^5.0.5"
+    "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     allure-js-commons: "npm:^3.15.0"
     allure-vitest: "npm:^3.15.0"
@@ -720,9 +720,9 @@ __metadata:
     fast-xml-parser: "npm:^5.11.1"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^1.3.0"
-    vite-plus: "npm:^1.3.0"
-    vitest: "npm:^5.0.5"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite-plus: "npm:^1.8.0"
+    vitest: "npm:^5.1.1"
   languageName: unknown
   linkType: soft
 
@@ -734,18 +734,18 @@ __metadata:
     "@allurereport/core-api": "workspace:*"
     "@allurereport/plugin-api": "workspace:*"
     "@types/node": "npm:^20.19.43"
-    "@vitest/coverage-istanbul": "npm:^5.0.5"
+    "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
-    "@vitest/snapshot": "npm:^5.0.5"
+    "@vitest/snapshot": "npm:^5.1.1"
     allure-js-commons: "npm:^3.15.0"
     allure-vitest: "npm:^3.15.0"
     axios: "npm:^1.20.0"
     open: "npm:^11.0.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^1.3.0"
-    vite-plus: "npm:^1.3.0"
-    vitest: "npm:^5.0.5"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite-plus: "npm:^1.8.0"
+    vitest: "npm:^5.1.1"
   languageName: unknown
   linkType: soft
 
@@ -757,9 +757,9 @@ __metadata:
     "@allurereport/directory-watcher": "workspace:*"
     "@playwright/test": "npm:^1.62.1"
     "@types/node": "npm:^20.19.43"
-    "@vitest/coverage-istanbul": "npm:^5.0.5"
+    "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
-    "@vitest/snapshot": "npm:^5.0.5"
+    "@vitest/snapshot": "npm:^5.1.1"
     allure-js-commons: "npm:^3.15.0"
     allure-playwright: "npm:^3.15.0"
     allure-vitest: "npm:^3.15.0"
@@ -769,9 +769,9 @@ __metadata:
     open: "npm:^11.0.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^1.3.0"
-    vite-plus: "npm:^1.3.0"
-    vitest: "npm:^5.0.5"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite-plus: "npm:^1.8.0"
+    vitest: "npm:^5.1.1"
   languageName: unknown
   linkType: soft
 
@@ -784,16 +784,16 @@ __metadata:
     "@allurereport/plugin-api": "workspace:*"
     "@allurereport/web-summary": "workspace:*"
     "@types/node": "npm:^20.19.43"
-    "@vitest/coverage-istanbul": "npm:^5.0.5"
+    "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     allure-js-commons: "npm:^3.15.0"
     allure-vitest: "npm:^3.15.0"
     handlebars: "npm:^4.7.10"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^1.3.0"
-    vite-plus: "npm:^1.3.0"
-    vitest: "npm:^5.0.5"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite-plus: "npm:^1.8.0"
+    vitest: "npm:^5.1.1"
   languageName: unknown
   linkType: soft
 
@@ -841,8 +841,8 @@ __metadata:
     split.js: "npm:^1.6.5"
     tsx: "npm:^4.21.0"
     typescript: "npm:^6.0.2"
-    vite: "npm:@voidzero-dev/vite-plus-core@^1.3.0"
-    vite-plus: "npm:^1.3.0"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite-plus: "npm:^1.8.0"
   languageName: unknown
   linkType: soft
 
@@ -872,9 +872,9 @@ __metadata:
     "@types/md5": "npm:^2.3.6"
     "@types/node": "npm:^20.19.43"
     "@types/prismjs": "npm:^1.26.6"
-    "@vitest/coverage-istanbul": "npm:^5.0.5"
+    "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
-    "@vitest/snapshot": "npm:^5.0.5"
+    "@vitest/snapshot": "npm:^5.1.1"
     allure-js-commons: "npm:^3.15.0"
     allure-vitest: "npm:^3.15.0"
     autoprefixer: "npm:^10.6.1"
@@ -901,9 +901,9 @@ __metadata:
     style-loader: "npm:^4.0.0"
     terser-webpack-plugin: "npm:^5.6.1"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^1.3.0"
-    vite-plus: "npm:^1.3.0"
-    vitest: "npm:^5.0.5"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite-plus: "npm:^1.8.0"
+    vitest: "npm:^5.1.1"
     webpack: "npm:^5.113.0"
     webpack-cli: "npm:^7.3.1"
     webpack-dev-server: "npm:^6.1.0"
@@ -932,9 +932,9 @@ __metadata:
     "@types/d3-shape": "npm:^3.1.8"
     "@types/md5": "npm:^2.3.6"
     "@types/node": "npm:^20.19.43"
-    "@vitest/coverage-istanbul": "npm:^5.0.5"
+    "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
-    "@vitest/snapshot": "npm:^5.0.5"
+    "@vitest/snapshot": "npm:^5.1.1"
     allure-js-commons: "npm:^3.15.0"
     allure-vitest: "npm:^3.15.0"
     autoprefixer: "npm:^10.6.1"
@@ -958,9 +958,9 @@ __metadata:
     split.js: "npm:^1.6.5"
     style-loader: "npm:^4.0.0"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^1.3.0"
-    vite-plus: "npm:^1.3.0"
-    vitest: "npm:^5.0.5"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite-plus: "npm:^1.8.0"
+    vitest: "npm:^5.1.1"
     webpack: "npm:^5.113.0"
     webpack-cli: "npm:^7.3.1"
     webpack-dev-server: "npm:^6.1.0"
@@ -982,7 +982,7 @@ __metadata:
     "@types/d3-interpolate": "npm:^3.0.4"
     "@types/d3-scale": "npm:^4.0.9"
     "@types/d3-shape": "npm:^3.1.8"
-    "@vitest/coverage-istanbul": "npm:^5.0.5"
+    "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     allure-js-commons: "npm:^3.15.0"
     allure-vitest: "npm:^3.15.0"
@@ -996,9 +996,9 @@ __metadata:
     rimraf: "npm:^6.1.3"
     tslib: "npm:^2.7.0"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^1.3.0"
-    vite-plus: "npm:^1.3.0"
-    vitest: "npm:^5.0.5"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite-plus: "npm:^1.8.0"
+    vitest: "npm:^5.1.1"
   languageName: unknown
   linkType: soft
 
@@ -1065,9 +1065,9 @@ __metadata:
     "@types/postcss-import": "npm:^14.0.3"
     "@types/prismjs": "npm:^1.26.6"
     "@types/sortablejs": "npm:^1.15.9"
-    "@vitest/coverage-istanbul": "npm:^5.0.5"
+    "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
-    "@vitest/snapshot": "npm:^5.0.5"
+    "@vitest/snapshot": "npm:^5.1.1"
     allure-js-commons: "npm:^3.15.0"
     allure-vitest: "npm:^3.15.0"
     autoprefixer: "npm:^10.6.1"
@@ -1109,10 +1109,10 @@ __metadata:
     tslib: "npm:^2.7.0"
     typescript: "npm:^5.9.3"
     use-debounce: "npm:^10.0.6"
-    vite: "npm:@voidzero-dev/vite-plus-core@^1.3.0"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
     vite-plugin-svgr: "npm:^5.2.0"
-    vite-plus: "npm:^1.3.0"
-    vitest: "npm:^5.0.5"
+    vite-plus: "npm:^1.8.0"
+    vitest: "npm:^5.1.1"
   languageName: unknown
   linkType: soft
 
@@ -1138,9 +1138,9 @@ __metadata:
     "@types/d3-shape": "npm:^3.1.8"
     "@types/diff": "npm:^7"
     "@types/node": "npm:^20.19.43"
-    "@vitest/coverage-istanbul": "npm:^5.0.5"
+    "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
-    "@vitest/snapshot": "npm:^5.0.5"
+    "@vitest/snapshot": "npm:^5.1.1"
     allure-js-commons: "npm:^3.15.0"
     allure-vitest: "npm:^3.15.0"
     autoprefixer: "npm:^10.6.1"
@@ -1161,9 +1161,9 @@ __metadata:
     sass-loader: "npm:^17.0.1"
     style-loader: "npm:^4.0.0"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^1.3.0"
-    vite-plus: "npm:^1.3.0"
-    vitest: "npm:^5.0.5"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite-plus: "npm:^1.8.0"
+    vitest: "npm:^5.1.1"
     webpack: "npm:^5.113.0"
     webpack-cli: "npm:^7.3.1"
     webpack-dev-server: "npm:^6.1.0"
@@ -1724,7 +1724,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@babel/parser@npm:^8.0.0, @babel/parser@npm:^8.0.4":
+"@babel/parser@npm:^8.0.0":
   version: 8.0.7
   resolution: "@babel/parser@npm:8.0.7"
   dependencies:
@@ -3904,15 +3904,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@isaacs/fs-minipass@npm:^4.0.0":
-  version: 4.0.1
-  resolution: "@isaacs/fs-minipass@npm:4.0.1"
-  dependencies:
-    minipass: "npm:^7.0.4"
-  checksum: 10/4412e9e6713c89c1e66d80bb0bb5a2a93192f10477623a27d08f228ba0316bb880affabc5bfe7f838f58a34d26c2c190da726e576cdfc18c49a72e89adabdcf5
-  languageName: node
-  linkType: hard
-
 "@isaacs/nonrecursive-glob-match@npm:^1.1.0":
   version: 1.1.0
   resolution: "@isaacs/nonrecursive-glob-match@npm:1.1.0"
@@ -3920,14 +3911,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@istanbuljs/schema@npm:^0.1.3":
+"@istanbuljs/schema@npm:^0.1.6":
   version: 0.1.6
   resolution: "@istanbuljs/schema@npm:0.1.6"
   checksum: 10/966e1a80b0e52170d4b3b9fa75e1aa5f2cf01138416c828c249dcfc75706a32b13022dc8d06b7aab6ea6a80b63927d3e546ad04f005188fef20b3d2cbbf2b229
   languageName: node
   linkType: hard
 
-"@jridgewell/gen-mapping@npm:^0.3.12, @jridgewell/gen-mapping@npm:^0.3.13, @jridgewell/gen-mapping@npm:^0.3.5":
+"@jridgewell/gen-mapping@npm:^0.3.12, @jridgewell/gen-mapping@npm:^0.3.5":
   version: 0.3.13
   resolution: "@jridgewell/gen-mapping@npm:0.3.13"
   dependencies:
@@ -3971,7 +3962,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@jridgewell/trace-mapping@npm:0.3.31, @jridgewell/trace-mapping@npm:^0.3.23, @jridgewell/trace-mapping@npm:^0.3.24, @jridgewell/trace-mapping@npm:^0.3.25, @jridgewell/trace-mapping@npm:^0.3.28":
+"@jridgewell/trace-mapping@npm:0.3.31, @jridgewell/trace-mapping@npm:^0.3.24, @jridgewell/trace-mapping@npm:^0.3.25, @jridgewell/trace-mapping@npm:^0.3.28, @jridgewell/trace-mapping@npm:^0.3.31":
   version: 0.3.31
   resolution: "@jridgewell/trace-mapping@npm:0.3.31"
   dependencies:
@@ -4814,17 +4805,17 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@oxc-project/runtime@npm:=0.154.0":
-  version: 0.154.0
-  resolution: "@oxc-project/runtime@npm:0.154.0"
-  checksum: 10/9edde3cbbcc49746c5886f039b126c3389e0e9806a817187ea4881a4a973dc6b1a990e0a7ab1c278d26d3a127941f8d07d4e51daab6f6bf4f72aa27d94f4431d
+"@oxc-project/runtime@npm:=0.161.0":
+  version: 0.161.0
+  resolution: "@oxc-project/runtime@npm:0.161.0"
+  checksum: 10/f6188fadbeb4752f22b4c693b73470891febdc2978f0e0d4eb8054855f246daa683e0edc277969f16a2a5d541c8e6a80f53fb9e5df053c271d8590bf2b902d98
   languageName: node
   linkType: hard
 
-"@oxc-project/types@npm:=0.154.0":
-  version: 0.154.0
-  resolution: "@oxc-project/types@npm:0.154.0"
-  checksum: 10/543b06a3955f178214ff159092e3fe83a92355bc9e7e712f8992c15b5ad6149c854c495986df37a8295977ef5f27d30f36229546f913e67a72418bbade333bf3
+"@oxc-project/types@npm:0.161.0, @oxc-project/types@npm:=0.161.0":
+  version: 0.161.0
+  resolution: "@oxc-project/types@npm:0.161.0"
+  checksum: 10/d43ae5912679f13ebdccc38c1737241a15b8c7d4d47744d6b918c5aabfb2f9da0a78760f83f5dbc658cd72a6b5eac0a7b491a44da1078a565529b69346d88991
   languageName: node
   linkType: hard
 
@@ -4972,318 +4963,276 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-android-arm-eabi@npm:0.73.0":
-  version: 0.73.0
-  resolution: "@oxfmt/binding-android-arm-eabi@npm:0.73.0"
+"@oxfmt/binding-android-arm-eabi@npm:0.81.0":
+  version: 0.81.0
+  resolution: "@oxfmt/binding-android-arm-eabi@npm:0.81.0"
   conditions: os=android & cpu=arm
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-android-arm64@npm:0.73.0":
-  version: 0.73.0
-  resolution: "@oxfmt/binding-android-arm64@npm:0.73.0"
+"@oxfmt/binding-android-arm64@npm:0.81.0":
+  version: 0.81.0
+  resolution: "@oxfmt/binding-android-arm64@npm:0.81.0"
   conditions: os=android & cpu=arm64
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-darwin-arm64@npm:0.73.0":
-  version: 0.73.0
-  resolution: "@oxfmt/binding-darwin-arm64@npm:0.73.0"
+"@oxfmt/binding-darwin-arm64@npm:0.81.0":
+  version: 0.81.0
+  resolution: "@oxfmt/binding-darwin-arm64@npm:0.81.0"
   conditions: os=darwin & cpu=arm64
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-darwin-x64@npm:0.73.0":
-  version: 0.73.0
-  resolution: "@oxfmt/binding-darwin-x64@npm:0.73.0"
+"@oxfmt/binding-darwin-x64@npm:0.81.0":
+  version: 0.81.0
+  resolution: "@oxfmt/binding-darwin-x64@npm:0.81.0"
   conditions: os=darwin & cpu=x64
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-freebsd-x64@npm:0.73.0":
-  version: 0.73.0
-  resolution: "@oxfmt/binding-freebsd-x64@npm:0.73.0"
+"@oxfmt/binding-freebsd-x64@npm:0.81.0":
+  version: 0.81.0
+  resolution: "@oxfmt/binding-freebsd-x64@npm:0.81.0"
   conditions: os=freebsd & cpu=x64
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-linux-arm-gnueabihf@npm:0.73.0":
-  version: 0.73.0
-  resolution: "@oxfmt/binding-linux-arm-gnueabihf@npm:0.73.0"
+"@oxfmt/binding-linux-arm-gnueabihf@npm:0.81.0":
+  version: 0.81.0
+  resolution: "@oxfmt/binding-linux-arm-gnueabihf@npm:0.81.0"
   conditions: os=linux & cpu=arm
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-linux-arm-musleabihf@npm:0.73.0":
-  version: 0.73.0
-  resolution: "@oxfmt/binding-linux-arm-musleabihf@npm:0.73.0"
+"@oxfmt/binding-linux-arm-musleabihf@npm:0.81.0":
+  version: 0.81.0
+  resolution: "@oxfmt/binding-linux-arm-musleabihf@npm:0.81.0"
   conditions: os=linux & cpu=arm
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-linux-arm64-gnu@npm:0.73.0":
-  version: 0.73.0
-  resolution: "@oxfmt/binding-linux-arm64-gnu@npm:0.73.0"
+"@oxfmt/binding-linux-arm64-gnu@npm:0.81.0":
+  version: 0.81.0
+  resolution: "@oxfmt/binding-linux-arm64-gnu@npm:0.81.0"
   conditions: os=linux & cpu=arm64 & libc=glibc
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-linux-arm64-musl@npm:0.73.0":
-  version: 0.73.0
-  resolution: "@oxfmt/binding-linux-arm64-musl@npm:0.73.0"
+"@oxfmt/binding-linux-arm64-musl@npm:0.81.0":
+  version: 0.81.0
+  resolution: "@oxfmt/binding-linux-arm64-musl@npm:0.81.0"
   conditions: os=linux & cpu=arm64 & libc=musl
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-linux-ppc64-gnu@npm:0.73.0":
-  version: 0.73.0
-  resolution: "@oxfmt/binding-linux-ppc64-gnu@npm:0.73.0"
+"@oxfmt/binding-linux-ppc64-gnu@npm:0.81.0":
+  version: 0.81.0
+  resolution: "@oxfmt/binding-linux-ppc64-gnu@npm:0.81.0"
   conditions: os=linux & cpu=ppc64 & libc=glibc
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-linux-riscv64-gnu@npm:0.73.0":
-  version: 0.73.0
-  resolution: "@oxfmt/binding-linux-riscv64-gnu@npm:0.73.0"
+"@oxfmt/binding-linux-riscv64-gnu@npm:0.81.0":
+  version: 0.81.0
+  resolution: "@oxfmt/binding-linux-riscv64-gnu@npm:0.81.0"
   conditions: os=linux & cpu=riscv64 & libc=glibc
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-linux-riscv64-musl@npm:0.73.0":
-  version: 0.73.0
-  resolution: "@oxfmt/binding-linux-riscv64-musl@npm:0.73.0"
+"@oxfmt/binding-linux-riscv64-musl@npm:0.81.0":
+  version: 0.81.0
+  resolution: "@oxfmt/binding-linux-riscv64-musl@npm:0.81.0"
   conditions: os=linux & cpu=riscv64 & libc=musl
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-linux-s390x-gnu@npm:0.73.0":
-  version: 0.73.0
-  resolution: "@oxfmt/binding-linux-s390x-gnu@npm:0.73.0"
+"@oxfmt/binding-linux-s390x-gnu@npm:0.81.0":
+  version: 0.81.0
+  resolution: "@oxfmt/binding-linux-s390x-gnu@npm:0.81.0"
   conditions: os=linux & cpu=s390x & libc=glibc
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-linux-x64-gnu@npm:0.73.0":
-  version: 0.73.0
-  resolution: "@oxfmt/binding-linux-x64-gnu@npm:0.73.0"
+"@oxfmt/binding-linux-x64-gnu@npm:0.81.0":
+  version: 0.81.0
+  resolution: "@oxfmt/binding-linux-x64-gnu@npm:0.81.0"
   conditions: os=linux & cpu=x64 & libc=glibc
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-linux-x64-musl@npm:0.73.0":
-  version: 0.73.0
-  resolution: "@oxfmt/binding-linux-x64-musl@npm:0.73.0"
+"@oxfmt/binding-linux-x64-musl@npm:0.81.0":
+  version: 0.81.0
+  resolution: "@oxfmt/binding-linux-x64-musl@npm:0.81.0"
   conditions: os=linux & cpu=x64 & libc=musl
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-openharmony-arm64@npm:0.73.0":
-  version: 0.73.0
-  resolution: "@oxfmt/binding-openharmony-arm64@npm:0.73.0"
+"@oxfmt/binding-openharmony-arm64@npm:0.81.0":
+  version: 0.81.0
+  resolution: "@oxfmt/binding-openharmony-arm64@npm:0.81.0"
   conditions: os=openharmony & cpu=arm64
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-win32-arm64-msvc@npm:0.73.0":
-  version: 0.73.0
-  resolution: "@oxfmt/binding-win32-arm64-msvc@npm:0.73.0"
+"@oxfmt/binding-win32-arm64-msvc@npm:0.81.0":
+  version: 0.81.0
+  resolution: "@oxfmt/binding-win32-arm64-msvc@npm:0.81.0"
   conditions: os=win32 & cpu=arm64
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-win32-ia32-msvc@npm:0.73.0":
-  version: 0.73.0
-  resolution: "@oxfmt/binding-win32-ia32-msvc@npm:0.73.0"
+"@oxfmt/binding-win32-ia32-msvc@npm:0.81.0":
+  version: 0.81.0
+  resolution: "@oxfmt/binding-win32-ia32-msvc@npm:0.81.0"
   conditions: os=win32 & cpu=ia32
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-win32-x64-msvc@npm:0.73.0":
-  version: 0.73.0
-  resolution: "@oxfmt/binding-win32-x64-msvc@npm:0.73.0"
+"@oxfmt/binding-win32-x64-msvc@npm:0.81.0":
+  version: 0.81.0
+  resolution: "@oxfmt/binding-win32-x64-msvc@npm:0.81.0"
   conditions: os=win32 & cpu=x64
   languageName: node
   linkType: hard
 
-"@oxlint-tsgolint/darwin-arm64@npm:7.0.2004":
-  version: 7.0.2004
-  resolution: "@oxlint-tsgolint/darwin-arm64@npm:7.0.2004"
-  conditions: os=darwin & cpu=arm64
-  languageName: node
-  linkType: hard
-
-"@oxlint-tsgolint/darwin-x64@npm:7.0.2004":
-  version: 7.0.2004
-  resolution: "@oxlint-tsgolint/darwin-x64@npm:7.0.2004"
-  conditions: os=darwin & cpu=x64
-  languageName: node
-  linkType: hard
-
-"@oxlint-tsgolint/linux-arm64@npm:7.0.2004":
-  version: 7.0.2004
-  resolution: "@oxlint-tsgolint/linux-arm64@npm:7.0.2004"
-  conditions: os=linux & cpu=arm64
-  languageName: node
-  linkType: hard
-
-"@oxlint-tsgolint/linux-x64@npm:7.0.2004":
-  version: 7.0.2004
-  resolution: "@oxlint-tsgolint/linux-x64@npm:7.0.2004"
-  conditions: os=linux & cpu=x64
-  languageName: node
-  linkType: hard
-
-"@oxlint-tsgolint/win32-arm64@npm:7.0.2004":
-  version: 7.0.2004
-  resolution: "@oxlint-tsgolint/win32-arm64@npm:7.0.2004"
-  conditions: os=win32 & cpu=arm64
-  languageName: node
-  linkType: hard
-
-"@oxlint-tsgolint/win32-x64@npm:7.0.2004":
-  version: 7.0.2004
-  resolution: "@oxlint-tsgolint/win32-x64@npm:7.0.2004"
-  conditions: os=win32 & cpu=x64
-  languageName: node
-  linkType: hard
-
-"@oxlint/binding-android-arm-eabi@npm:1.88.0":
-  version: 1.88.0
-  resolution: "@oxlint/binding-android-arm-eabi@npm:1.88.0"
+"@oxlint/binding-android-arm-eabi@npm:1.96.0":
+  version: 1.96.0
+  resolution: "@oxlint/binding-android-arm-eabi@npm:1.96.0"
   conditions: os=android & cpu=arm
   languageName: node
   linkType: hard
 
-"@oxlint/binding-android-arm64@npm:1.88.0":
-  version: 1.88.0
-  resolution: "@oxlint/binding-android-arm64@npm:1.88.0"
+"@oxlint/binding-android-arm64@npm:1.96.0":
+  version: 1.96.0
+  resolution: "@oxlint/binding-android-arm64@npm:1.96.0"
   conditions: os=android & cpu=arm64
   languageName: node
   linkType: hard
 
-"@oxlint/binding-darwin-arm64@npm:1.88.0":
-  version: 1.88.0
-  resolution: "@oxlint/binding-darwin-arm64@npm:1.88.0"
+"@oxlint/binding-darwin-arm64@npm:1.96.0":
+  version: 1.96.0
+  resolution: "@oxlint/binding-darwin-arm64@npm:1.96.0"
   conditions: os=darwin & cpu=arm64
   languageName: node
   linkType: hard
 
-"@oxlint/binding-darwin-x64@npm:1.88.0":
-  version: 1.88.0
-  resolution: "@oxlint/binding-darwin-x64@npm:1.88.0"
+"@oxlint/binding-darwin-x64@npm:1.96.0":
+  version: 1.96.0
+  resolution: "@oxlint/binding-darwin-x64@npm:1.96.0"
   conditions: os=darwin & cpu=x64
   languageName: node
   linkType: hard
 
-"@oxlint/binding-freebsd-x64@npm:1.88.0":
-  version: 1.88.0
-  resolution: "@oxlint/binding-freebsd-x64@npm:1.88.0"
+"@oxlint/binding-freebsd-x64@npm:1.96.0":
+  version: 1.96.0
+  resolution: "@oxlint/binding-freebsd-x64@npm:1.96.0"
   conditions: os=freebsd & cpu=x64
   languageName: node
   linkType: hard
 
-"@oxlint/binding-linux-arm-gnueabihf@npm:1.88.0":
-  version: 1.88.0
-  resolution: "@oxlint/binding-linux-arm-gnueabihf@npm:1.88.0"
+"@oxlint/binding-linux-arm-gnueabihf@npm:1.96.0":
+  version: 1.96.0
+  resolution: "@oxlint/binding-linux-arm-gnueabihf@npm:1.96.0"
   conditions: os=linux & cpu=arm
   languageName: node
   linkType: hard
 
-"@oxlint/binding-linux-arm-musleabihf@npm:1.88.0":
-  version: 1.88.0
-  resolution: "@oxlint/binding-linux-arm-musleabihf@npm:1.88.0"
+"@oxlint/binding-linux-arm-musleabihf@npm:1.96.0":
+  version: 1.96.0
+  resolution: "@oxlint/binding-linux-arm-musleabihf@npm:1.96.0"
   conditions: os=linux & cpu=arm
   languageName: node
   linkType: hard
 
-"@oxlint/binding-linux-arm64-gnu@npm:1.88.0":
-  version: 1.88.0
-  resolution: "@oxlint/binding-linux-arm64-gnu@npm:1.88.0"
+"@oxlint/binding-linux-arm64-gnu@npm:1.96.0":
+  version: 1.96.0
+  resolution: "@oxlint/binding-linux-arm64-gnu@npm:1.96.0"
   conditions: os=linux & cpu=arm64 & libc=glibc
   languageName: node
   linkType: hard
 
-"@oxlint/binding-linux-arm64-musl@npm:1.88.0":
-  version: 1.88.0
-  resolution: "@oxlint/binding-linux-arm64-musl@npm:1.88.0"
+"@oxlint/binding-linux-arm64-musl@npm:1.96.0":
+  version: 1.96.0
+  resolution: "@oxlint/binding-linux-arm64-musl@npm:1.96.0"
   conditions: os=linux & cpu=arm64 & libc=musl
   languageName: node
   linkType: hard
 
-"@oxlint/binding-linux-ppc64-gnu@npm:1.88.0":
-  version: 1.88.0
-  resolution: "@oxlint/binding-linux-ppc64-gnu@npm:1.88.0"
+"@oxlint/binding-linux-ppc64-gnu@npm:1.96.0":
+  version: 1.96.0
+  resolution: "@oxlint/binding-linux-ppc64-gnu@npm:1.96.0"
   conditions: os=linux & cpu=ppc64 & libc=glibc
   languageName: node
   linkType: hard
 
-"@oxlint/binding-linux-riscv64-gnu@npm:1.88.0":
-  version: 1.88.0
-  resolution: "@oxlint/binding-linux-riscv64-gnu@npm:1.88.0"
+"@oxlint/binding-linux-riscv64-gnu@npm:1.96.0":
+  version: 1.96.0
+  resolution: "@oxlint/binding-linux-riscv64-gnu@npm:1.96.0"
   conditions: os=linux & cpu=riscv64 & libc=glibc
   languageName: node
   linkType: hard
 
-"@oxlint/binding-linux-riscv64-musl@npm:1.88.0":
-  version: 1.88.0
-  resolution: "@oxlint/binding-linux-riscv64-musl@npm:1.88.0"
+"@oxlint/binding-linux-riscv64-musl@npm:1.96.0":
+  version: 1.96.0
+  resolution: "@oxlint/binding-linux-riscv64-musl@npm:1.96.0"
   conditions: os=linux & cpu=riscv64 & libc=musl
   languageName: node
   linkType: hard
 
-"@oxlint/binding-linux-s390x-gnu@npm:1.88.0":
-  version: 1.88.0
-  resolution: "@oxlint/binding-linux-s390x-gnu@npm:1.88.0"
+"@oxlint/binding-linux-s390x-gnu@npm:1.96.0":
+  version: 1.96.0
+  resolution: "@oxlint/binding-linux-s390x-gnu@npm:1.96.0"
   conditions: os=linux & cpu=s390x & libc=glibc
   languageName: node
   linkType: hard
 
-"@oxlint/binding-linux-x64-gnu@npm:1.88.0":
-  version: 1.88.0
-  resolution: "@oxlint/binding-linux-x64-gnu@npm:1.88.0"
+"@oxlint/binding-linux-x64-gnu@npm:1.96.0":
+  version: 1.96.0
+  resolution: "@oxlint/binding-linux-x64-gnu@npm:1.96.0"
   conditions: os=linux & cpu=x64 & libc=glibc
   languageName: node
   linkType: hard
 
-"@oxlint/binding-linux-x64-musl@npm:1.88.0":
-  version: 1.88.0
-  resolution: "@oxlint/binding-linux-x64-musl@npm:1.88.0"
+"@oxlint/binding-linux-x64-musl@npm:1.96.0":
+  version: 1.96.0
+  resolution: "@oxlint/binding-linux-x64-musl@npm:1.96.0"
   conditions: os=linux & cpu=x64 & libc=musl
   languageName: node
   linkType: hard
 
-"@oxlint/binding-openharmony-arm64@npm:1.88.0":
-  version: 1.88.0
-  resolution: "@oxlint/binding-openharmony-arm64@npm:1.88.0"
+"@oxlint/binding-openharmony-arm64@npm:1.96.0":
+  version: 1.96.0
+  resolution: "@oxlint/binding-openharmony-arm64@npm:1.96.0"
   conditions: os=openharmony & cpu=arm64
   languageName: node
   linkType: hard
 
-"@oxlint/binding-win32-arm64-msvc@npm:1.88.0":
-  version: 1.88.0
-  resolution: "@oxlint/binding-win32-arm64-msvc@npm:1.88.0"
+"@oxlint/binding-win32-arm64-msvc@npm:1.96.0":
+  version: 1.96.0
+  resolution: "@oxlint/binding-win32-arm64-msvc@npm:1.96.0"
   conditions: os=win32 & cpu=arm64
   languageName: node
   linkType: hard
 
-"@oxlint/binding-win32-ia32-msvc@npm:1.88.0":
-  version: 1.88.0
-  resolution: "@oxlint/binding-win32-ia32-msvc@npm:1.88.0"
+"@oxlint/binding-win32-ia32-msvc@npm:1.96.0":
+  version: 1.96.0
+  resolution: "@oxlint/binding-win32-ia32-msvc@npm:1.96.0"
   conditions: os=win32 & cpu=ia32
   languageName: node
   linkType: hard
 
-"@oxlint/binding-win32-x64-msvc@npm:1.88.0":
-  version: 1.88.0
-  resolution: "@oxlint/binding-win32-x64-msvc@npm:1.88.0"
+"@oxlint/binding-win32-x64-msvc@npm:1.96.0":
+  version: 1.96.0
+  resolution: "@oxlint/binding-win32-x64-msvc@npm:1.96.0"
   conditions: os=win32 & cpu=x64
   languageName: node
   linkType: hard
 
-"@oxlint/plugins@npm:=1.88.0":
-  version: 1.88.0
-  resolution: "@oxlint/plugins@npm:1.88.0"
-  checksum: 10/ddd1897594cef0a82950158f68527a1cf01a8b103caa11118aecf88f3e3de3b2dae0ff42ca208637a8e9d50f0bbd5cc1e13c0561f8864ef353116e7068b5c96b
+"@oxlint/plugins@npm:=1.96.0":
+  version: 1.96.0
+  resolution: "@oxlint/plugins@npm:1.96.0"
+  checksum: 10/4a762cff70bb7a4b4376c98a44d5683d59d9694c4030c2096d366f5abc2fc0afb292539659006a08f03989652dd92eb51db98cc7f28b4ed8c4b06e0064bfb045
   languageName: node
   linkType: hard
 
@@ -5762,6 +5711,127 @@ __metadata:
     react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
     react-dom: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
   checksum: 10/1d8af3f23b45ee7ab5efa5907530cb2b8ee3dab9b8ae2e3b80778d2df36455cd4815a285cf8b8a9572116ad13e7c9d561e356ec35db1eb0bc5d288a756845150
+  languageName: node
+  linkType: hard
+
+"@rolldown/binding-android-arm-eabi@npm:1.4.0":
+  version: 1.4.0
+  resolution: "@rolldown/binding-android-arm-eabi@npm:1.4.0"
+  conditions: os=android & cpu=arm
+  languageName: node
+  linkType: hard
+
+"@rolldown/binding-android-arm64@npm:1.4.0":
+  version: 1.4.0
+  resolution: "@rolldown/binding-android-arm64@npm:1.4.0"
+  conditions: os=android & cpu=arm64
+  languageName: node
+  linkType: hard
+
+"@rolldown/binding-darwin-arm64@npm:1.4.0":
+  version: 1.4.0
+  resolution: "@rolldown/binding-darwin-arm64@npm:1.4.0"
+  conditions: os=darwin & cpu=arm64
+  languageName: node
+  linkType: hard
+
+"@rolldown/binding-darwin-x64@npm:1.4.0":
+  version: 1.4.0
+  resolution: "@rolldown/binding-darwin-x64@npm:1.4.0"
+  conditions: os=darwin & cpu=x64
+  languageName: node
+  linkType: hard
+
+"@rolldown/binding-freebsd-x64@npm:1.4.0":
+  version: 1.4.0
+  resolution: "@rolldown/binding-freebsd-x64@npm:1.4.0"
+  conditions: os=freebsd & cpu=x64
+  languageName: node
+  linkType: hard
+
+"@rolldown/binding-linux-arm-gnueabihf@npm:1.4.0":
+  version: 1.4.0
+  resolution: "@rolldown/binding-linux-arm-gnueabihf@npm:1.4.0"
+  conditions: os=linux & cpu=arm
+  languageName: node
+  linkType: hard
+
+"@rolldown/binding-linux-arm64-gnu@npm:1.4.0":
+  version: 1.4.0
+  resolution: "@rolldown/binding-linux-arm64-gnu@npm:1.4.0"
+  conditions: os=linux & cpu=arm64 & libc=glibc
+  languageName: node
+  linkType: hard
+
+"@rolldown/binding-linux-arm64-musl@npm:1.4.0":
+  version: 1.4.0
+  resolution: "@rolldown/binding-linux-arm64-musl@npm:1.4.0"
+  conditions: os=linux & cpu=arm64 & libc=musl
+  languageName: node
+  linkType: hard
+
+"@rolldown/binding-linux-ppc64-gnu@npm:1.4.0":
+  version: 1.4.0
+  resolution: "@rolldown/binding-linux-ppc64-gnu@npm:1.4.0"
+  conditions: os=linux & cpu=ppc64 & libc=glibc
+  languageName: node
+  linkType: hard
+
+"@rolldown/binding-linux-s390x-gnu@npm:1.4.0":
+  version: 1.4.0
+  resolution: "@rolldown/binding-linux-s390x-gnu@npm:1.4.0"
+  conditions: os=linux & cpu=s390x & libc=glibc
+  languageName: node
+  linkType: hard
+
+"@rolldown/binding-linux-x64-gnu@npm:1.4.0":
+  version: 1.4.0
+  resolution: "@rolldown/binding-linux-x64-gnu@npm:1.4.0"
+  conditions: os=linux & cpu=x64 & libc=glibc
+  languageName: node
+  linkType: hard
+
+"@rolldown/binding-linux-x64-musl@npm:1.4.0":
+  version: 1.4.0
+  resolution: "@rolldown/binding-linux-x64-musl@npm:1.4.0"
+  conditions: os=linux & cpu=x64 & libc=musl
+  languageName: node
+  linkType: hard
+
+"@rolldown/binding-openharmony-arm64@npm:1.4.0":
+  version: 1.4.0
+  resolution: "@rolldown/binding-openharmony-arm64@npm:1.4.0"
+  conditions: os=openharmony & cpu=arm64
+  languageName: node
+  linkType: hard
+
+"@rolldown/binding-wasm32-wasi@npm:1.4.0":
+  version: 1.4.0
+  resolution: "@rolldown/binding-wasm32-wasi@npm:1.4.0"
+  dependencies:
+    "@oxc-project/types": "npm:0.161.0"
+  conditions: cpu=wasm32
+  languageName: node
+  linkType: hard
+
+"@rolldown/binding-win32-arm64-msvc@npm:1.4.0":
+  version: 1.4.0
+  resolution: "@rolldown/binding-win32-arm64-msvc@npm:1.4.0"
+  conditions: os=win32 & cpu=arm64
+  languageName: node
+  linkType: hard
+
+"@rolldown/binding-win32-x64-msvc@npm:1.4.0":
+  version: 1.4.0
+  resolution: "@rolldown/binding-win32-x64-msvc@npm:1.4.0"
+  conditions: os=win32 & cpu=x64
+  languageName: node
+  linkType: hard
+
+"@rolldown/pluginutils@npm:^1.0.0":
+  version: 1.1.1
+  resolution: "@rolldown/pluginutils@npm:1.1.1"
+  checksum: 10/8c3466bec2a309e7c4bae957a8256c2fd2264746348d4404b23089bf289ea230fca5153a53c971d9c0a424b8c92d4ef1e20a67f428231714a8871f9be14eb03a
   languageName: node
   linkType: hard
 
@@ -6416,12 +6486,21 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@testing-library/user-event@npm:^14.5.1, @testing-library/user-event@npm:^14.6.3, @testing-library/user-event@npm:^14.6.7":
+"@testing-library/user-event@npm:^14.5.1, @testing-library/user-event@npm:^14.6.3":
   version: 14.6.8
   resolution: "@testing-library/user-event@npm:14.6.8"
   peerDependencies:
     "@testing-library/dom": ">=7.21.4"
   checksum: 10/674190e5d592d5f1478af26c08c13ee197dbbc03885da3b99312c9cd810e4dc9c0ffbd4df91c51f39d467c1866a0c28f451df56d3fd535a5260d7660c24d9f42
+  languageName: node
+  linkType: hard
+
+"@testing-library/user-event@npm:^14.6.12":
+  version: 14.6.14
+  resolution: "@testing-library/user-event@npm:14.6.14"
+  peerDependencies:
+    "@testing-library/dom": ">=7.21.4"
+  checksum: 10/1895918881aec25c2110c5ea64fb91c1fa90b8556753b46c4e14a70ee5679acf059b03fce3327b9b08f1445ebf7928f7d3562ef084fcf0d23136fd28f1f39477
   languageName: node
   linkType: hard
 
@@ -6450,6 +6529,62 @@ __metadata:
   version: 1.0.4
   resolution: "@tsconfig/node16@npm:1.0.4"
   checksum: 10/202319785901f942a6e1e476b872d421baec20cf09f4b266a1854060efbf78cde16a4d256e8bc949d31e6cd9a90f1e8ef8fb06af96a65e98338a2b6b0de0a0ff
+  languageName: node
+  linkType: hard
+
+"@tsrs/darwin-arm64@npm:7.1.0-beta.tsrs7":
+  version: 7.1.0-beta.tsrs7
+  resolution: "@tsrs/darwin-arm64@npm:7.1.0-beta.tsrs7"
+  conditions: os=darwin & cpu=arm64
+  languageName: node
+  linkType: hard
+
+"@tsrs/darwin-x64@npm:7.1.0-beta.tsrs7":
+  version: 7.1.0-beta.tsrs7
+  resolution: "@tsrs/darwin-x64@npm:7.1.0-beta.tsrs7"
+  conditions: os=darwin & cpu=x64
+  languageName: node
+  linkType: hard
+
+"@tsrs/linux-arm64-gnu@npm:7.1.0-beta.tsrs7":
+  version: 7.1.0-beta.tsrs7
+  resolution: "@tsrs/linux-arm64-gnu@npm:7.1.0-beta.tsrs7"
+  conditions: os=linux & cpu=arm64 & libc=glibc
+  languageName: node
+  linkType: hard
+
+"@tsrs/linux-arm64-musl@npm:7.1.0-beta.tsrs7":
+  version: 7.1.0-beta.tsrs7
+  resolution: "@tsrs/linux-arm64-musl@npm:7.1.0-beta.tsrs7"
+  conditions: os=linux & cpu=arm64 & libc=musl
+  languageName: node
+  linkType: hard
+
+"@tsrs/linux-x64-gnu@npm:7.1.0-beta.tsrs7":
+  version: 7.1.0-beta.tsrs7
+  resolution: "@tsrs/linux-x64-gnu@npm:7.1.0-beta.tsrs7"
+  conditions: os=linux & cpu=x64 & libc=glibc
+  languageName: node
+  linkType: hard
+
+"@tsrs/linux-x64-musl@npm:7.1.0-beta.tsrs7":
+  version: 7.1.0-beta.tsrs7
+  resolution: "@tsrs/linux-x64-musl@npm:7.1.0-beta.tsrs7"
+  conditions: os=linux & cpu=x64 & libc=musl
+  languageName: node
+  linkType: hard
+
+"@tsrs/win32-arm64@npm:7.1.0-beta.tsrs7":
+  version: 7.1.0-beta.tsrs7
+  resolution: "@tsrs/win32-arm64@npm:7.1.0-beta.tsrs7"
+  conditions: os=win32 & cpu=arm64
+  languageName: node
+  linkType: hard
+
+"@tsrs/win32-x64@npm:7.1.0-beta.tsrs7":
+  version: 7.1.0-beta.tsrs7
+  resolution: "@tsrs/win32-x64@npm:7.1.0-beta.tsrs7"
+  conditions: os=win32 & cpu=x64
   languageName: node
   linkType: hard
 
@@ -7285,54 +7420,52 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@vitest/browser-preview@npm:5.0.5":
-  version: 5.0.5
-  resolution: "@vitest/browser-preview@npm:5.0.5"
+"@vitest/browser-preview@npm:5.1.2":
+  version: 5.1.2
+  resolution: "@vitest/browser-preview@npm:5.1.2"
   dependencies:
     "@testing-library/dom": "npm:^10.4.2"
-    "@testing-library/user-event": "npm:^14.6.7"
-    "@vitest/browser": "npm:5.0.5"
+    "@testing-library/user-event": "npm:^14.6.12"
+    "@vitest/browser": "npm:5.1.2"
   peerDependencies:
-    vitest: 5.0.5
-  checksum: 10/663d32d9dfb470655e6a394b72f8f33ff0772fc125d21697665487768da55bdc02f35cb98f71e717c7348c17fd9774b8e2fc84ea5995368f7fd927edba1a6ab2
+    vitest: 5.1.2
+  checksum: 10/dd6b468a4ba9ce28a5e7c1e070329e5f97f496231452af6f8c23b9b0eeb60346e94bb3bdf715ced172e0a807e0e95d099e0ea68cc63aa5d2b2b4cebbd1494b29
   languageName: node
   linkType: hard
 
-"@vitest/browser@npm:5.0.5":
-  version: 5.0.5
-  resolution: "@vitest/browser@npm:5.0.5"
+"@vitest/browser@npm:5.1.2":
+  version: 5.1.2
+  resolution: "@vitest/browser@npm:5.1.2"
   dependencies:
     "@blazediff/core": "npm:1.10.0"
-    "@vitest/mocker": "npm:5.0.5"
-    "@vitest/ui": "npm:5.0.5"
-    "@vitest/utils": "npm:5.0.5"
-    magic-string: "npm:^1.4.3"
+    "@vitest/mocker": "npm:5.1.2"
+    "@vitest/ui": "npm:5.1.2"
+    "@vitest/utils": "npm:5.1.2"
+    magic-string: "npm:^1.4.5"
     pngjs: "npm:^7.0.0"
     sirv: "npm:^3.0.2"
     tinyrainbow: "npm:^3.2.0"
-    ws: "npm:^8.22.0"
+    ws: "npm:^8.23.0"
   peerDependencies:
-    vitest: 5.0.5
-  checksum: 10/e76db770c5aa97ec66f4f526da56f4456b0654b1dedd8fb1b5dd445571570ca490a8fd0031784a64b500627b2c8f2f4fe4e042323bf93afe5778617d6b32a95a
+    vitest: 5.1.2
+  checksum: 10/7a3015d80dfd9c226bd7ddfd358bbf36bfbe8aabe3d6fb3b8a992e2eafe5e551d6060907af969ef3ff2ab8af9d2ded85e37b499871b72abe2bd7da230de7dd28
   languageName: node
   linkType: hard
 
-"@vitest/coverage-istanbul@npm:^5.0.5":
-  version: 5.0.5
-  resolution: "@vitest/coverage-istanbul@npm:5.0.5"
+"@vitest/coverage-istanbul@npm:^5.1.1":
+  version: 5.1.2
+  resolution: "@vitest/coverage-istanbul@npm:5.1.2"
   dependencies:
-    "@jridgewell/gen-mapping": "npm:^0.3.13"
-    "@jridgewell/trace-mapping": "npm:0.3.31"
-    "@vitest/istanbul-lib-coverage": "npm:^1.0.2"
-    "@vitest/istanbul-lib-instrument": "npm:^1.0.2"
-    "@vitest/istanbul-lib-report": "npm:^1.0.2"
-    "@vitest/istanbul-lib-source-maps": "npm:^1.0.2"
+    "@vitest/istanbul-lib-coverage": "npm:^2.1.1"
+    "@vitest/istanbul-lib-instrument": "npm:^2.1.1"
+    "@vitest/istanbul-lib-report": "npm:^2.1.1"
+    "@vitest/istanbul-lib-source-maps": "npm:^2.1.1"
     magicast: "npm:^0.5.5"
     obug: "npm:^3.0.0"
     tinyrainbow: "npm:^3.2.0"
   peerDependencies:
-    vitest: 5.0.5
-  checksum: 10/53f2ba389af76af6d4ff78b4625722831d2b6b08bd30f42f4ff9d38fa0180ed3fcdde113129417e02fc4665320f2ffc71423b737c1f472fc4e8a9ce1ca7adb29
+    vitest: 5.1.2
+  checksum: 10/c1c0a965d23a8d0d76fdc69268f09db8567b1c5873668823660001ac2c46d04ad660d480f40bbefe6ce4d2fd7945e8edb4f75432e36a82acf11369595f75e27f
   languageName: node
   linkType: hard
 
@@ -7349,54 +7482,55 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@vitest/istanbul-lib-coverage@npm:1.0.2, @vitest/istanbul-lib-coverage@npm:^1.0.2":
-  version: 1.0.2
-  resolution: "@vitest/istanbul-lib-coverage@npm:1.0.2"
-  checksum: 10/de20649829feeadadf2e1ea2a0aa339ae334993d9f1a243412a435805f8f76c2d3917e0988b9dd6fc4ad84ebbcdbf9dd52480ee0eb5d771642f987a4801efa37
+"@vitest/istanbul-lib-coverage@npm:2.1.1, @vitest/istanbul-lib-coverage@npm:^2.1.1":
+  version: 2.1.1
+  resolution: "@vitest/istanbul-lib-coverage@npm:2.1.1"
+  checksum: 10/77a4293047370425e8c1b50ddc3ca8a30fcd4a580622e44613659d7b40386272658590f2f614c8110999635e662d50544abcdd6a96b582079b72ff48216a89a1
   languageName: node
   linkType: hard
 
-"@vitest/istanbul-lib-instrument@npm:^1.0.2":
-  version: 1.0.2
-  resolution: "@vitest/istanbul-lib-instrument@npm:1.0.2"
+"@vitest/istanbul-lib-instrument@npm:^2.1.1":
+  version: 2.1.1
+  resolution: "@vitest/istanbul-lib-instrument@npm:2.1.1"
   dependencies:
-    "@babel/core": "npm:^8.0.1"
-    "@babel/parser": "npm:^8.0.4"
-    "@istanbuljs/schema": "npm:^0.1.3"
-    "@jridgewell/trace-mapping": "npm:^0.3.23"
-    "@vitest/istanbul-lib-coverage": "npm:1.0.2"
-  checksum: 10/a21c9005a1707738b327fec9abda64431f4f6c6749c79ee8381c9b94d2bb7ca17eebccc70514d09019f3dfa728ea692b85ea25ebd0bfffaa63ed03cecd811b7e
+    "@istanbuljs/schema": "npm:^0.1.6"
+    "@jridgewell/remapping": "npm:^2.3.5"
+    "@jridgewell/trace-mapping": "npm:^0.3.31"
+    "@vitest/istanbul-lib-coverage": "npm:2.1.1"
+    magic-string: "npm:^1.4.5"
+    rolldown: "npm:^1.0.0"
+  checksum: 10/a322b8b2b01e84068521e67eec9a0d3cc13a5ee3355d39a7f0756226832aae4e72ba16839ad8a3e3bb186b312889ccc9638a861e52eda56370e577b1f9346dbb
   languageName: node
   linkType: hard
 
-"@vitest/istanbul-lib-report@npm:^1.0.2":
-  version: 1.0.2
-  resolution: "@vitest/istanbul-lib-report@npm:1.0.2"
+"@vitest/istanbul-lib-report@npm:^2.1.1":
+  version: 2.1.1
+  resolution: "@vitest/istanbul-lib-report@npm:2.1.1"
   dependencies:
-    "@vitest/istanbul-lib-coverage": "npm:1.0.2"
-  checksum: 10/2c14e92633b33945ca8c852e23140c654ddfc1e0aa46774ece9f17589a0146c2866af9d54292d14be93e0dfe9781c3b9929a08abbf7df153677e069e9a70e469
+    "@vitest/istanbul-lib-coverage": "npm:2.1.1"
+  checksum: 10/abb2b629805403be666420baf0b401258860ca01a6def5afe102d2c6e9032dbbaa483d23a7b26a1fa5c85dc217385aba74f416cdd70915bfbb5242124aeecb28
   languageName: node
   linkType: hard
 
-"@vitest/istanbul-lib-source-maps@npm:^1.0.2":
-  version: 1.0.2
-  resolution: "@vitest/istanbul-lib-source-maps@npm:1.0.2"
+"@vitest/istanbul-lib-source-maps@npm:^2.1.1":
+  version: 2.1.1
+  resolution: "@vitest/istanbul-lib-source-maps@npm:2.1.1"
   dependencies:
-    "@jridgewell/trace-mapping": "npm:^0.3.23"
-    "@vitest/istanbul-lib-coverage": "npm:1.0.2"
-    obug: "npm:^2.1.4"
-  checksum: 10/f59118d7cda43d24e9e8b32e90fbbe4bd80b929375544db7cadf0ea979f2d943bcc6113571ff6a5d0f3e264b273328d9c93083cf072c6463443a7a4282ff9fbd
+    "@jridgewell/trace-mapping": "npm:^0.3.31"
+    "@vitest/istanbul-lib-coverage": "npm:2.1.1"
+    obug: "npm:^3.0.0"
+  checksum: 10/12299f59d2f5033f8ed34ab1aa93ccbbb349571502d3c2c5a4b56eabc337b932a5449e4fc38c4c1971c57797c6a286eda85c49899950b01c70842d4696944d14
   languageName: node
   linkType: hard
 
-"@vitest/mocker@npm:5.0.5":
-  version: 5.0.5
-  resolution: "@vitest/mocker@npm:5.0.5"
+"@vitest/mocker@npm:5.1.2":
+  version: 5.1.2
+  resolution: "@vitest/mocker@npm:5.1.2"
   dependencies:
     "@jridgewell/trace-mapping": "npm:0.3.31"
-    "@vitest/spy": "npm:5.0.5"
+    "@vitest/spy": "npm:5.1.2"
     estree-walker: "npm:^3.0.3"
-    magic-string: "npm:^1.4.3"
+    magic-string: "npm:^1.4.5"
   peerDependencies:
     msw: ^2.4.9 || ^3.0.0
     vite: ^6.0.0 || ^7.0.0 || ^8.0.0
@@ -7405,7 +7539,7 @@ __metadata:
       optional: true
     vite:
       optional: true
-  checksum: 10/8e8918921f9acf09eda6de98821f95bdc32743afd5c675e44b1bf26c7798d0b35ababc12b0a243c99ff9f71fc1f199addd27f109ffa46d2559dbaaac79dc0cb2
+  checksum: 10/ff9eb3f2839a534cdc634d18f53ac586f8e0409580a354c72cf7f0ac5000797eff6f2caf8f2a1e04c09c29e87f45049d012581f9dcb1e36832da4fa145b62eac
   languageName: node
   linkType: hard
 
@@ -7427,12 +7561,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@vitest/pretty-format@npm:5.0.5":
-  version: 5.0.5
-  resolution: "@vitest/pretty-format@npm:5.0.5"
+"@vitest/pretty-format@npm:5.1.2":
+  version: 5.1.2
+  resolution: "@vitest/pretty-format@npm:5.1.2"
   dependencies:
     tinyrainbow: "npm:^3.2.0"
-  checksum: 10/78f4e9a12c443e1f60885bc84959e5d4070dfa86d918d005e8d79d6a2350ba903047cd8de02c99fe40b40f97cdc0c1d8fca8440490482f780261791a74ef5803
+  checksum: 10/7ff4e3735a5fa2b0ff39ca9a127ab900d3d0f3da6af09dd2d4e283f2620e9f0e83895304a0510d2f53a271248573316dc02bdfcaaad8e47f956b3e4dfed411d2
   languageName: node
   linkType: hard
 
@@ -7446,15 +7580,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@vitest/snapshot@npm:5.0.5, @vitest/snapshot@npm:^5.0.5":
-  version: 5.0.5
-  resolution: "@vitest/snapshot@npm:5.0.5"
+"@vitest/snapshot@npm:5.1.2, @vitest/snapshot@npm:^5.1.1":
+  version: 5.1.2
+  resolution: "@vitest/snapshot@npm:5.1.2"
   dependencies:
-    "@vitest/pretty-format": "npm:5.0.5"
-    "@vitest/utils": "npm:5.0.5"
-    magic-string: "npm:^1.4.3"
+    "@vitest/pretty-format": "npm:5.1.2"
+    "@vitest/utils": "npm:5.1.2"
+    magic-string: "npm:^1.4.5"
     pathe: "npm:^2.0.3"
-  checksum: 10/accf82fa3dddfee6f72dcfb615a0a695289a29fc6bb010ed3596b6fac8c656cfddb1fc83a2bda52f6499f3c0757a583e732ad36f51ea2749ab354abc001d29c6
+  checksum: 10/7f4f981a05060cb3720adc6d770a09e8b0b68965d97e874f1632bb468b7c22fb33dee932ab66eafc2e1cdb69ad7699fbf1f834a08262dbf52cc16ff71d142fb5
   languageName: node
   linkType: hard
 
@@ -7467,26 +7601,26 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@vitest/spy@npm:5.0.5":
-  version: 5.0.5
-  resolution: "@vitest/spy@npm:5.0.5"
-  checksum: 10/f9661bc0312ec3670b83a9221e6d7830eaecae65a985d51cec27dc12177c06b6726b211c0cd8d84e3deddeb8508a770969221b804f93c0df22c7935f584d06e0
+"@vitest/spy@npm:5.1.2":
+  version: 5.1.2
+  resolution: "@vitest/spy@npm:5.1.2"
+  checksum: 10/c46565650ae1a0496296a296b27a47ae0eb4d562eedaf28a45a3b5c630dae56ccf691d7b5ad24f0f6ce2621ed0624942a0ec385961929f10f3f3459bcbe2f4c1
   languageName: node
   linkType: hard
 
-"@vitest/ui@npm:5.0.5":
-  version: 5.0.5
-  resolution: "@vitest/ui@npm:5.0.5"
+"@vitest/ui@npm:5.1.2":
+  version: 5.1.2
+  resolution: "@vitest/ui@npm:5.1.2"
   dependencies:
-    "@vitest/utils": "npm:5.0.5"
+    "@vitest/utils": "npm:5.1.2"
     fflate: "npm:^0.8.3"
     flatted: "npm:^3.4.4"
     pathe: "npm:^2.0.3"
     sirv: "npm:^3.0.2"
     tinyrainbow: "npm:^3.2.0"
   peerDependencies:
-    vitest: 5.0.5
-  checksum: 10/5b3160da02d414c0e26ca828304ced355fc03d6a038d7629585b6cbd17dc1c6c2a35300f7d1772cb17fe2b6702cef10aefe26d9c58b31ce07a587cb8dd446d6b
+    vitest: 5.1.2
+  checksum: 10/231a5ee075fe4fd7016207d83ea6f318e3dce77b029e7bdcca082a57bbc1740efd054c116ffa7c9a7f0df8caabe3207fc0225f6fb320c63f1d4db5b42f598cd1
   languageName: node
   linkType: hard
 
@@ -7512,69 +7646,69 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@vitest/utils@npm:5.0.5":
-  version: 5.0.5
-  resolution: "@vitest/utils@npm:5.0.5"
+"@vitest/utils@npm:5.1.2":
+  version: 5.1.2
+  resolution: "@vitest/utils@npm:5.1.2"
   dependencies:
-    "@vitest/pretty-format": "npm:5.0.5"
+    "@vitest/pretty-format": "npm:5.1.2"
     convert-source-map: "npm:^2.0.0"
     tinyrainbow: "npm:^3.2.0"
-  checksum: 10/af2c8414729bc1a3dfaddc01ef96e9f2b675e73b395a2370d5d3dcd85355230c9a328a7b8994cf12948d28b0d5b57d5dc9c576e759d2688a1a312ad0e21569fe
+  checksum: 10/c353435156e146b15e27e38bc42968f8d99edb70130a2e6fda28df7bfe3eaf5e1e6ac1b2e05da54fc1e0c6f405c18d86b47be75db225db21d7cb87eff2e82c19
   languageName: node
   linkType: hard
 
-"@voidzero-dev/vite-plus-darwin-arm64@npm:1.3.0":
-  version: 1.3.0
-  resolution: "@voidzero-dev/vite-plus-darwin-arm64@npm:1.3.0"
+"@voidzero-dev/vite-plus-darwin-arm64@npm:1.9.0":
+  version: 1.9.0
+  resolution: "@voidzero-dev/vite-plus-darwin-arm64@npm:1.9.0"
   conditions: os=darwin & cpu=arm64
   languageName: node
   linkType: hard
 
-"@voidzero-dev/vite-plus-darwin-x64@npm:1.3.0":
-  version: 1.3.0
-  resolution: "@voidzero-dev/vite-plus-darwin-x64@npm:1.3.0"
+"@voidzero-dev/vite-plus-darwin-x64@npm:1.9.0":
+  version: 1.9.0
+  resolution: "@voidzero-dev/vite-plus-darwin-x64@npm:1.9.0"
   conditions: os=darwin & cpu=x64
   languageName: node
   linkType: hard
 
-"@voidzero-dev/vite-plus-linux-arm64-gnu@npm:1.3.0":
-  version: 1.3.0
-  resolution: "@voidzero-dev/vite-plus-linux-arm64-gnu@npm:1.3.0"
+"@voidzero-dev/vite-plus-linux-arm64-gnu@npm:1.9.0":
+  version: 1.9.0
+  resolution: "@voidzero-dev/vite-plus-linux-arm64-gnu@npm:1.9.0"
   conditions: os=linux & cpu=arm64 & libc=glibc
   languageName: node
   linkType: hard
 
-"@voidzero-dev/vite-plus-linux-arm64-musl@npm:1.3.0":
-  version: 1.3.0
-  resolution: "@voidzero-dev/vite-plus-linux-arm64-musl@npm:1.3.0"
+"@voidzero-dev/vite-plus-linux-arm64-musl@npm:1.9.0":
+  version: 1.9.0
+  resolution: "@voidzero-dev/vite-plus-linux-arm64-musl@npm:1.9.0"
   conditions: os=linux & cpu=arm64 & libc=musl
   languageName: node
   linkType: hard
 
-"@voidzero-dev/vite-plus-linux-x64-gnu@npm:1.3.0":
-  version: 1.3.0
-  resolution: "@voidzero-dev/vite-plus-linux-x64-gnu@npm:1.3.0"
+"@voidzero-dev/vite-plus-linux-x64-gnu@npm:1.9.0":
+  version: 1.9.0
+  resolution: "@voidzero-dev/vite-plus-linux-x64-gnu@npm:1.9.0"
   conditions: os=linux & cpu=x64 & libc=glibc
   languageName: node
   linkType: hard
 
-"@voidzero-dev/vite-plus-linux-x64-musl@npm:1.3.0":
-  version: 1.3.0
-  resolution: "@voidzero-dev/vite-plus-linux-x64-musl@npm:1.3.0"
+"@voidzero-dev/vite-plus-linux-x64-musl@npm:1.9.0":
+  version: 1.9.0
+  resolution: "@voidzero-dev/vite-plus-linux-x64-musl@npm:1.9.0"
   conditions: os=linux & cpu=x64 & libc=musl
   languageName: node
   linkType: hard
 
-"@voidzero-dev/vite-plus-win32-arm64-msvc@npm:1.3.0":
-  version: 1.3.0
-  resolution: "@voidzero-dev/vite-plus-win32-arm64-msvc@npm:1.3.0"
+"@voidzero-dev/vite-plus-win32-arm64-msvc@npm:1.9.0":
+  version: 1.9.0
+  resolution: "@voidzero-dev/vite-plus-win32-arm64-msvc@npm:1.9.0"
   conditions: os=win32 & cpu=arm64
   languageName: node
   linkType: hard
 
-"@voidzero-dev/vite-plus-win32-x64-msvc@npm:1.3.0":
-  version: 1.3.0
-  resolution: "@voidzero-dev/vite-plus-win32-x64-msvc@npm:1.3.0"
+"@voidzero-dev/vite-plus-win32-x64-msvc@npm:1.9.0":
+  version: 1.9.0
+  resolution: "@voidzero-dev/vite-plus-win32-x64-msvc@npm:1.9.0"
   conditions: os=win32 & cpu=x64
   languageName: node
   linkType: hard
@@ -7751,94 +7885,45 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@yuku-core/binding-android-arm64@npm:0.19.0":
-  version: 0.19.0
-  resolution: "@yuku-core/binding-android-arm64@npm:0.19.0"
-  conditions: os=android & cpu=arm64
-  languageName: node
-  linkType: hard
-
-"@yuku-core/binding-darwin-arm64@npm:0.19.0":
-  version: 0.19.0
-  resolution: "@yuku-core/binding-darwin-arm64@npm:0.19.0"
+"@yuku-toolchain/darwin-arm64@npm:0.29.0":
+  version: 0.29.0
+  resolution: "@yuku-toolchain/darwin-arm64@npm:0.29.0"
   conditions: os=darwin & cpu=arm64
   languageName: node
   linkType: hard
 
-"@yuku-core/binding-darwin-x64@npm:0.19.0":
-  version: 0.19.0
-  resolution: "@yuku-core/binding-darwin-x64@npm:0.19.0"
+"@yuku-toolchain/darwin-x64@npm:0.29.0":
+  version: 0.29.0
+  resolution: "@yuku-toolchain/darwin-x64@npm:0.29.0"
   conditions: os=darwin & cpu=x64
   languageName: node
   linkType: hard
 
-"@yuku-core/binding-freebsd-x64@npm:0.19.0":
-  version: 0.19.0
-  resolution: "@yuku-core/binding-freebsd-x64@npm:0.19.0"
-  conditions: os=freebsd & cpu=x64
+"@yuku-toolchain/linux-arm64@npm:0.29.0":
+  version: 0.29.0
+  resolution: "@yuku-toolchain/linux-arm64@npm:0.29.0"
+  conditions: os=linux & cpu=arm64
   languageName: node
   linkType: hard
 
-"@yuku-core/binding-linux-arm-gnu@npm:0.19.0":
-  version: 0.19.0
-  resolution: "@yuku-core/binding-linux-arm-gnu@npm:0.19.0"
-  conditions: os=linux & cpu=arm & libc=glibc
+"@yuku-toolchain/linux-x64@npm:0.29.0":
+  version: 0.29.0
+  resolution: "@yuku-toolchain/linux-x64@npm:0.29.0"
+  conditions: os=linux & cpu=x64
   languageName: node
   linkType: hard
 
-"@yuku-core/binding-linux-arm-musl@npm:0.19.0":
-  version: 0.19.0
-  resolution: "@yuku-core/binding-linux-arm-musl@npm:0.19.0"
-  conditions: os=linux & cpu=arm & libc=musl
-  languageName: node
-  linkType: hard
-
-"@yuku-core/binding-linux-arm64-gnu@npm:0.19.0":
-  version: 0.19.0
-  resolution: "@yuku-core/binding-linux-arm64-gnu@npm:0.19.0"
-  conditions: os=linux & cpu=arm64 & libc=glibc
-  languageName: node
-  linkType: hard
-
-"@yuku-core/binding-linux-arm64-musl@npm:0.19.0":
-  version: 0.19.0
-  resolution: "@yuku-core/binding-linux-arm64-musl@npm:0.19.0"
-  conditions: os=linux & cpu=arm64 & libc=musl
-  languageName: node
-  linkType: hard
-
-"@yuku-core/binding-linux-x64-gnu@npm:0.19.0":
-  version: 0.19.0
-  resolution: "@yuku-core/binding-linux-x64-gnu@npm:0.19.0"
-  conditions: os=linux & cpu=x64 & libc=glibc
-  languageName: node
-  linkType: hard
-
-"@yuku-core/binding-linux-x64-musl@npm:0.19.0":
-  version: 0.19.0
-  resolution: "@yuku-core/binding-linux-x64-musl@npm:0.19.0"
-  conditions: os=linux & cpu=x64 & libc=musl
-  languageName: node
-  linkType: hard
-
-"@yuku-core/binding-win32-arm64@npm:0.19.0":
-  version: 0.19.0
-  resolution: "@yuku-core/binding-win32-arm64@npm:0.19.0"
+"@yuku-toolchain/win32-arm64@npm:0.29.0":
+  version: 0.29.0
+  resolution: "@yuku-toolchain/win32-arm64@npm:0.29.0"
   conditions: os=win32 & cpu=arm64
   languageName: node
   linkType: hard
 
-"@yuku-core/binding-win32-x64@npm:0.19.0":
-  version: 0.19.0
-  resolution: "@yuku-core/binding-win32-x64@npm:0.19.0"
+"@yuku-toolchain/win32-x64@npm:0.29.0":
+  version: 0.29.0
+  resolution: "@yuku-toolchain/win32-x64@npm:0.29.0"
   conditions: os=win32 & cpu=x64
-  languageName: node
-  linkType: hard
-
-"@yuku-toolchain/types@npm:^0.19.0":
-  version: 0.19.0
-  resolution: "@yuku-toolchain/types@npm:0.19.0"
-  checksum: 10/5baa9d9d019710ffb0d5620e1d08f016e4298ee762fbc64319bbe81fe2796f598e831216cd8669586e8492efa8d76092fb50332d49aa5e7ff59439e1dc70ec1c
   languageName: node
   linkType: hard
 
@@ -8060,9 +8145,9 @@ __metadata:
     "@allurereport/service": "workspace:*"
     "@allurereport/static-server": "workspace:*"
     "@types/node": "npm:^20.19.43"
-    "@vitest/coverage-istanbul": "npm:^5.0.5"
+    "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
-    "@vitest/snapshot": "npm:^5.0.5"
+    "@vitest/snapshot": "npm:^5.1.1"
     adm-zip: "npm:0.6.1"
     allure-js-commons: "npm:^3.15.0"
     allure-vitest: "npm:^3.15.0"
@@ -8073,9 +8158,9 @@ __metadata:
     rimraf: "npm:^6.1.3"
     typanion: "npm:^3.14.0"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^1.3.0"
-    vite-plus: "npm:^1.3.0"
-    vitest: "npm:^5.0.5"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite-plus: "npm:^1.8.0"
+    vitest: "npm:^5.1.1"
     yoctocolors: "npm:^2.2.0"
   bin:
     allure: ./cli.js
@@ -8802,13 +8887,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"chownr@npm:^3.0.0":
-  version: 3.0.0
-  resolution: "chownr@npm:3.0.0"
-  checksum: 10/b63cb1f73d171d140a2ed8154ee6566c8ab775d3196b0e03a2a94b5f6a0ce7777ee5685ca56849403c8d17bd457a6540672f9a60696a6137c7a409097495b82c
-  languageName: node
-  linkType: hard
-
 "chrome-trace-event@npm:^1.0.2":
   version: 1.0.3
   resolution: "chrome-trace-event@npm:1.0.3"
@@ -9184,13 +9262,13 @@ __metadata:
   linkType: hard
 
 "cross-spawn@npm:^7.0.6":
-  version: 7.0.6
-  resolution: "cross-spawn@npm:7.0.6"
+  version: 7.1.2
+  resolution: "cross-spawn@npm:7.1.2"
   dependencies:
     path-key: "npm:^3.1.0"
     shebang-command: "npm:^2.0.0"
     which: "npm:^2.0.1"
-  checksum: 10/0d52657d7ae36eb130999dffff1168ec348687b48dd38e2ff59992ed916c88d328cf1d07ff4a4a10bc78de5e1c23f04b306d569e42f7a2293915c081e4dfee86
+  checksum: 10/04a29c96a6d2323485bc227bce1449be989bc574d53574f6edf49996b06d701c89aee8ddff58190aea30c127368e70cad11a0f1ee24f71a9debe243a354c0341
   languageName: node
   linkType: hard
 
@@ -11549,15 +11627,15 @@ __metadata:
   linkType: hard
 
 "http-proxy-middleware@npm:^4.1.1":
-  version: 4.2.1
-  resolution: "http-proxy-middleware@npm:4.2.1"
+  version: 4.2.2
+  resolution: "http-proxy-middleware@npm:4.2.2"
   dependencies:
     debug: "npm:^4.4.3"
-    httpxy: "npm:^0.5.4"
+    httpxy: "npm:^0.5.6"
     is-glob: "npm:^4.0.3"
     is-plain-obj: "npm:^4.1.0"
     micromatch: "npm:^4.0.8"
-  checksum: 10/c924486ffebcf47fab25a52a75359379b6283b4b7fd5eb5db3f6499ab3848715f3dfd2c17639db39c6c7b46330b2b83c163526beb5b0d78809abbb451c49e12d
+  checksum: 10/bfd40263620b327be51e64748851ba23606842f428411ed3db602604e232853fa771c81bf4a1967bf98b0b9abcadad8fd343acbd20fa7de86fb57397baa04592
   languageName: node
   linkType: hard
 
@@ -11581,7 +11659,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"httpxy@npm:^0.5.4":
+"httpxy@npm:^0.5.6":
   version: 0.5.6
   resolution: "httpxy@npm:0.5.6"
   checksum: 10/7984d2d57456098ac873ebbda7554ff3847ca8f222b8bd9de44c0fdb4326b8feaf95d935b8e65cb14493a73d4553f048d3b003abd2564ba406d4a69b4d0d00a4
@@ -12811,12 +12889,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"magic-string@npm:^1.4.3":
-  version: 1.4.3
-  resolution: "magic-string@npm:1.4.3"
+"magic-string@npm:^1.4.5":
+  version: 1.4.5
+  resolution: "magic-string@npm:1.4.5"
   dependencies:
     "@jridgewell/sourcemap-codec": "npm:^1.6.0"
-  checksum: 10/8942d4afec7855661d697e48f6f48f0113770878f29e25cdc558ecfd2493ebe5620e18ebee5770e8e5b0afdf72f60330166d1bb59e70eecced712fcf29860ea4
+  checksum: 10/b5639b23f91f3c683e8cfeedee9933538c19ef63ecd2818285fe47524f831e2643fce5cd6ef0b4093e33505026e671daec14040dafba7d0b781c0b69abb277ac
   languageName: node
   linkType: hard
 
@@ -13256,7 +13334,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"minipass@npm:^5.0.0 || ^6.0.2 || ^7.0.0, minipass@npm:^7.0.2, minipass@npm:^7.0.3, minipass@npm:^7.0.4, minipass@npm:^7.1.2, minipass@npm:^7.1.3":
+"minipass@npm:^5.0.0 || ^6.0.2 || ^7.0.0, minipass@npm:^7.0.2, minipass@npm:^7.0.3, minipass@npm:^7.1.2, minipass@npm:^7.1.3":
   version: 7.1.3
   resolution: "minipass@npm:7.1.3"
   checksum: 10/175e4d5e20980c3cd316ae82d2c031c42f6c746467d8b1905b51060a0ba4461441a0c25bb67c025fd9617f9a3873e152c7b543c6b5ac83a1846be8ade80dffd6
@@ -13270,15 +13348,6 @@ __metadata:
     minipass: "npm:^3.0.0"
     yallist: "npm:^4.0.0"
   checksum: 10/ae0f45436fb51344dcb87938446a32fbebb540d0e191d63b35e1c773d47512e17307bf54aa88326cc6d176594d00e4423563a091f7266c2f9a6872cdc1e234d1
-  languageName: node
-  linkType: hard
-
-"minizlib@npm:^3.1.0":
-  version: 3.1.0
-  resolution: "minizlib@npm:3.1.0"
-  dependencies:
-    minipass: "npm:^7.1.2"
-  checksum: 10/f47365cc2cb7f078cbe7e046eb52655e2e7e97f8c0a9a674f4da60d94fb0624edfcec9b5db32e8ba5a99a5f036f595680ae6fe02a262beaa73026e505cc52f99
   languageName: node
   linkType: hard
 
@@ -13719,6 +13788,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"napi-windows-process-start-time@npm:^0.1.0":
+  version: 0.1.0
+  resolution: "napi-windows-process-start-time@npm:0.1.0"
+  conditions: os=win32 & (cpu=x64 | cpu=arm64)
+  languageName: node
+  linkType: hard
+
 "negotiator@npm:0.6.3":
   version: 0.6.3
   resolution: "negotiator@npm:0.6.3"
@@ -13775,7 +13851,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"node-gyp@npm:latest":
+"node-gyp@npm:10.0.1":
   version: 10.0.1
   resolution: "node-gyp@npm:10.0.1"
   dependencies:
@@ -13792,6 +13868,26 @@ __metadata:
   bin:
     node-gyp: bin/node-gyp.js
   checksum: 10/578cf0c821f258ce4b6ebce4461eca4c991a4df2dee163c0624f2fe09c7d6d37240be4942285a0048d307230248ee0b18382d6623b9a0136ce9533486deddfa8
+  languageName: node
+  linkType: hard
+
+"node-gyp@patch:node-gyp@npm%3A10.0.1#./.yarn/patches/node-gyp-npm-10.0.1-tar8.patch::locator=%40allurereport%2Fmonorepo%40workspace%3A.":
+  version: 10.0.1
+  resolution: "node-gyp@patch:node-gyp@npm%3A10.0.1#./.yarn/patches/node-gyp-npm-10.0.1-tar8.patch::version=10.0.1&hash=cd32b6&locator=%40allurereport%2Fmonorepo%40workspace%3A."
+  dependencies:
+    env-paths: "npm:^2.2.0"
+    exponential-backoff: "npm:^3.1.1"
+    glob: "npm:^10.3.10"
+    graceful-fs: "npm:^4.2.6"
+    make-fetch-happen: "npm:^13.0.0"
+    nopt: "npm:^7.0.0"
+    proc-log: "npm:^3.0.0"
+    semver: "npm:^7.3.5"
+    tar: "npm:^6.1.2"
+    which: "npm:^4.0.0"
+  bin:
+    node-gyp: bin/node-gyp.js
+  checksum: 10/d3ca33d7d0d7b4cb5e3683f96467400011cde40c7558f507f87cec6d19b57bc0aa1b2ff1c449b744fe4e62f19386f4054c360942c7d9a5f99269ec52cf51d22b
   languageName: node
   linkType: hard
 
@@ -13944,7 +14040,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"obug@npm:^2.1.1, obug@npm:^2.1.4":
+"obug@npm:^2.1.1":
   version: 2.2.1
   resolution: "obug@npm:2.2.1"
   checksum: 10/306f1bf423aafdd46bc4a99108ffa2a1f6f82b87b10f535ad9853b580d565612f7913a0e71542914fb88d8920b97d6313c36fc1eec858d08071fe2eea0a8aa12
@@ -14145,32 +14241,32 @@ __metadata:
   languageName: node
   linkType: hard
 
-"oxfmt@npm:=0.73.0":
-  version: 0.73.0
-  resolution: "oxfmt@npm:0.73.0"
+"oxfmt@npm:=0.81.0":
+  version: 0.81.0
+  resolution: "oxfmt@npm:0.81.0"
   dependencies:
-    "@oxfmt/binding-android-arm-eabi": "npm:0.73.0"
-    "@oxfmt/binding-android-arm64": "npm:0.73.0"
-    "@oxfmt/binding-darwin-arm64": "npm:0.73.0"
-    "@oxfmt/binding-darwin-x64": "npm:0.73.0"
-    "@oxfmt/binding-freebsd-x64": "npm:0.73.0"
-    "@oxfmt/binding-linux-arm-gnueabihf": "npm:0.73.0"
-    "@oxfmt/binding-linux-arm-musleabihf": "npm:0.73.0"
-    "@oxfmt/binding-linux-arm64-gnu": "npm:0.73.0"
-    "@oxfmt/binding-linux-arm64-musl": "npm:0.73.0"
-    "@oxfmt/binding-linux-ppc64-gnu": "npm:0.73.0"
-    "@oxfmt/binding-linux-riscv64-gnu": "npm:0.73.0"
-    "@oxfmt/binding-linux-riscv64-musl": "npm:0.73.0"
-    "@oxfmt/binding-linux-s390x-gnu": "npm:0.73.0"
-    "@oxfmt/binding-linux-x64-gnu": "npm:0.73.0"
-    "@oxfmt/binding-linux-x64-musl": "npm:0.73.0"
-    "@oxfmt/binding-openharmony-arm64": "npm:0.73.0"
-    "@oxfmt/binding-win32-arm64-msvc": "npm:0.73.0"
-    "@oxfmt/binding-win32-ia32-msvc": "npm:0.73.0"
-    "@oxfmt/binding-win32-x64-msvc": "npm:0.73.0"
+    "@oxfmt/binding-android-arm-eabi": "npm:0.81.0"
+    "@oxfmt/binding-android-arm64": "npm:0.81.0"
+    "@oxfmt/binding-darwin-arm64": "npm:0.81.0"
+    "@oxfmt/binding-darwin-x64": "npm:0.81.0"
+    "@oxfmt/binding-freebsd-x64": "npm:0.81.0"
+    "@oxfmt/binding-linux-arm-gnueabihf": "npm:0.81.0"
+    "@oxfmt/binding-linux-arm-musleabihf": "npm:0.81.0"
+    "@oxfmt/binding-linux-arm64-gnu": "npm:0.81.0"
+    "@oxfmt/binding-linux-arm64-musl": "npm:0.81.0"
+    "@oxfmt/binding-linux-ppc64-gnu": "npm:0.81.0"
+    "@oxfmt/binding-linux-riscv64-gnu": "npm:0.81.0"
+    "@oxfmt/binding-linux-riscv64-musl": "npm:0.81.0"
+    "@oxfmt/binding-linux-s390x-gnu": "npm:0.81.0"
+    "@oxfmt/binding-linux-x64-gnu": "npm:0.81.0"
+    "@oxfmt/binding-linux-x64-musl": "npm:0.81.0"
+    "@oxfmt/binding-openharmony-arm64": "npm:0.81.0"
+    "@oxfmt/binding-win32-arm64-msvc": "npm:0.81.0"
+    "@oxfmt/binding-win32-ia32-msvc": "npm:0.81.0"
+    "@oxfmt/binding-win32-x64-msvc": "npm:0.81.0"
     tinypool: "npm:2.2.0"
   peerDependencies:
-    "@astrojs/compiler-rs": ^0.4.0 || ^0.5.0
+    "@astrojs/compiler-rs": ^0.5.0
     svelte: ^5.0.0
     vite-plus: "*"
   dependenciesMeta:
@@ -14221,64 +14317,35 @@ __metadata:
       optional: true
   bin:
     oxfmt: bin/oxfmt
-  checksum: 10/4c96cb1ef43ac3d5a6fa8358ac7e55c2649029af85c382d8c701784d4b193f86cee82dd4e04204861b1f58fa81e3f171205744768f7d492855e1a430f511099f
+  checksum: 10/5259d48408d77ead68fb2aaf9456a3f970dfc0ddebb5480bc2533d201b10bfb2e1c787c17867c1e5a7b224a8e3702b41608ca3bdcf9566c32491c5c589681a13
   languageName: node
   linkType: hard
 
-"oxlint-tsgolint@npm:=7.0.2004":
-  version: 7.0.2004
-  resolution: "oxlint-tsgolint@npm:7.0.2004"
+"oxlint@npm:=1.96.0":
+  version: 1.96.0
+  resolution: "oxlint@npm:1.96.0"
   dependencies:
-    "@oxlint-tsgolint/darwin-arm64": "npm:7.0.2004"
-    "@oxlint-tsgolint/darwin-x64": "npm:7.0.2004"
-    "@oxlint-tsgolint/linux-arm64": "npm:7.0.2004"
-    "@oxlint-tsgolint/linux-x64": "npm:7.0.2004"
-    "@oxlint-tsgolint/win32-arm64": "npm:7.0.2004"
-    "@oxlint-tsgolint/win32-x64": "npm:7.0.2004"
-  dependenciesMeta:
-    "@oxlint-tsgolint/darwin-arm64":
-      optional: true
-    "@oxlint-tsgolint/darwin-x64":
-      optional: true
-    "@oxlint-tsgolint/linux-arm64":
-      optional: true
-    "@oxlint-tsgolint/linux-x64":
-      optional: true
-    "@oxlint-tsgolint/win32-arm64":
-      optional: true
-    "@oxlint-tsgolint/win32-x64":
-      optional: true
-  bin:
-    tsgolint: ./bin/tsgolint.js
-  checksum: 10/fd37017119cba3f86238f1e47410e0aaafa8a91c3c14625b41d2f91c22cd73b1a115f32f474f9e4d1d01199f3f6bab937789b038e13bfa9c0aa402a991d2f79d
-  languageName: node
-  linkType: hard
-
-"oxlint@npm:=1.88.0":
-  version: 1.88.0
-  resolution: "oxlint@npm:1.88.0"
-  dependencies:
-    "@oxlint/binding-android-arm-eabi": "npm:1.88.0"
-    "@oxlint/binding-android-arm64": "npm:1.88.0"
-    "@oxlint/binding-darwin-arm64": "npm:1.88.0"
-    "@oxlint/binding-darwin-x64": "npm:1.88.0"
-    "@oxlint/binding-freebsd-x64": "npm:1.88.0"
-    "@oxlint/binding-linux-arm-gnueabihf": "npm:1.88.0"
-    "@oxlint/binding-linux-arm-musleabihf": "npm:1.88.0"
-    "@oxlint/binding-linux-arm64-gnu": "npm:1.88.0"
-    "@oxlint/binding-linux-arm64-musl": "npm:1.88.0"
-    "@oxlint/binding-linux-ppc64-gnu": "npm:1.88.0"
-    "@oxlint/binding-linux-riscv64-gnu": "npm:1.88.0"
-    "@oxlint/binding-linux-riscv64-musl": "npm:1.88.0"
-    "@oxlint/binding-linux-s390x-gnu": "npm:1.88.0"
-    "@oxlint/binding-linux-x64-gnu": "npm:1.88.0"
-    "@oxlint/binding-linux-x64-musl": "npm:1.88.0"
-    "@oxlint/binding-openharmony-arm64": "npm:1.88.0"
-    "@oxlint/binding-win32-arm64-msvc": "npm:1.88.0"
-    "@oxlint/binding-win32-ia32-msvc": "npm:1.88.0"
-    "@oxlint/binding-win32-x64-msvc": "npm:1.88.0"
+    "@oxlint/binding-android-arm-eabi": "npm:1.96.0"
+    "@oxlint/binding-android-arm64": "npm:1.96.0"
+    "@oxlint/binding-darwin-arm64": "npm:1.96.0"
+    "@oxlint/binding-darwin-x64": "npm:1.96.0"
+    "@oxlint/binding-freebsd-x64": "npm:1.96.0"
+    "@oxlint/binding-linux-arm-gnueabihf": "npm:1.96.0"
+    "@oxlint/binding-linux-arm-musleabihf": "npm:1.96.0"
+    "@oxlint/binding-linux-arm64-gnu": "npm:1.96.0"
+    "@oxlint/binding-linux-arm64-musl": "npm:1.96.0"
+    "@oxlint/binding-linux-ppc64-gnu": "npm:1.96.0"
+    "@oxlint/binding-linux-riscv64-gnu": "npm:1.96.0"
+    "@oxlint/binding-linux-riscv64-musl": "npm:1.96.0"
+    "@oxlint/binding-linux-s390x-gnu": "npm:1.96.0"
+    "@oxlint/binding-linux-x64-gnu": "npm:1.96.0"
+    "@oxlint/binding-linux-x64-musl": "npm:1.96.0"
+    "@oxlint/binding-openharmony-arm64": "npm:1.96.0"
+    "@oxlint/binding-win32-arm64-msvc": "npm:1.96.0"
+    "@oxlint/binding-win32-ia32-msvc": "npm:1.96.0"
+    "@oxlint/binding-win32-x64-msvc": "npm:1.96.0"
   peerDependencies:
-    oxlint-tsgolint: ">=7.0.2003"
+    oxlint-tsgolint: ">=7.0.2008"
     vite-plus: "*"
   dependenciesMeta:
     "@oxlint/binding-android-arm-eabi":
@@ -14326,7 +14393,7 @@ __metadata:
       optional: true
   bin:
     oxlint: bin/oxlint
-  checksum: 10/86d9a2164c6d66bf2855816207160bfaa257106396b3162d85c611e1892358b1ba5384b8e517325a4aa2b2f4a35dc69b3fda791afc92b129e5a567cbd8ec1d32
+  checksum: 10/f902f1e4b183e6fe952cbd756688012c85a795d965de8d3ad5b7478270a980273b36d546ac4e57ef825f8f824373fe8b1a80bd5ebfcab4ce3fcc5d514f5cf52a
   languageName: node
   linkType: hard
 
@@ -15431,14 +15498,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"postcss@npm:^8.0.0, postcss@npm:^8.4.40, postcss@npm:^8.5.25, postcss@npm:^8.5.28, postcss@npm:^8.5.29":
-  version: 8.5.31
-  resolution: "postcss@npm:8.5.31"
+"postcss@npm:^8.0.0, postcss@npm:^8.4.40, postcss@npm:^8.5.25, postcss@npm:^8.5.28, postcss@npm:^8.5.33":
+  version: 8.5.34
+  resolution: "postcss@npm:8.5.34"
   dependencies:
     nanoid: "npm:^3.3.20"
     picocolors: "npm:^1.1.1"
-    source-map-js: "npm:^1.2.2"
-  checksum: 10/d2a3415681570c4687cbb34d7a9cdb570619da73b764229260f7c7337d2359cffa1045f4081a4599bd0b9320bd23b05f9915057f7b13ad9534b0121c2e9de564
+    source-map-js: "npm:^1.2.4"
+  checksum: 10/c482835c943ac8fc1cc983e6901ea3810eca51a6e8f541ca269e1fc572618118b93f5bf3abd1644bd18c29c62ad4187c7699a86e499df40803a6c77a97d9bfe1
   languageName: node
   linkType: hard
 
@@ -15955,6 +16022,67 @@ __metadata:
   languageName: node
   linkType: hard
 
+"rolldown@npm:^1.0.0":
+  version: 1.4.0
+  resolution: "rolldown@npm:1.4.0"
+  dependencies:
+    "@oxc-project/types": "npm:=0.161.0"
+    "@rolldown/binding-android-arm-eabi": "npm:1.4.0"
+    "@rolldown/binding-android-arm64": "npm:1.4.0"
+    "@rolldown/binding-darwin-arm64": "npm:1.4.0"
+    "@rolldown/binding-darwin-x64": "npm:1.4.0"
+    "@rolldown/binding-freebsd-x64": "npm:1.4.0"
+    "@rolldown/binding-linux-arm-gnueabihf": "npm:1.4.0"
+    "@rolldown/binding-linux-arm64-gnu": "npm:1.4.0"
+    "@rolldown/binding-linux-arm64-musl": "npm:1.4.0"
+    "@rolldown/binding-linux-ppc64-gnu": "npm:1.4.0"
+    "@rolldown/binding-linux-s390x-gnu": "npm:1.4.0"
+    "@rolldown/binding-linux-x64-gnu": "npm:1.4.0"
+    "@rolldown/binding-linux-x64-musl": "npm:1.4.0"
+    "@rolldown/binding-openharmony-arm64": "npm:1.4.0"
+    "@rolldown/binding-wasm32-wasi": "npm:1.4.0"
+    "@rolldown/binding-win32-arm64-msvc": "npm:1.4.0"
+    "@rolldown/binding-win32-x64-msvc": "npm:1.4.0"
+    "@rolldown/pluginutils": "npm:^1.0.0"
+  dependenciesMeta:
+    "@rolldown/binding-android-arm-eabi":
+      optional: true
+    "@rolldown/binding-android-arm64":
+      optional: true
+    "@rolldown/binding-darwin-arm64":
+      optional: true
+    "@rolldown/binding-darwin-x64":
+      optional: true
+    "@rolldown/binding-freebsd-x64":
+      optional: true
+    "@rolldown/binding-linux-arm-gnueabihf":
+      optional: true
+    "@rolldown/binding-linux-arm64-gnu":
+      optional: true
+    "@rolldown/binding-linux-arm64-musl":
+      optional: true
+    "@rolldown/binding-linux-ppc64-gnu":
+      optional: true
+    "@rolldown/binding-linux-s390x-gnu":
+      optional: true
+    "@rolldown/binding-linux-x64-gnu":
+      optional: true
+    "@rolldown/binding-linux-x64-musl":
+      optional: true
+    "@rolldown/binding-openharmony-arm64":
+      optional: true
+    "@rolldown/binding-wasm32-wasi":
+      optional: true
+    "@rolldown/binding-win32-arm64-msvc":
+      optional: true
+    "@rolldown/binding-win32-x64-msvc":
+      optional: true
+  bin:
+    rolldown: ./bin/cli.mjs
+  checksum: 10/dd69d0ad01b1ec21ae61bb091ef3d017fb77b1aa4055cc93e091b197fa6147fcd9a93bb3346ff3dbf82f87cb8a6b3b13c144aa07d9578d9f019f969fcb2010d0
+  languageName: node
+  linkType: hard
+
 "rollup-plugin-copy@npm:^3.5.0":
   version: 3.5.0
   resolution: "rollup-plugin-copy@npm:3.5.0"
@@ -16213,9 +16341,9 @@ __metadata:
     allure-js-commons: "npm:^3.15.0"
     allure-vitest: "npm:^3.15.0"
     rimraf: "npm:^6.1.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^1.3.0"
-    vite-plus: "npm:^1.3.0"
-    vitest: "npm:^5.0.5"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite-plus: "npm:^1.8.0"
+    vitest: "npm:^5.1.1"
   languageName: unknown
   linkType: soft
 
@@ -16687,10 +16815,17 @@ __metadata:
   languageName: node
   linkType: hard
 
-"source-map-js@npm:>=0.6.2 <2.0.0, source-map-js@npm:^1.0.1, source-map-js@npm:^1.2.1, source-map-js@npm:^1.2.2":
+"source-map-js@npm:>=0.6.2 <2.0.0, source-map-js@npm:^1.0.1, source-map-js@npm:^1.2.1":
   version: 1.2.2
   resolution: "source-map-js@npm:1.2.2"
   checksum: 10/4807c894bb6280c8b84886159b96080e3996f42c6e8015e647881edfd4f955f6024ceebb8bb40d33ce8b106e24b2e29c133575e1c60c01c8aae57a05fdf17761
+  languageName: node
+  linkType: hard
+
+"source-map-js@npm:^1.2.4":
+  version: 1.3.0
+  resolution: "source-map-js@npm:1.3.0"
+  checksum: 10/69446094b672c6f6117282462f8b4c97d6cc4a03ef376b14cc1ce7f35e10931bb4cc5e03dffcc6477692653bf88e1597d613bf714683e6815f492ed6aed062f2
   languageName: node
   linkType: hard
 
@@ -17073,16 +17208,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"tar@npm:7.5.22":
-  version: 7.5.22
-  resolution: "tar@npm:7.5.22"
-  dependencies:
-    "@isaacs/fs-minipass": "npm:^4.0.0"
-    chownr: "npm:^3.0.0"
-    minipass: "npm:^7.1.2"
-    minizlib: "npm:^3.1.0"
-    yallist: "npm:^5.0.0"
-  checksum: 10/129606384b3c895f422aaca48bf316357be6dc7aa35c1066c3f06c28acfff0be5b356e1b0a0be7c53a7a8945534ac06cec6d8e296d170d8a09c8bff67b29300e
+"tar@npm:8.0.5":
+  version: 8.0.5
+  resolution: "tar@npm:8.0.5"
+  checksum: 10/1bff10675f1d84b634d4801570e924af51d0f36d786b158f1d1a1dfffd445d2c1953c5c7582ef503850629f276f13e44e5762bbd6b44af27c5cc93eed38bc0a7
   languageName: node
   linkType: hard
 
@@ -17178,10 +17307,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"tinybench@npm:^6.2.2":
-  version: 6.2.2
-  resolution: "tinybench@npm:6.2.2"
-  checksum: 10/66fc85c584761dba305f01781f3e579fe35a0067139c14e66d52eb7eaad5626e1e78eb3f2c5f8ece857b181dc0e1ec22f7e967ad49997b3818c8f53643d99b0a
+"tinybench@npm:^6.2.3":
+  version: 6.2.5
+  resolution: "tinybench@npm:6.2.5"
+  checksum: 10/2aac14cdf92eca5b0a4ecd3b1895f2ff82077af8f527f7c309f641849a7d9ec7e635075b7dbb5bf814be2f9d6ffa65eeb19476076cb7c553aff4484dc3573225
   languageName: node
   linkType: hard
 
@@ -17354,6 +17483,42 @@ __metadata:
   version: 2.8.1
   resolution: "tslib@npm:2.8.1"
   checksum: 10/3e2e043d5c2316461cb54e5c7fe02c30ef6dccb3384717ca22ae5c6b5bc95232a6241df19c622d9c73b809bea33b187f6dbc73030963e29950c2141bc32a79f7
+  languageName: node
+  linkType: hard
+
+"tsrs@npm:=7.1.0-beta.tsrs7":
+  version: 7.1.0-beta.tsrs7
+  resolution: "tsrs@npm:7.1.0-beta.tsrs7"
+  dependencies:
+    "@tsrs/darwin-arm64": "npm:7.1.0-beta.tsrs7"
+    "@tsrs/darwin-x64": "npm:7.1.0-beta.tsrs7"
+    "@tsrs/linux-arm64-gnu": "npm:7.1.0-beta.tsrs7"
+    "@tsrs/linux-arm64-musl": "npm:7.1.0-beta.tsrs7"
+    "@tsrs/linux-x64-gnu": "npm:7.1.0-beta.tsrs7"
+    "@tsrs/linux-x64-musl": "npm:7.1.0-beta.tsrs7"
+    "@tsrs/win32-arm64": "npm:7.1.0-beta.tsrs7"
+    "@tsrs/win32-x64": "npm:7.1.0-beta.tsrs7"
+  dependenciesMeta:
+    "@tsrs/darwin-arm64":
+      optional: true
+    "@tsrs/darwin-x64":
+      optional: true
+    "@tsrs/linux-arm64-gnu":
+      optional: true
+    "@tsrs/linux-arm64-musl":
+      optional: true
+    "@tsrs/linux-x64-gnu":
+      optional: true
+    "@tsrs/linux-x64-musl":
+      optional: true
+    "@tsrs/win32-arm64":
+      optional: true
+    "@tsrs/win32-x64":
+      optional: true
+  bin:
+    tsrs: ./bin/tsrs
+    tsrs-lint: ./bin/tsrs-lint
+  checksum: 10/36ec4074d5657bc4c8f8df7fbc0c39960c87e35e27fad5a45195b78762d1b580f040485d79600287cfe6c6189acf5dc3f15c2b5bcb0fead2a9ce136f435d77db
   languageName: node
   linkType: hard
 
@@ -17661,34 +17826,35 @@ __metadata:
   languageName: node
   linkType: hard
 
-"vite-plus@npm:^1.3.0":
-  version: 1.3.0
-  resolution: "vite-plus@npm:1.3.0"
+"vite-plus@npm:^1.8.0":
+  version: 1.9.0
+  resolution: "vite-plus@npm:1.9.0"
   dependencies:
-    "@oxc-project/types": "npm:=0.154.0"
-    "@oxlint/plugins": "npm:=1.88.0"
-    "@vitest/browser": "npm:5.0.5"
-    "@vitest/browser-preview": "npm:5.0.5"
-    "@vitest/mocker": "npm:5.0.5"
-    "@vitest/pretty-format": "npm:5.0.5"
-    "@vitest/snapshot": "npm:5.0.5"
-    "@vitest/spy": "npm:5.0.5"
-    "@vitest/utils": "npm:5.0.5"
-    "@voidzero-dev/vite-plus-darwin-arm64": "npm:1.3.0"
-    "@voidzero-dev/vite-plus-darwin-x64": "npm:1.3.0"
-    "@voidzero-dev/vite-plus-linux-arm64-gnu": "npm:1.3.0"
-    "@voidzero-dev/vite-plus-linux-arm64-musl": "npm:1.3.0"
-    "@voidzero-dev/vite-plus-linux-x64-gnu": "npm:1.3.0"
-    "@voidzero-dev/vite-plus-linux-x64-musl": "npm:1.3.0"
-    "@voidzero-dev/vite-plus-win32-arm64-msvc": "npm:1.3.0"
-    "@voidzero-dev/vite-plus-win32-x64-msvc": "npm:1.3.0"
-    oxfmt: "npm:=0.73.0"
-    oxlint: "npm:=1.88.0"
-    oxlint-tsgolint: "npm:=7.0.2004"
-    vite: "npm:@voidzero-dev/vite-plus-core@1.3.0"
-    vitest: "npm:5.0.5"
+    "@oxc-project/runtime": "npm:=0.161.0"
+    "@oxc-project/types": "npm:=0.161.0"
+    "@oxlint/plugins": "npm:=1.96.0"
+    "@vitest/browser": "npm:5.1.2"
+    "@vitest/browser-preview": "npm:5.1.2"
+    "@vitest/mocker": "npm:5.1.2"
+    "@vitest/pretty-format": "npm:5.1.2"
+    "@vitest/snapshot": "npm:5.1.2"
+    "@vitest/spy": "npm:5.1.2"
+    "@vitest/utils": "npm:5.1.2"
+    "@voidzero-dev/vite-plus-darwin-arm64": "npm:1.9.0"
+    "@voidzero-dev/vite-plus-darwin-x64": "npm:1.9.0"
+    "@voidzero-dev/vite-plus-linux-arm64-gnu": "npm:1.9.0"
+    "@voidzero-dev/vite-plus-linux-arm64-musl": "npm:1.9.0"
+    "@voidzero-dev/vite-plus-linux-x64-gnu": "npm:1.9.0"
+    "@voidzero-dev/vite-plus-linux-x64-musl": "npm:1.9.0"
+    "@voidzero-dev/vite-plus-win32-arm64-msvc": "npm:1.9.0"
+    "@voidzero-dev/vite-plus-win32-x64-msvc": "npm:1.9.0"
+    oxfmt: "npm:=0.81.0"
+    oxlint: "npm:=1.96.0"
+    tsrs: "npm:=7.1.0-beta.tsrs7"
+    vite: "npm:@voidzero-dev/vite-plus-core@8.4.0"
+    vitest: "npm:5.1.2"
   peerDependencies:
-    "@vitest/browser-playwright": 5.0.5
+    "@vitest/browser-playwright": 5.1.2
     "@vitest/browser-webdriverio": ^5.0.0-beta.5 || >=5.0.0
     playwright: "*"
   dependenciesMeta:
@@ -17718,7 +17884,8 @@ __metadata:
   bin:
     vp: ./bin/vp
     vpr: ./bin/vpr
-  checksum: 10/41e3c4264ade6972aac3931bc5d263552e6cb6087e024393d4a83e3b3c32be2db38266049a305fb4d8bc5621d20499451e8c1cc71f0bb002ff0aa4edf168ddd7
+    vpx: ./bin/vpx
+  checksum: 10/7c1376c959edaaa13aa60929d832ea4528704fd73da368e9e6888cdf27fc200db331742ba895b36be716edfa8aaa814b3890b5eed8c24b5e1366cf15a54078e5
   languageName: node
   linkType: hard
 
@@ -17738,29 +17905,29 @@ __metadata:
   languageName: node
   linkType: hard
 
-"vite@npm:@voidzero-dev/vite-plus-core@1.3.0, vite@npm:@voidzero-dev/vite-plus-core@^1.3.0":
-  version: 1.3.0
-  resolution: "@voidzero-dev/vite-plus-core@npm:1.3.0"
+"vite@npm:@voidzero-dev/vite-plus-core@8.4.0, vite@npm:@voidzero-dev/vite-plus-core@^8.3.8001":
+  version: 8.4.0
+  resolution: "@voidzero-dev/vite-plus-core@npm:8.4.0"
   dependencies:
-    "@oxc-project/runtime": "npm:=0.154.0"
-    "@oxc-project/types": "npm:=0.154.0"
-    "@voidzero-dev/vite-plus-darwin-arm64": "npm:1.3.0"
-    "@voidzero-dev/vite-plus-darwin-x64": "npm:1.3.0"
-    "@voidzero-dev/vite-plus-linux-arm64-gnu": "npm:1.3.0"
-    "@voidzero-dev/vite-plus-linux-arm64-musl": "npm:1.3.0"
-    "@voidzero-dev/vite-plus-linux-x64-gnu": "npm:1.3.0"
-    "@voidzero-dev/vite-plus-linux-x64-musl": "npm:1.3.0"
-    "@voidzero-dev/vite-plus-win32-arm64-msvc": "npm:1.3.0"
-    "@voidzero-dev/vite-plus-win32-x64-msvc": "npm:1.3.0"
+    "@oxc-project/runtime": "npm:=0.161.0"
+    "@oxc-project/types": "npm:=0.161.0"
+    "@voidzero-dev/vite-plus-darwin-arm64": "npm:1.9.0"
+    "@voidzero-dev/vite-plus-darwin-x64": "npm:1.9.0"
+    "@voidzero-dev/vite-plus-linux-arm64-gnu": "npm:1.9.0"
+    "@voidzero-dev/vite-plus-linux-arm64-musl": "npm:1.9.0"
+    "@voidzero-dev/vite-plus-linux-x64-gnu": "npm:1.9.0"
+    "@voidzero-dev/vite-plus-linux-x64-musl": "npm:1.9.0"
+    "@voidzero-dev/vite-plus-win32-arm64-msvc": "npm:1.9.0"
+    "@voidzero-dev/vite-plus-win32-x64-msvc": "npm:1.9.0"
     fsevents: "npm:~2.3.3"
     lightningcss: "npm:^1.33.0"
-    postcss: "npm:^8.5.29"
-    yuku-parser: "npm:0.19.0"
+    napi-windows-process-start-time: "npm:^0.1.0"
+    postcss: "npm:^8.5.33"
+    yuku: "npm:0.29.0"
   peerDependencies:
     "@arethetypeswrong/core": ^0.18.1
     "@types/node": ^20.19.0 || >=22.12.0
-    "@typescript/native-preview": "*"
-    "@vitejs/devtools": ^0.7.1
+    "@vitejs/devtools": ^0.7.1 || ^0.8.0
     "@volar/typescript": ~2.4.0
     "@vue/language-core": ~3.2.0 || ~3.3.0
     esbuild: ^0.27.0 || ^0.28.0
@@ -17772,8 +17939,9 @@ __metadata:
     stylus: ">=0.54.8"
     sugarss: ^5.0.0
     terser: ^5.16.0
+    tsrs: "*"
     tsx: ^4.8.1
-    typescript: ^5.0.0 || ^6.0.0 || ^7.0.0
+    typescript: ^5.0.0 || ^6.0.0 || ^7.0.0 || ~7.1.0-0
     unplugin-unused: ">=0.5.0"
     unrun: "*"
     vue-tsc: ~3.2.0 || ~3.3.0
@@ -17797,12 +17965,12 @@ __metadata:
       optional: true
     fsevents:
       optional: true
+    napi-windows-process-start-time:
+      optional: true
   peerDependenciesMeta:
     "@arethetypeswrong/core":
       optional: true
     "@types/node":
-      optional: true
-    "@typescript/native-preview":
       optional: true
     "@vitejs/devtools":
       optional: true
@@ -17828,6 +17996,8 @@ __metadata:
       optional: true
     terser:
       optional: true
+    tsrs:
+      optional: true
     tsx:
       optional: true
     typescript:
@@ -17840,24 +18010,24 @@ __metadata:
       optional: true
     yaml:
       optional: true
-  checksum: 10/67971b50d3738da8f6c6131e9be04e89cd3bacda9d61cb27374c78f1041403ce41029d137b6b40ae9a96e654cf384c9254afbee95b0d4ec6de6cde5ce62c1e15
+  checksum: 10/ccb2c79e76cfec204bc60688d630e3df141cd190300353f478d5dbf385747c812b3d2dddaa00df2621b60b3c71163d6a9acffb4f75a519dcc33356854fdba553
   languageName: node
   linkType: hard
 
-"vitest@npm:5.0.5, vitest@npm:^5.0.5":
-  version: 5.0.5
-  resolution: "vitest@npm:5.0.5"
+"vitest@npm:5.1.2, vitest@npm:^5.1.1":
+  version: 5.1.2
+  resolution: "vitest@npm:5.1.2"
   dependencies:
     "@types/chai": "npm:^5.2.2"
-    "@vitest/mocker": "npm:5.0.5"
+    "@vitest/mocker": "npm:5.1.2"
     chai: "npm:^6.3.0"
     es-module-lexer: "npm:^2.3.2"
     expect-type: "npm:^1.4.0"
-    magic-string: "npm:^1.4.3"
+    magic-string: "npm:^1.4.5"
     obug: "npm:^3.0.0"
     picomatch: "npm:^4.0.7"
     std-env: "npm:^4.3.0"
-    tinybench: "npm:^6.2.2"
+    tinybench: "npm:^6.2.3"
     tinyexec: "npm:^1.3.1"
     tinyglobby: "npm:^0.2.17"
     why-is-node-running: "npm:3.2.1"
@@ -17865,12 +18035,12 @@ __metadata:
     "@edge-runtime/vm": "*"
     "@opentelemetry/api": ^1.9.0
     "@types/node": ^22.0.0 || >=24.0.0
-    "@vitest/browser-playwright": 5.0.5
-    "@vitest/browser-preview": 5.0.5
+    "@vitest/browser-playwright": 5.1.2
+    "@vitest/browser-preview": 5.1.2
     "@vitest/browser-webdriverio": ^5.0.0-beta.5 || >=5.0.0
-    "@vitest/coverage-istanbul": 5.0.5
-    "@vitest/coverage-v8": 5.0.5
-    "@vitest/ui": 5.0.5
+    "@vitest/coverage-istanbul": 5.1.2
+    "@vitest/coverage-v8": 5.1.2
+    "@vitest/ui": 5.1.2
     happy-dom: "*"
     jsdom: "*"
     vite: ^6.4.0 || ^7.0.0 || ^8.0.0
@@ -17901,7 +18071,7 @@ __metadata:
       optional: false
   bin:
     vitest: ./vitest.mjs
-  checksum: 10/1c580bb518134eb5118799cb65f4809055154b12c3109e86a8459582fed8bbc297362333e2e7bc592917f58024f270ce8de0da94d67527f5a896cada103058d4
+  checksum: 10/b41469eef7b1b4d26ab1be8970e81c050b0713ab61ce09b2dfa061ee4b0a9cfd775dcb167db07784392ac339c0ab830a9589581e08abaacb58c58346f2d85922
   languageName: node
   linkType: hard
 
@@ -18271,9 +18441,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"ws@npm:8.21.0":
-  version: 8.21.0
-  resolution: "ws@npm:8.21.0"
+"ws@npm:8.23.1":
+  version: 8.23.1
+  resolution: "ws@npm:8.23.1"
   peerDependencies:
     bufferutil: ^4.0.1
     utf-8-validate: ">=5.0.2"
@@ -18282,7 +18452,7 @@ __metadata:
       optional: true
     utf-8-validate:
       optional: true
-  checksum: 10/088411956432c8f876158409d5a285cb9ad1382f593391f51d3a599bd0a5b277f876609ebd00fc3596321c4a4c9064d6fffe1ebad960e8ea7fd9ae25324f35c2
+  checksum: 10/298cbfe36403a85d5bba2fc1dbf389c32d30b206450bfebd27ae3d2b3f137d5d67c35615e8cc027391ce7238669f0883bce32c8489c7c2f7fe724c38023d66c2
   languageName: node
   linkType: hard
 
@@ -18344,13 +18514,6 @@ __metadata:
   version: 4.0.0
   resolution: "yallist@npm:4.0.0"
   checksum: 10/4cb02b42b8a93b5cf50caf5d8e9beb409400a8a4d85e83bb0685c1457e9ac0b7a00819e9f5991ac25ffabb56a78e2f017c1acc010b3a1babfe6de690ba531abd
-  languageName: node
-  linkType: hard
-
-"yallist@npm:^5.0.0":
-  version: 5.0.0
-  resolution: "yallist@npm:5.0.0"
-  checksum: 10/1884d272d485845ad04759a255c71775db0fac56308764b4c77ea56a20d56679fad340213054c8c9c9c26fcfd4c4b2a90df993b7e0aaf3cdb73c618d1d1a802a
   languageName: node
   linkType: hard
 
@@ -18420,59 +18583,35 @@ __metadata:
   languageName: node
   linkType: hard
 
-"yuku-core@npm:0.19.0":
-  version: 0.19.0
-  resolution: "yuku-core@npm:0.19.0"
+"yuku@npm:0.29.0":
+  version: 0.29.0
+  resolution: "yuku@npm:0.29.0"
   dependencies:
-    "@yuku-core/binding-android-arm64": "npm:0.19.0"
-    "@yuku-core/binding-darwin-arm64": "npm:0.19.0"
-    "@yuku-core/binding-darwin-x64": "npm:0.19.0"
-    "@yuku-core/binding-freebsd-x64": "npm:0.19.0"
-    "@yuku-core/binding-linux-arm-gnu": "npm:0.19.0"
-    "@yuku-core/binding-linux-arm-musl": "npm:0.19.0"
-    "@yuku-core/binding-linux-arm64-gnu": "npm:0.19.0"
-    "@yuku-core/binding-linux-arm64-musl": "npm:0.19.0"
-    "@yuku-core/binding-linux-x64-gnu": "npm:0.19.0"
-    "@yuku-core/binding-linux-x64-musl": "npm:0.19.0"
-    "@yuku-core/binding-win32-arm64": "npm:0.19.0"
-    "@yuku-core/binding-win32-x64": "npm:0.19.0"
-    "@yuku-toolchain/types": "npm:^0.19.0"
+    "@yuku-toolchain/darwin-arm64": "npm:0.29.0"
+    "@yuku-toolchain/darwin-x64": "npm:0.29.0"
+    "@yuku-toolchain/linux-arm64": "npm:0.29.0"
+    "@yuku-toolchain/linux-x64": "npm:0.29.0"
+    "@yuku-toolchain/win32-arm64": "npm:0.29.0"
+    "@yuku-toolchain/win32-x64": "npm:0.29.0"
+  peerDependencies:
+    "@yuku-toolchain/wasm": 0.29.0
   dependenciesMeta:
-    "@yuku-core/binding-android-arm64":
+    "@yuku-toolchain/darwin-arm64":
       optional: true
-    "@yuku-core/binding-darwin-arm64":
+    "@yuku-toolchain/darwin-x64":
       optional: true
-    "@yuku-core/binding-darwin-x64":
+    "@yuku-toolchain/linux-arm64":
       optional: true
-    "@yuku-core/binding-freebsd-x64":
+    "@yuku-toolchain/linux-x64":
       optional: true
-    "@yuku-core/binding-linux-arm-gnu":
+    "@yuku-toolchain/win32-arm64":
       optional: true
-    "@yuku-core/binding-linux-arm-musl":
+    "@yuku-toolchain/win32-x64":
       optional: true
-    "@yuku-core/binding-linux-arm64-gnu":
+  peerDependenciesMeta:
+    "@yuku-toolchain/wasm":
       optional: true
-    "@yuku-core/binding-linux-arm64-musl":
-      optional: true
-    "@yuku-core/binding-linux-x64-gnu":
-      optional: true
-    "@yuku-core/binding-linux-x64-musl":
-      optional: true
-    "@yuku-core/binding-win32-arm64":
-      optional: true
-    "@yuku-core/binding-win32-x64":
-      optional: true
-  checksum: 10/d642d445520efd746b78fdb248b7748603f3399f127d7b035ffa2e28a86bbfac2f74911bb909f3e7f5fbc2db889b5a240d3898243171e080832afbb480268dd5
-  languageName: node
-  linkType: hard
-
-"yuku-parser@npm:0.19.0":
-  version: 0.19.0
-  resolution: "yuku-parser@npm:0.19.0"
-  dependencies:
-    "@yuku-toolchain/types": "npm:^0.19.0"
-    yuku-core: "npm:0.19.0"
-  checksum: 10/ba84acfd8fa56f1c7f21512e93d6bde362835024acadabb7d9c1288d4eaf33202bdabecfc63f46cb5e9b6eb8bceee4b4cdb076a704aedf1e8d1ec59c06c3c45b
+  checksum: 10/8237401bde54cbd09eaf885fd21188b404f64bcda77cc9923ff9396f45e400f2cdf76e84269454ae30fa495f63ac21ef83e5014c168c1a6a06c63df482821e36
   languageName: node
   linkType: hard
 
