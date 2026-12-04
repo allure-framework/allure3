@@ -24,6 +24,8 @@
     "globalErrors": "Globala Fel",
     "qualityGates": "Kvalitetsportar",
     "categories": "Kategorier",
+    "resultFailures": "Olösta fel · {{failed}} misslyckade, {{broken}} trasiga ({{total}} totalt)",
+    "categoryFailures": "{{affected}} av {{total}} med olösta fel",
     "resolutionCategories": "Resolutions"
   },
   "search": {

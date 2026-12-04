@@ -24,6 +24,8 @@
     "globalErrors": "全域錯誤",
     "qualityGates": "品質卡點",
     "categories": "分類",
+    "resultFailures": "未解決的問題 · {{failed}} 個失敗，{{broken}} 個異常（共 {{total}} 個）",
+    "categoryFailures": "{{total}} 個分類中有 {{affected}} 個包含未解決的問題",
     "resolutionCategories": "Resolutions"
   },
   "search": {

@@ -24,6 +24,8 @@
     "globalErrors": "Global Errors",
     "qualityGates": "Quality Gates",
     "categories": "Categories",
+    "resultFailures": "Unresolved failures · {{failed}} failed, {{broken}} broken ({{total}} total)",
+    "categoryFailures": "{{affected}} of {{total}} with unresolved failures",
     "resolutionCategories": "Resolutions"
   },
   "search": {
@@ -199,13 +201,7 @@
     "gitCommit": "Commit",
     "openPullRequest": "Open PR",
     "openJobRun": "Open job run",
-    "breadcrumbs-hidden": "Show hidden breadcrumbs",
-    "failureSummary": {
-      "title": "Report failed",
-      "unsuccessfulTests": "Unsuccessful tests",
-      "failedQualityGates": "Failed quality gates",
-      "globalErrors": "Global errors"
-    }
+    "breadcrumbs-hidden": "Show hidden breadcrumbs"
   },
   "shortcuts": {
     "title": "Keyboard shortcuts",

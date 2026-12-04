@@ -24,6 +24,8 @@
     "globalErrors": "Globale Fehler",
     "qualityGates": "Qualitätstore",
     "categories": "Kategorien",
+    "resultFailures": "Ungeklärte Fehler · {{failed}} fehlgeschlagen, {{broken}} defekt ({{total}} insgesamt)",
+    "categoryFailures": "{{affected}} von {{total}} mit ungeklärten Fehlern",
     "resolutionCategories": "Resolutions"
   },
   "search": {

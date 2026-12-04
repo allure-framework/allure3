@@ -24,6 +24,8 @@
     "globalErrors": "გლობალური შეცდომები",
     "qualityGates": "ხარისხის კარიბჭეები",
     "categories": "კატეგორიები",
+    "resultFailures": "მოუგვარებელი პრობლემები · {{failed}} წარუმატებელი, {{broken}} დაზიანებული (სულ {{total}})",
+    "categoryFailures": "{{total}} კატეგორიიდან {{affected}} შეიცავს მოუგვარებელ პრობლემებს",
     "resolutionCategories": "Resolutions"
   },
   "search": {

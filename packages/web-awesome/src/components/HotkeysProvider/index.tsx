@@ -1,5 +1,5 @@
 import { createHotkeyController, type HotkeyBinding, type HotkeyScope } from "@allurereport/web-commons";
-import { useEffect } from "preact/hooks";
+import { useLayoutEffect } from "preact/hooks";
 
 import {
   focusTreePane,
@@ -35,7 +35,8 @@ import {
   toggleTreeNodeFromFocus,
 } from "@/stores/keyboardActions";
 import { toggleLayout } from "@/stores/layout";
-import { REPORT_ROOT_TAB } from "@/stores/reportRootTabs";
+import { getAvailableReportRootTabs } from "@/stores/reportRootTabs";
+import { REPORT_ROOT_TAB } from "@/stores/router";
 import { TEST_RESULT_TAB } from "@/stores/testResultTabs";
 
 const TREE_NAVIGATION_KEYS = new Set([
@@ -161,42 +162,12 @@ const createBindings = (): HotkeyBinding[] => [
     code: "BracketLeft",
     handler: () => focusTreePane(),
   },
-  {
-    id: "report-tab-results",
+  ...Object.keys(REPORT_ROOT_TAB).map((_, index): HotkeyBinding => ({
+    id: `report-tab-${index + 1}`,
     scope: "global",
-    key: "1",
-    handler: () => goToReportRootTab(REPORT_ROOT_TAB.Results),
-  },
-  {
-    id: "report-tab-categories",
-    scope: "global",
-    key: "2",
-    handler: () => goToReportRootTab(REPORT_ROOT_TAB.Categories),
-  },
-  {
-    id: "report-tab-resolution-categories",
-    scope: "global",
-    key: "3",
-    handler: () => goToReportRootTab(REPORT_ROOT_TAB.ResolutionCategories),
-  },
-  {
-    id: "report-tab-quality-gate",
-    scope: "global",
-    key: "4",
-    handler: () => goToReportRootTab(REPORT_ROOT_TAB.QualityGate),
-  },
-  {
-    id: "report-tab-global-attachments",
-    scope: "global",
-    key: "5",
-    handler: () => goToReportRootTab(REPORT_ROOT_TAB.GlobalAttachments),
-  },
-  {
-    id: "report-tab-global-errors",
-    scope: "global",
-    key: "6",
-    handler: () => goToReportRootTab(REPORT_ROOT_TAB.GlobalErrors),
-  },
+    key: String(index + 1),
+    handler: () => goToReportRootTab(getAvailableReportRootTabs()[index]),
+  })),
   {
     id: "focus-tree-pane-fallback",
     scope: "global",
@@ -522,7 +493,7 @@ const createBindings = (): HotkeyBinding[] => [
 ];
 
 export const HotkeysProvider = (): null => {
-  useEffect(() => {
+  useLayoutEffect(() => {
     const controller = createHotkeyController({
       getActiveScope: getHotkeyScope,
       getEnabled: isHotkeysEnabled,

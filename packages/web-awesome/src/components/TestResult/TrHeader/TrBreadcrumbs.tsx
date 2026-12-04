@@ -16,7 +16,7 @@ import { getCategoriesBreadcrumbs, revealCategoryNode } from "@/stores/categorie
 import { revealTreeNode } from "@/stores/keyboard";
 import { isSplitMode } from "@/stores/layout";
 import { useI18n } from "@/stores/locale";
-import { categoriesRoute, navigateToCategoriesRoot, navigateToRoot } from "@/stores/router";
+import { categoriesRoute, navigateToCategoriesRoot, navigateToResultsRoot } from "@/stores/router";
 import { getTreeBreadcrumbs } from "@/stores/tree";
 
 import * as styles from "@/components/TestResult/TrHeader/styles.scss";
@@ -136,7 +136,7 @@ export const TrBreadcrumbs = ({ testResult }: TrBreadcrumbs) => {
   const resultBreadcrumbs = inCategories ? [] : getTreeBreadcrumbs(id);
   const treeBreadcrumbs = inCategories ? getCategoriesBreadcrumbs(id) : resultBreadcrumbs;
   const fallbackBreadcrumbs = treeBreadcrumbs.length ? [] : (breadcrumbs?.[0] ?? []);
-  const navigateToTreeRoot = inCategories ? navigateToCategoriesRoot : navigateToRoot;
+  const navigateToTreeRoot = inCategories ? navigateToCategoriesRoot : navigateToResultsRoot;
 
   const indexedBreadcrumbs = treeBreadcrumbs.map((breadcrumb, index) => ({ ...breadcrumb, index }));
   const groupsCount = indexedBreadcrumbs.length;

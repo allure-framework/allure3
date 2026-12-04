@@ -1,9 +1,9 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { epic, feature, label, parameter, story } from "allure-js-commons";
+import { epic, feature, label, parameter, Stage, Status, story } from "allure-js-commons";
 
 import { GlobalsPage, TestResultPage } from "../../pageObjects";
 import { type ReportBootstrap, bootstrapReport } from "../utils/index.js";
-import { makeReportConfig } from "../utils/mocks.js";
+import { makeReportConfig, makeTestResult } from "../utils/mocks.js";
 
 async function expectSelectedEnvBucket(page: Page, tabLocator: Locator, visibleTexts: string[], hiddenTexts: string[]) {
   await expect(tabLocator).toContainText("1");
@@ -36,6 +36,96 @@ test.describe("globals", () => {
 
   test.afterEach(async () => {
     await bootstrap.shutdown();
+  });
+
+  test("opens Results for links to tabs with no report data", async ({ page }) => {
+    bootstrap = await bootstrapReport({ reportConfig: makeReportConfig(), testResults: [] });
+    const results = page.getByTestId("nav-tab-results");
+
+    for (const id of ["categories", "resolutionCategories", "globalAttachments", "globalErrors"]) {
+      await page.goto(`${bootstrap.url}?query=checkout#${id}`);
+      await expect(page).toHaveURL(/\?query=checkout#results$/);
+      await expect(results).toHaveAttribute("aria-current", "true");
+      await expect(page.getByTestId(`nav-tab-${id}`)).toHaveCount(0);
+    }
+    await expect(results.getByTestId("counter")).toHaveText("0");
+    await globalsPage.attachScreenshot();
+  });
+
+  test("keeps report tabs visible when the selected environment has no matching data", async ({ page }) => {
+    bootstrap = await bootstrapReport({
+      reportConfig: makeReportConfig({
+        resolutions: {
+          rules: [{ resolution: "muted", messageRegexp: "Known failure", comment: "Under investigation" }],
+        },
+        environments: {
+          foo: { matcher: ({ labels }) => labels.some(({ value }) => value === "foo") },
+          bar: { matcher: ({ labels }) => labels.some(({ value }) => value === "bar") },
+        },
+      }),
+      testResults: [
+        makeTestResult({
+          status: Status.FAILED,
+          stage: Stage.FINISHED,
+          statusDetails: { message: "Known failure" },
+          labels: [{ name: "env", value: "foo" }],
+        }),
+        makeTestResult({ name: "Unhandled runner failure", status: Status.BROKEN, stage: Stage.FINISHED }),
+        makeTestResult({ status: Status.PASSED, stage: Stage.FINISHED, labels: [{ name: "env", value: "bar" }] }),
+      ],
+      globals: {
+        attachmentsByEnv: { foo: { "runner.log": Buffer.from("Runner output") } },
+        errors: [{ message: "Runner error", environment: "foo" }],
+      },
+    });
+
+    await page.goto(`${bootstrap.url}#categories`);
+    const results = page.getByTestId("nav-tab-results");
+    const categories = page.getByTestId("nav-tab-categories");
+    const tabs = [
+      { tab: categories, empty: "No categories results available" },
+      { tab: page.getByTestId("nav-tab-resolutionCategories"), empty: "No resolution categories available" },
+      { tab: globalsPage.globalAttachmentsTabLocator, empty: "No attachments information available" },
+      { tab: globalsPage.globalErrorsTabLocator, empty: "No global errors information available" },
+    ];
+    await expect(results.getByTestId("counter")).toHaveText("1");
+    await expect(results).toHaveAccessibleDescription("Unresolved failures · 0 failed, 1 broken (3 total)");
+    await expect(categories).toHaveAccessibleDescription("1 of 2 with unresolved failures");
+    for (const { tab } of tabs) {
+      await expect(tab.getByTestId("counter")).toHaveText("1");
+    }
+
+    await globalsPage.selectEnv("bar");
+    await expect(categories).toHaveAttribute("aria-current", "true");
+    await expect(page.getByText(tabs[0].empty)).toBeVisible();
+    await page.reload();
+    await expect(categories).toHaveAttribute("aria-current", "true");
+    await expect(results.getByTestId("counter")).toHaveText("1");
+    const gray = await results.getByTestId("counter").evaluate((el) => getComputedStyle(el).backgroundColor);
+    for (const [index, { tab, empty }] of tabs.entries()) {
+      await expect(tab.getByTestId("counter")).toHaveText("0");
+      await expect(tab.getByTestId("counter")).toHaveCSS("background-color", gray);
+      await page.keyboard.press(String(index + 2));
+      await expect(tab).toHaveAttribute("aria-current", "true");
+      await expect(page.getByText(empty)).toBeVisible();
+    }
+    await globalsPage.attachScreenshot();
+
+    await globalsPage.selectEnv("foo");
+    await expect(results.getByTestId("counter")).toHaveText("1");
+    await expect(results.getByTestId("counter")).toHaveCSS("background-color", gray);
+    await expect(results).toHaveAccessibleDescription("Unresolved failures · 0 failed, 0 broken (1 total)");
+    await expect(categories.getByTestId("counter")).toHaveCSS("background-color", gray);
+    await expect(categories).toHaveAccessibleDescription("0 of 1 with unresolved failures");
+    await expect(globalsPage.globalErrorsTabLocator).toHaveAttribute("aria-current", "true");
+    await expect(page.getByText("Runner error")).toBeVisible();
+    for (const { tab } of tabs) {
+      await expect(tab.getByTestId("counter")).toHaveText("1");
+    }
+
+    await globalsPage.selectEnv("All");
+    await expect(results).toHaveAccessibleDescription("Unresolved failures · 0 failed, 1 broken (3 total)");
+    await expect(categories).toHaveAccessibleDescription("1 of 2 with unresolved failures");
   });
 
   test.describe("exit code", () => {
@@ -156,27 +246,6 @@ test.describe("globals", () => {
   });
 
   test.describe("attachments", () => {
-    test("should show empty state when no global attachments", async ({ page }) => {
-      bootstrap = await bootstrapReport({
-        reportConfig: makeReportConfig({
-          name: "Test Report",
-          appendHistory: false,
-        }),
-        testResults: [],
-        globals: {
-          attachments: {},
-        },
-      });
-
-      await page.goto(bootstrap.url);
-
-      await expect(globalsPage.globalAttachmentsTabLocator).toContainText("0");
-      await globalsPage.globalAttachmentsTabLocator.click();
-      await expect(testResultPage.testResultAttachmentLocator).toHaveCount(0);
-
-      await globalsPage.attachScreenshot();
-    });
-
     test("should shows global attachments", async ({ page }) => {
       const fixtures = {
         attachments: {
@@ -276,27 +345,6 @@ test.describe("globals", () => {
   });
 
   test.describe("errors", () => {
-    test("should show empty state when no global errors", async ({ page }) => {
-      bootstrap = await bootstrapReport({
-        reportConfig: makeReportConfig({
-          name: "Test Report",
-          appendHistory: false,
-        }),
-        testResults: [],
-        globals: {
-          errors: [],
-        },
-      });
-
-      await page.goto(bootstrap.url);
-
-      await expect(globalsPage.globalErrorsTabLocator).toContainText("0");
-      await globalsPage.globalErrorsTabLocator.click();
-      await expect(page.getByTestId("test-result-error")).toHaveCount(0);
-
-      await globalsPage.attachScreenshot();
-    });
-
     test("should show global errors", async ({ page }) => {
       const testErrors = [
         {

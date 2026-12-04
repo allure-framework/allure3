@@ -20,7 +20,7 @@ import {
   treeStore,
 } from "@/stores/tree";
 import { clearTreeFilters, treeStatus } from "@/stores/treeFilters/store";
-import { createTreeLocalizer } from "@/utils/tree";
+import { createTreeLocalizer, getTreeControlLabels } from "@/utils/tree";
 
 import * as styles from "./styles.scss";
 
@@ -125,13 +125,7 @@ export const TreeList = () => {
           );
         }
 
-        const showMoreLabel = tControls("showMore");
-        const subtreeToggleLabels = {
-          "expand-first-level": tControls("expandFirstLevel"),
-          "collapse-to-first-level": tControls("collapseToFirstLevel"),
-          "expand-all": tControls("expandAll"),
-          "collapse-all": tControls("collapseAll"),
-        };
+        const controlLabels = getTreeControlLabels(tControls);
         const treeLocalizer = createTreeLocalizer(localizers);
 
         // render single tree for single environment
@@ -154,8 +148,7 @@ export const TreeList = () => {
                 statusFilter={currentTreeStatus}
                 routeId={trId}
                 focusedId={focusedId}
-                showMoreLabel={showMoreLabel}
-                subtreeToggleLabels={subtreeToggleLabels}
+                {...controlLabels}
                 root
               />
             </div>
@@ -178,8 +171,7 @@ export const TreeList = () => {
                 statusFilter={currentTreeStatus}
                 routeId={trId}
                 focusedId={focusedId}
-                showMoreLabel={showMoreLabel}
-                subtreeToggleLabels={subtreeToggleLabels}
+                {...controlLabels}
                 root
               />
             </div>
@@ -241,8 +233,7 @@ export const TreeList = () => {
                         tree={treeLocalizer(value)}
                         routeId={trId}
                         focusedId={focusedId}
-                        showMoreLabel={showMoreLabel}
-                        subtreeToggleLabels={subtreeToggleLabels}
+                        {...controlLabels}
                         focusIdPrefix={`${key}:`}
                         root
                       />

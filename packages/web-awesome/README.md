@@ -40,7 +40,7 @@ Hotkeys are disabled while focus is in a text field (search, inputs). **`Esc`** 
 | `]` | Global | Focus **test result** pane (split layout) |
 | `Shift+L` | Global | Toggle split / single-pane layout |
 | `Ctrl/Cmd+\` | Global | Toggle layout (alternative) |
-| `1`–`5` | Global | Report tabs: Results, Categories, Quality Gate, Global Attachments, Global Errors |
+| `1`–`6` | Global | Select a visible report tab by position. Quality Gates comes first when the report has gate outcomes, followed by Results. |
 | `Tab` / `Shift+Tab` | Global | Next / previous report tab |
 
 In **split layout**, tree and test-result bindings apply only to the **focused** pane. Click a pane or use `[` / `]` to switch focus.
@@ -123,6 +123,6 @@ History, Retries, Attachments, and Environments tabs use tab switching (`1`–`5
 
 ### Where navigation does not apply
 
-- **Categories**, **Quality Gate**, **Global Attachments**, **Global Errors** report tabs: use global tab keys (`1`–`5`, `Tab`), not the test tree.
+- **Categories**, **Quality Gate**, **Global Attachments**, **Global Errors** report tabs: use global tab keys (`1`–`6`, `Tab`), not the test tree.
 - **Non-Results** views: no test-tree `j`/`k` focus.
 - **Metadata toggles** (Labels, Parameters, Links, Variables, report Metadata): hotkeys only toggle visibility, no arrow focus ring.

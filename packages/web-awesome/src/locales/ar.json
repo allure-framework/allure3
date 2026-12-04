@@ -24,6 +24,8 @@
     "globalErrors": "الأخطاء العامة",
     "qualityGates": "بوابات الجودة",
     "categories": "الفئات",
+    "resultFailures": "إخفاقات لم تُحلّ · {{failed}} فاشلة، {{broken}} معطّلة (المجموع {{total}})",
+    "categoryFailures": "{{affected}} من أصل {{total}} تحتوي على إخفاقات لم تُحلّ",
     "resolutionCategories": "Resolutions"
   },
   "search": {

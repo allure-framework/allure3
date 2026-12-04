@@ -77,7 +77,10 @@ vi.mock("@/stores/env", async () => {
 vi.mock("@/stores/envInfo", () => ({ fetchEnvInfo: fetchEnvInfoMock }));
 vi.mock("@/stores/globals", () => ({ fetchGlobals: fetchGlobalsMock }));
 vi.mock("@/stores/metrics", () => ({ fetchMetricsData: fetchMetricsDataMock }));
-vi.mock("@/stores/qualityGate", () => ({ fetchQualityGateResults: fetchQualityGateResultsMock }));
+vi.mock("@/stores/qualityGate", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/stores/qualityGate")>()),
+  fetchQualityGateResults: fetchQualityGateResultsMock,
+}));
 vi.mock("@/stores/resolutionCategories", () => ({ fetchResolutionCategoriesData: fetchResolutionCategoriesDataMock }));
 vi.mock("@/stores/tree", () => ({ fetchEnvTreesData: fetchEnvTreesDataMock }));
 vi.mock("@/stores/testResults", () => ({
@@ -85,7 +88,10 @@ vi.mock("@/stores/testResults", () => ({
   fetchTestResultNav: fetchTestResultNavMock,
 }));
 vi.mock("@/stores/treeFilters/actions", () => ({ fetchTreeFiltersData: fetchTreeFiltersDataMock }));
-vi.mock("@/stores/treeFilters/utils", () => ({ migrateFilterParam: migrateFilterParamMock }));
+vi.mock("@/stores/treeFilters/utils", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/stores/treeFilters/utils")>()),
+  migrateFilterParam: migrateFilterParamMock,
+}));
 
 // Stubs for the UI rendered by the App — only the loader and the data fetching effects matter here.
 // Keep the shared UI bundle out of the timed app import; the real loader shell stays in App.
@@ -104,9 +110,14 @@ vi.mock("@/components/SectionSwitcher", () => ({ SectionSwitcher: () => null }))
 import { currentEnvironment, environmentsStore } from "@/stores/env";
 
 const selectEnvironment = async (envId: string) => {
+  if (currentEnvironment.value === envId) {
+    return;
+  }
+
   await act(async () => {
     currentEnvironment.value = envId;
   });
+  await waitFor(() => expect(fetchPieChartDataMock).toHaveBeenLastCalledWith(envId));
 };
 
 describe("App", () => {
@@ -176,11 +187,11 @@ describe("App", () => {
     expect(fetchCategoriesDataMock).toHaveBeenCalledWith("");
     expect(fetchResolutionCategoriesDataMock).toHaveBeenCalledTimes(1);
     expect(fetchResolutionCategoriesDataMock).toHaveBeenCalledWith("");
-    expect(fetchEnvTreesDataMock).not.toHaveBeenCalled();
+    expect(fetchEnvTreesDataMock).toHaveBeenCalledWith(["env-1", "env-2"]);
     expect(fetchEnvStatsMock).not.toHaveBeenCalled();
   });
 
-  it("should force-refresh open test result data and the current environment tree on live reload", async () => {
+  it("should force-refresh the open result, tree and category widgets on live reload", async () => {
     const { navigateToPlainTestResult } = await import("@/stores/router");
 
     await selectEnvironment("env-1");
@@ -195,5 +206,7 @@ describe("App", () => {
     expect(fetchTestResultMock).toHaveBeenCalledWith("tr-1", { force: true });
     expect(fetchTestResultNavMock).toHaveBeenCalledWith("env-1");
     expect(fetchEnvTreesDataMock).toHaveBeenCalledWith(["env-1"], { force: true });
+    expect(fetchCategoriesDataMock).toHaveBeenCalledWith("env-1", { force: true });
+    expect(fetchResolutionCategoriesDataMock).toHaveBeenCalledWith("env-1", { force: true });
   });
 });

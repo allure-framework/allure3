@@ -24,6 +24,8 @@
     "globalErrors": "Globalne Błędy",
     "qualityGates": "Bramy Jakości",
     "categories": "Kategorie",
+    "resultFailures": "Nierozwiązane niepowodzenia · {{failed}} nieudanych, {{broken}} uszkodzonych (łącznie {{total}})",
+    "categoryFailures": "{{affected}} z {{total}} z nierozwiązanymi niepowodzeniami",
     "resolutionCategories": "Resolutions"
   },
   "search": {

@@ -24,6 +24,8 @@
     "globalErrors": "Qlobal xətalar",
     "qualityGates": "Keyfiyyət meyarları",
     "categories": "Kateqoriyalar",
+    "resultFailures": "Həll edilməmiş xətalar · {{failed}} uğursuz, {{broken}} pozulmuş (cəmi {{total}})",
+    "categoryFailures": "{{total}} kateqoriyadan {{affected}} kateqoriyada həll edilməmiş xəta var",
     "resolutionCategories": "Resolutions"
   },
   "search": {
