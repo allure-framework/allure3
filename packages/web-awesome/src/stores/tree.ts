@@ -13,11 +13,13 @@ import type { ReportRecursiveTree as RecursiveTree } from "types";
 import type { ReportTree, ReportTreeGroup } from "types";
 
 import type { StoreSignalState } from "@/stores/types";
+import { getResolutionStatus, summarizeTestResults } from "@/utils/statuses";
 import { compactTreeGroups } from "@/utils/tree";
 import { createRecursiveTree, isRecursiveTreeEmpty } from "@/utils/treeFilters";
 
 import { collapsedEnvironments, currentEnvironment, environmentsStore } from "./env";
 import { fetchEnvSearchIndexes, searchIndexesStore, searchNodeIds } from "./search";
+import { reportStatsStore, statsByEnvStore } from "./stats";
 import { treeNonQueryFilters, treeQueryFilterValue } from "./treeFilters/store";
 import { sortBy } from "./treeSort";
 
@@ -25,6 +27,22 @@ export const treeStore = signal<StoreSignalState<Record<string, ReportTree>>>({
   loading: true,
   error: undefined,
   data: undefined,
+});
+
+export const currentResultSummary = computed(() => {
+  const env = currentEnvironment.value;
+  const stats = env ? statsByEnvStore.value.data[env] : reportStatsStore.value.data;
+
+  if (!stats) {
+    return undefined;
+  }
+
+  return summarizeTestResults(
+    stats,
+    treeStore.value.data,
+    env,
+    environmentsStore.value.data.map(({ id }) => id),
+  );
 });
 
 export const noTests = computed(() => {
@@ -99,7 +117,20 @@ export const fetchEnvTreesData = async (envs: string[], options?: { force?: bool
 
   try {
     const data = await Promise.all(
-      envsToFetch.map((env) => fetchReportJsonData<ReportTree>(`widgets/${env}/tree.json`, { bustCache: true })),
+      envsToFetch.map(async (env) => {
+        const tree = await fetchReportJsonData<ReportTree>(`widgets/${env}/tree.json`, { bustCache: true });
+
+        // Older reports have no resolutionStatus field for the Results filters.
+        for (const leaf of Object.values(tree.leavesById ?? {})) {
+          const resolutionStatus = getResolutionStatus(leaf);
+
+          if (resolutionStatus !== leaf.resolutionStatus) {
+            leaf.resolutionStatus = resolutionStatus;
+          }
+        }
+
+        return tree;
+      }),
     );
 
     const previous = treeStore.peek().data;

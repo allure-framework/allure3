@@ -178,7 +178,9 @@ test("directory live keeps a viewer for an attachment arriving on an already ope
     await generation.start();
     await generation.readDirectory(results);
     await expect(async () => {
-      await readFile(join(output, "awesome/index.html"));
+      // Real-time generation writes an empty report before publishing the first result.
+      const tree = JSON.parse(await readFile(join(output, "awesome/widgets/default/tree.json"), "utf8"));
+      expect(Object.values(tree.leavesById)).toContainEqual(expect.objectContaining({ name: result.name }));
     }).toPass();
     server = await serveReport(join(output, "awesome"));
     await page.goto(server.url);

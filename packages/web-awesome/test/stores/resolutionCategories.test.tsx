@@ -3,7 +3,11 @@ import { cleanup, render, screen } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { ReportResolutionCategories } from "@/components/ReportResolutionCategories";
-import { fetchResolutionCategoriesData, resolutionCategoriesStore } from "@/stores/resolutionCategories";
+import {
+  fetchResolutionCategoriesData,
+  reportResolutionCategories,
+  resolutionCategoriesStore,
+} from "@/stores/resolutionCategories";
 
 const fetchReportJsonDataMock = vi.hoisted(() => vi.fn());
 
@@ -52,5 +56,21 @@ describe("stores > resolutionCategories", () => {
 
     expect(screen.getByText("translated:no-resolution-categories-results")).toBeInTheDocument();
     expect(screen.queryByRole("list")).not.toBeInTheDocument();
+  });
+
+  it("refreshes both scoped and report-wide widgets on regeneration and uses the new report when switching to All", async () => {
+    const empty = { groups: [] };
+    const scoped = { groups: [{ id: "env-issue" }] };
+    const report = { groups: [{ id: "env-issue" }, { id: "other-issue" }] };
+    fetchReportJsonDataMock.mockResolvedValue(empty);
+    await fetchResolutionCategoriesData("env", { force: true });
+    expect(reportResolutionCategories.value).toEqual(empty);
+
+    fetchReportJsonDataMock.mockResolvedValueOnce(report).mockResolvedValueOnce(scoped);
+    await fetchResolutionCategoriesData("env", { force: true });
+    expect(reportResolutionCategories.value).toEqual(report);
+    expect(resolutionCategoriesStore.value.data).toEqual(scoped);
+    await fetchResolutionCategoriesData("");
+    expect(resolutionCategoriesStore.value.data).toEqual(report);
   });
 });

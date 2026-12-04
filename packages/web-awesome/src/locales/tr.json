@@ -24,6 +24,8 @@
     "globalErrors": "Küresel Hatalar",
     "qualityGates": "Kalite Kapıları",
     "categories": "Kategoriler",
+    "resultFailures": "Çözülmemiş hatalar · {{failed}} başarısız, {{broken}} bozuk (toplam {{total}})",
+    "categoryFailures": "{{total}} kategorinin {{affected}} tanesinde çözülmemiş hata var",
     "resolutionCategories": "Resolutions"
   },
   "search": {

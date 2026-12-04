@@ -1,6 +1,17 @@
 import { createRoute, navigateTo as routerNavigateTo } from "@allurereport/web-commons";
 import { computed } from "@preact/signals";
 
+export const REPORT_ROOT_TAB = {
+  Results: "results",
+  Categories: "categories",
+  QualityGate: "qualityGate",
+  GlobalAttachments: "globalAttachments",
+  GlobalErrors: "globalErrors",
+  ResolutionCategories: "resolutionCategories",
+} as const;
+
+export type ReportRootTabId = (typeof REPORT_ROOT_TAB)[keyof typeof REPORT_ROOT_TAB];
+
 const directTestResultRoute = computed(() =>
   createRoute<{ testResultId: string; tab?: string }>("/testresult/:testResultId/:tab?"),
 );
@@ -10,58 +21,56 @@ const plainTestResultPath = () =>
 
 const normalizeTab = (tab?: string) => (tab && tab !== "overview" ? tab : undefined);
 
-export const navigateToTestResult = (params: { testResultId: string; tab?: string }) => {
+export const navigateToTestResult = (params: { testResultId: string; tab?: string }, replace = false) => {
+  const rootTab = rootTabRoute.value.params.rootTab;
   const normalized = { ...params, tab: normalizeTab(params.tab) };
-  const path = rootTabRoute.value.matches ? "/:rootTab/:testResultId/:tab?" : plainTestResultPath();
-  const routeParams = rootTabRoute.value.matches
-    ? { ...normalized, rootTab: rootTabRoute.value.params.rootTab }
-    : normalized;
-  routerNavigateTo({ path, params: routeParams, keepSearchParams: true });
+  if (rootTabRoute.value.matches && rootTab !== REPORT_ROOT_TAB.Results) {
+    navigateToRootTabTestResult({ ...normalized, rootTab }, replace);
+  } else {
+    routerNavigateTo({ path: plainTestResultPath(), params: normalized, keepSearchParams: true, replace });
+  }
 };
 
-export const navigateToPlainTestResult = (params: { testResultId: string; tab?: string }) => {
+export const navigateToPlainTestResult = (params: { testResultId: string; tab?: string }, replace = false) => {
   const normalized = { ...params, tab: normalizeTab(params.tab) };
-  routerNavigateTo({ path: "/:testResultId/:tab?", params: normalized, keepSearchParams: true });
+  routerNavigateTo({ path: "/:testResultId/:tab?", params: normalized, keepSearchParams: true, replace });
 };
 
-export const navigateToTestResultTab = (params: { testResultId: string; tab: string }) => {
-  const normalized = { ...params, tab: normalizeTab(params.tab) };
-  const path = rootTabRoute.value.matches ? "/:rootTab/:testResultId/:tab?" : plainTestResultPath();
-  const routeParams = rootTabRoute.value.matches
-    ? { ...normalized, rootTab: rootTabRoute.value.params.rootTab }
-    : normalized;
-  routerNavigateTo({ path, params: routeParams, keepSearchParams: true, replace: true });
-};
+export const navigateToTestResultTab = (params: { testResultId: string; tab: string }) =>
+  navigateToTestResult(params, true);
 
-export const navigateToRoot = () => {
-  routerNavigateTo({ path: "/", keepSearchParams: true });
+export const navigateToResultsRoot = () => {
+  navigateToRootTabRoot({ rootTab: REPORT_ROOT_TAB.Results });
 };
 
 export const navigateToCategoriesRoot = () => {
   routerNavigateTo({ path: "/categories", keepSearchParams: true });
 };
 
-export const navigateToRootTabRoot = (params: { rootTab: string }) => {
-  routerNavigateTo({ path: "/:rootTab", params, keepSearchParams: true });
+export const navigateToRootTabRoot = (params: { rootTab: ReportRootTabId }, replace = false) => {
+  routerNavigateTo({ path: "/:rootTab", params, keepSearchParams: true, replace });
 };
 
-export const navigateToRootTabTestResult = (params: { rootTab: string; testResultId: string; tab?: string }) => {
+export const navigateToRootTabTestResult = (
+  params: { rootTab: ReportRootTabId; testResultId: string; tab?: string },
+  replace = false,
+) => {
   const normalized = { ...params, tab: normalizeTab(params.tab) };
-  routerNavigateTo({ path: "/:rootTab/:testResultId/:tab?", params: normalized, keepSearchParams: true });
+  routerNavigateTo({ path: "/:rootTab/:testResultId/:tab?", params: normalized, keepSearchParams: true, replace });
 };
 
 export const SECTION_ROUTE_NAMES = ["charts", "timeline", "metrics"] as const;
 
 export type SectionRouteName = (typeof SECTION_ROUTE_NAMES)[number];
 
-export const navigateToSection = (params: { section: SectionRouteName }) => {
-  routerNavigateTo({ path: "/:section", params, keepSearchParams: true, replace: false });
+export const navigateToSection = (params: { section: SectionRouteName }, replace = false) => {
+  routerNavigateTo({ path: "/:section", params, keepSearchParams: true, replace });
 };
 
-const rootTabs = ["categories", "resolutionCategories", "qualityGate", "globalAttachments", "globalErrors"];
+const rootTabs: readonly string[] = Object.values(REPORT_ROOT_TAB);
 
 export const rootTabRoute = computed(() =>
-  createRoute<{ rootTab: string; testResultId?: string; tab?: string }>(
+  createRoute<{ rootTab: ReportRootTabId; testResultId?: string; tab?: string }>(
     "/:rootTab/:testResultId?/:tab?",
     ({ params }) => rootTabs.includes(params.rootTab) && params.rootTab !== params.testResultId,
   ),

@@ -6,7 +6,7 @@ import { type Mock, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 
 import { ReportMetadata } from "@/components/ReportMetadata";
 import { MetadataSummary } from "@/components/ReportMetadata/MetadataSummary";
-import { getUnresolvedStatusCounts } from "@/utils/statuses";
+import { summarizeTestResults } from "@/utils/statuses";
 
 const resolvedLeaf = (
   nodeId: string,
@@ -287,7 +287,7 @@ describe("components > ReportMetadata", () => {
 
   it("should hide the failed and broken summary counters when every such result is resolved", () => {
     const stats = { total: 4, failed: 2, broken: 1, passed: 1 };
-    const statusCounts = getUnresolvedStatusCounts(
+    const { statusCounts } = summarizeTestResults(
       stats,
       {
         default: {

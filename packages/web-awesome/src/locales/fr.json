@@ -24,6 +24,8 @@
     "globalErrors": "Erreurs globales",
     "qualityGates": "Portails de Qualité",
     "categories": "Catégories",
+    "resultFailures": "Échecs non résolus · {{failed}} en échec, {{broken}} en erreur ({{total}} au total)",
+    "categoryFailures": "{{affected}} sur {{total}} avec des échecs non résolus",
     "resolutionCategories": "Resolutions"
   },
   "search": {
