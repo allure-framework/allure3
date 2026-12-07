@@ -23,6 +23,8 @@ test.describe("globals", () => {
   let testResultPage: TestResultPage;
 
   test.beforeEach(async ({ page, browserName }) => {
+    await page.route("https://www.googletagmanager.com/**", (route) => route.abort());
+
     globalsPage = new GlobalsPage(page);
     testResultPage = new TestResultPage(page);
 
@@ -38,11 +40,11 @@ test.describe("globals", () => {
     await bootstrap.shutdown();
   });
 
-  test("opens Results for links to tabs with no report data", async ({ page }) => {
+  test("opens Results for links to empty Resolutions, Global Attachments and Global Errors tabs", async ({ page }) => {
     bootstrap = await bootstrapReport({ reportConfig: makeReportConfig(), testResults: [] });
     const results = page.getByTestId("nav-tab-results");
 
-    for (const id of ["categories", "resolutionCategories", "globalAttachments", "globalErrors"]) {
+    for (const id of ["resolutionCategories", "globalAttachments", "globalErrors"]) {
       await page.goto(`${bootstrap.url}?query=checkout#${id}`);
       await expect(page).toHaveURL(/\?query=checkout#results$/);
       await expect(results).toHaveAttribute("aria-current", "true");

@@ -56,7 +56,7 @@ jobs:
             timeout-minutes: 5
             run: yarn playwright install chromium firefox webkit
           - name: Install playwright dependencies for e2e
-            timeout-minutes: 5
+            timeout-minutes: ${{ runner.os == 'Windows' && 15 || 5 }}
             run: yarn playwright install-deps
       - name: Run tests
         shell: bash
@@ -114,7 +114,7 @@ jobs:
             timeout-minutes: 5
             run: yarn playwright install chromium firefox webkit
           - name: Install playwright dependencies for e2e
-            timeout-minutes: 5
+            timeout-minutes: ${{ runner.os == 'Windows' && 15 || 5 }}
             run: yarn playwright install-deps
       - name: Run tests
         shell: bash

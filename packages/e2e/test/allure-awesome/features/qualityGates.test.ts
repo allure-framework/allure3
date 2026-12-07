@@ -29,6 +29,8 @@ test.describe("quality gates", () => {
   let commonPage: CommonPage;
 
   test.beforeEach(async ({ page, browserName }) => {
+    await page.route("https://www.googletagmanager.com/**", (route) => route.abort());
+
     commonPage = new CommonPage(page);
     qualityGatesPage = new QualityGatesPage(page);
 

@@ -52,7 +52,8 @@ export const resolveReportLanding = () => {
     return;
   }
 
-  if (isTabUnavailable) {
+  // Saved Categories links still open the empty view when the tab is hidden.
+  if (isTabUnavailable && rootTab !== REPORT_ROOT_TAB.Categories) {
     navigateToRootTabRoot({ rootTab: REPORT_ROOT_TAB.Results }, true);
 
     return;

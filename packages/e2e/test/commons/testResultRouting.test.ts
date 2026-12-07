@@ -98,8 +98,16 @@ for (const singleFile of [false, true]) {
 
       url.hash = "categories";
       await page.goto(url.href);
+      const emptyCategories = page.getByText("No categories results available", { exact: true });
+      await expect(emptyCategories).toBeVisible();
       await expect(page).toHaveURL(url.href);
       await expect(page.locator("html")).toHaveAttribute("data-section", "default");
+      await expect(page.getByTestId("nav-tab-categories")).toHaveCount(0);
+
+      await page.reload();
+      await expect(emptyCategories).toBeVisible();
+      await expect(page).toHaveURL(url.href);
+      await expect(page.getByTestId("nav-tab-categories")).toHaveCount(0);
     });
 
     if (!singleFile) {
