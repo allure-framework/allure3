@@ -37,13 +37,11 @@ export const useTooltip = <D extends Record<string, any>>(placement?: Placement)
           middleware: [offset(6), flip(), shift({ crossAxis: true, padding: 5 })],
           strategy: "fixed",
           placement,
-        }).then(({ x, y, strategy }) => {
+        }).then(({ x, y }) => {
           if (!tooltipRef.current || tooltipTargetRef.current !== target) {
             return;
           }
 
-          tooltipRef.current.style.position = strategy;
-          tooltipRef.current.style.pointerEvents = `none`;
           tooltipRef.current.style.left = `${x}px`;
           tooltipRef.current.style.top = `${y}px`;
         });

@@ -20,6 +20,15 @@
   height: 0;
 }
 
+// Floating UI measures the portal before assigning its viewport coordinates.
+.tooltipPositioner {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: max-content;
+  pointer-events: none;
+}
+
 .trendSummary {
   display: flex;
   flex-direction: column;

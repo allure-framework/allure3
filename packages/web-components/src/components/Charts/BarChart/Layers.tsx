@@ -11,6 +11,8 @@ import { useTooltip } from "@/components/Charts/hooks/useTooltip";
 import type { LegendItemValue } from "../Legend/LegendItem/types.js";
 import { useBarChartState } from "./context.js";
 
+import styles from "./styles.scss";
+
 export interface BarChartTooltipProps<T extends BarDatum> {
   value: T;
 }
@@ -211,6 +213,7 @@ export const BarChartItemHoverLayer = <T extends BarDatum>(
       {createPortal(
         <animated.div
           ref={tooltipRef}
+          className={styles.tooltipPositioner}
           id={inspectionLabel && isVisible ? tooltipId : undefined}
           role={inspectionLabel && isVisible ? "tooltip" : undefined}
           style={{ display: tooltipOpacity ? "block" : "none", opacity: tooltipOpacity }}
