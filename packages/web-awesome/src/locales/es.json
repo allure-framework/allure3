@@ -309,15 +309,31 @@
       "comparisonCount_one": "Basado en {{count, number}} comparación",
       "comparisonCount_many": "Basado en {{count, number}} comparaciones",
       "comparisonCount_other": "Basado en {{count, number}} comparaciones",
-      "growthRate": "Pruebas por ejecución: {{value}}",
-      "statusRate": "Transiciones netas por ejecución: {{value}}",
-      "perRunShift": "El cambio neto varía en {{value}} con cada ejecución",
+      "growthRate": {
+        "rising": "El número de pruebas aumenta en {{value, number(maximumFractionDigits: 1)}} por ejecución",
+        "falling": "El número de pruebas disminuye en {{value, number(maximumFractionDigits: 1)}} por ejecución",
+        "steady": "El número de pruebas se mantiene estable"
+      },
+      "growthShift": {
+        "rising": "El crecimiento neto aumenta en {{value, number(maximumFractionDigits: 1)}} con cada ejecución",
+        "falling": "El crecimiento neto disminuye en {{value, number(maximumFractionDigits: 1)}} con cada ejecución",
+        "steady": "El ritmo de cambio del número de pruebas es estable"
+      },
+      "statusRate": {
+        "rising": "La tendencia favorece las correcciones ({{value, number(maximumFractionDigits: 1)}} por ejecución)",
+        "falling": "La tendencia favorece las regresiones y los fallos de funcionamiento ({{value, number(maximumFractionDigits: 1)}} por ejecución)",
+        "steady": "La tendencia indica un equilibrio estable entre correcciones y deterioros"
+      },
+      "statusShift": {
+        "rising": "El saldo de correcciones y deterioros mejora en {{value, number(maximumFractionDigits: 1)}} con cada ejecución",
+        "falling": "El saldo de correcciones y deterioros empeora en {{value, number(maximumFractionDigits: 1)}} con cada ejecución",
+        "steady": "El saldo de correcciones y deterioros por ejecución es estable"
+      },
       "netChange": "Cambio neto de esta ejecución",
       "cumulativeChange": "Cambio neto acumulado",
       "observed": "Observado",
       "estimate": "Estimación de tendencia",
-      "number": "{{value, number(signDisplay: exceptZero)}}",
-      "smallNumber": "{{value, number(signDisplay: exceptZero; maximumSignificantDigits: 3)}}",
+      "number": "{{value, number(signDisplay: exceptZero; maximumFractionDigits: 1)}}",
       "noChanges": "Sin cambios"
     },
     "statusTransitions": {

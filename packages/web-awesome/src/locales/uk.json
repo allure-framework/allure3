@@ -261,15 +261,31 @@
       "comparisonCount_few": "На основі {{count, number}} порівнянь",
       "comparisonCount_many": "На основі {{count, number}} порівнянь",
       "comparisonCount_other": "На основі {{count, number}} порівняння",
-      "growthRate": "Тестів за запуск: {{value}}",
-      "statusRate": "Баланс переходів за запуск: {{value}}",
-      "perRunShift": "Чиста зміна зсувається на {{value}} за кожен запуск",
+      "growthRate": {
+        "rising": "Кількість тестів зростає на {{value, number(maximumFractionDigits: 1)}} за запуск",
+        "falling": "Кількість тестів зменшується на {{value, number(maximumFractionDigits: 1)}} за запуск",
+        "steady": "Кількість тестів стабільна"
+      },
+      "growthShift": {
+        "rising": "Чистий приріст тестів збільшується на {{value, number(maximumFractionDigits: 1)}} з кожним запуском",
+        "falling": "Чистий приріст тестів зменшується на {{value, number(maximumFractionDigits: 1)}} з кожним запуском",
+        "steady": "Темп зміни кількості тестів стабільний"
+      },
+      "statusRate": {
+        "rising": "Тренд на користь виправлень ({{value, number(maximumFractionDigits: 1)}} за запуск)",
+        "falling": "Тренд на користь регресій і збоїв ({{value, number(maximumFractionDigits: 1)}} за запуск)",
+        "steady": "За трендом баланс виправлень і погіршень стабільний"
+      },
+      "statusShift": {
+        "rising": "Баланс виправлень і погіршень поліпшується на {{value, number(maximumFractionDigits: 1)}} з кожним запуском",
+        "falling": "Баланс виправлень і погіршень погіршується на {{value, number(maximumFractionDigits: 1)}} з кожним запуском",
+        "steady": "Баланс виправлень і погіршень за запуск стабільний"
+      },
       "netChange": "Чиста зміна в цьому запуску",
       "cumulativeChange": "Накопичена чиста зміна",
       "observed": "Фактичне значення",
       "estimate": "Оцінка за трендом",
-      "number": "{{value, number(signDisplay: exceptZero)}}",
-      "smallNumber": "{{value, number(signDisplay: exceptZero; maximumSignificantDigits: 3)}}",
+      "number": "{{value, number(signDisplay: exceptZero; maximumFractionDigits: 1)}}",
       "noChanges": "Немає змін"
     },
     "statusTransitions": {

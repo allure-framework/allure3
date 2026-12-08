@@ -113,6 +113,30 @@ describe("Bar chart trend rendering", () => {
     assertFit(cumulativeLine, 1.375, 1.75);
   });
 
+  it.each([4, -4])(
+    "keeps a cumulative slope at its inclusive boundary after a large initial change (%i)",
+    async (last) => {
+      const { StatusTransitionsChartWidget } = await import("../StatusTransitionsChartWidget/index.js");
+      const netChanges = [20000, ...Array<number>(13).fill(0), last];
+      render(
+        <StatusTransitionsChartWidget
+          title="Status transitions"
+          i18n={(key, options) => (typeof options?.value === "number" ? `${key} ${options.value}` : key)}
+          data={netChanges.map((net, index) => ({
+            id: index === 14 ? "current" : String(index),
+            timestamp: index + 1,
+            prevItemTimestamp: index,
+            fixed: Math.max(net, 0),
+            regressed: Math.max(-net, 0),
+            malfunctioned: 0,
+          }))}
+        />,
+      );
+      const summary = await screen.findByTestId("trend-summary");
+      expect(summary.textContent).toContain(`trendDetails.statusRate.${last > 0 ? "rising" : "falling"} 0.1`);
+    },
+  );
+
   it("keeps the duration speedup trend on its percentage scale", async () => {
     const { DurationDynamicsChartWidget } = await import("../DurationDynamicsChartWidget/index.js");
     render(

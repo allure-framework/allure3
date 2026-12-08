@@ -80,15 +80,31 @@
     },
     "trendDetails": {
       "comparisonCount": "基于 {{count, number}} 次比较",
-      "growthRate": "每次运行 {{value}} 个测试",
-      "statusRate": "每次运行 {{value}} 次净状态转换",
-      "perRunShift": "净变化量每次运行变动 {{value}}",
+      "growthRate": {
+        "rising": "每次运行的测试数增加 {{value, number(maximumFractionDigits: 1)}} 个",
+        "falling": "每次运行的测试数减少 {{value, number(maximumFractionDigits: 1)}} 个",
+        "steady": "测试数量稳定"
+      },
+      "growthShift": {
+        "rising": "每次运行的测试净增长量增加 {{value, number(maximumFractionDigits: 1)}} 个",
+        "falling": "每次运行的测试净增长量减少 {{value, number(maximumFractionDigits: 1)}} 个",
+        "steady": "测试数量的变化率稳定"
+      },
+      "statusRate": {
+        "rising": "趋势偏向修复（每次运行 {{value, number(maximumFractionDigits: 1)}} 个）",
+        "falling": "趋势偏向回归与故障（每次运行 {{value, number(maximumFractionDigits: 1)}} 个）",
+        "steady": "趋势显示修复与恶化之间的平衡保持稳定"
+      },
+      "statusShift": {
+        "rising": "修复与恶化的净差额每次运行改善 {{value, number(maximumFractionDigits: 1)}} 个",
+        "falling": "修复与恶化的净差额每次运行恶化 {{value, number(maximumFractionDigits: 1)}} 个",
+        "steady": "每次运行的修复与恶化净差额稳定"
+      },
       "netChange": "本次运行的净变化",
       "cumulativeChange": "累计净变化",
       "observed": "实际值",
       "estimate": "趋势估计",
-      "number": "{{value, number(signDisplay: exceptZero)}}",
-      "smallNumber": "{{value, number(signDisplay: exceptZero; maximumSignificantDigits: 3)}}",
+      "number": "{{value, number(signDisplay: exceptZero; maximumFractionDigits: 1)}}",
       "noChanges": "没有变化"
     },
     "statusTransitions": {

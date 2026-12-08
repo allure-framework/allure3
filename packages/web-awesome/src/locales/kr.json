@@ -307,15 +307,31 @@
     },
     "trendDetails": {
       "comparisonCount": "비교 {{count, number}}건 기준",
-      "growthRate": "실행당 {{value}}개 테스트",
-      "statusRate": "실행당 순 상태 전환 {{value}}건",
-      "perRunShift": "순변화량은 실행마다 {{value}}만큼 변함",
+      "growthRate": {
+        "rising": "실행당 테스트 수가 {{value, number(maximumFractionDigits: 1)}}개씩 증가합니다",
+        "falling": "실행당 테스트 수가 {{value, number(maximumFractionDigits: 1)}}개씩 감소합니다",
+        "steady": "테스트 수가 안정적입니다"
+      },
+      "growthShift": {
+        "rising": "실행할 때마다 순증가량이 {{value, number(maximumFractionDigits: 1)}}개씩 늘어납니다",
+        "falling": "실행할 때마다 순증가량이 {{value, number(maximumFractionDigits: 1)}}개씩 줄어듭니다",
+        "steady": "테스트 수의 변화율이 일정합니다"
+      },
+      "statusRate": {
+        "rising": "추세는 수정 쪽으로 기울고 있습니다(실행당 {{value, number(maximumFractionDigits: 1)}}건)",
+        "falling": "추세는 회귀 및 오작동 쪽으로 기울고 있습니다(실행당 {{value, number(maximumFractionDigits: 1)}}건)",
+        "steady": "추세상 수정과 악화의 균형은 안정적입니다"
+      },
+      "statusShift": {
+        "rising": "실행할 때마다 수정과 악화의 수지 차이가 {{value, number(maximumFractionDigits: 1)}}건씩 개선됩니다",
+        "falling": "실행할 때마다 수정과 악화의 수지 차이가 {{value, number(maximumFractionDigits: 1)}}건씩 악화됩니다",
+        "steady": "실행당 수정과 악화의 수지 차이가 안정적입니다"
+      },
       "netChange": "이번 실행의 순변화량",
       "cumulativeChange": "누적 순변화량",
       "observed": "실측값",
       "estimate": "추세 추정값",
-      "number": "{{value, number(signDisplay: exceptZero)}}",
-      "smallNumber": "{{value, number(signDisplay: exceptZero; maximumSignificantDigits: 3)}}",
+      "number": "{{value, number(signDisplay: exceptZero; maximumFractionDigits: 1)}}",
       "noChanges": "변경 없음"
     },
     "statusTransitions": {

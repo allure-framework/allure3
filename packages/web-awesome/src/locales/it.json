@@ -309,15 +309,31 @@
       "comparisonCount_one": "Sulla base di {{count, number}} confronto",
       "comparisonCount_many": "Sulla base di {{count, number}} confronti",
       "comparisonCount_other": "Sulla base di {{count, number}} confronti",
-      "growthRate": "Test per esecuzione: {{value}}",
-      "statusRate": "Transizioni nette per esecuzione: {{value}}",
-      "perRunShift": "La variazione netta cambia di {{value}} a ogni esecuzione",
+      "growthRate": {
+        "rising": "Il numero di test aumenta di {{value, number(maximumFractionDigits: 1)}} per esecuzione",
+        "falling": "Il numero di test diminuisce di {{value, number(maximumFractionDigits: 1)}} per esecuzione",
+        "steady": "Il numero di test è stabile"
+      },
+      "growthShift": {
+        "rising": "La crescita netta aumenta di {{value, number(maximumFractionDigits: 1)}} a ogni esecuzione",
+        "falling": "La crescita netta diminuisce di {{value, number(maximumFractionDigits: 1)}} a ogni esecuzione",
+        "steady": "Il ritmo di variazione del numero di test è stabile"
+      },
+      "statusRate": {
+        "rising": "La tendenza favorisce le correzioni ({{value, number(maximumFractionDigits: 1)}} per esecuzione)",
+        "falling": "La tendenza favorisce le regressioni e i malfunzionamenti ({{value, number(maximumFractionDigits: 1)}} per esecuzione)",
+        "steady": "La tendenza indica un equilibrio stabile tra correzioni e peggioramenti"
+      },
+      "statusShift": {
+        "rising": "Il saldo tra correzioni e peggioramenti migliora di {{value, number(maximumFractionDigits: 1)}} a ogni esecuzione",
+        "falling": "Il saldo tra correzioni e peggioramenti peggiora di {{value, number(maximumFractionDigits: 1)}} a ogni esecuzione",
+        "steady": "Il saldo tra correzioni e peggioramenti per esecuzione è stabile"
+      },
       "netChange": "Variazione netta in questa esecuzione",
       "cumulativeChange": "Variazione netta cumulativa",
       "observed": "Osservato",
       "estimate": "Stima della tendenza",
-      "number": "{{value, number(signDisplay: exceptZero)}}",
-      "smallNumber": "{{value, number(signDisplay: exceptZero; maximumSignificantDigits: 3)}}",
+      "number": "{{value, number(signDisplay: exceptZero; maximumFractionDigits: 1)}}",
       "noChanges": "Nessuna modifica"
     },
     "statusTransitions": {

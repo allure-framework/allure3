@@ -80,15 +80,31 @@
     },
     "trendDetails": {
       "comparisonCount": "{{count, number}} համեմատության հիման վրա",
-      "growthRate": "{{value}} թեստ մեկ գործարկման համար",
-      "statusRate": "{{value}} զուտ անցում մեկ գործարկման համար",
-      "perRunShift": "Զուտ փոփոխությունը յուրաքանչյուր գործարկման հետ փոխվում է {{value}}-ով",
+      "growthRate": {
+        "rising": "Թեստերի քանակն ամեն գործարկման ընթացքում աճում է {{value, number(maximumFractionDigits: 1)}}-ով",
+        "falling": "Թեստերի քանակն ամեն գործարկման ընթացքում նվազում է {{value, number(maximumFractionDigits: 1)}}-ով",
+        "steady": "Թեստերի քանակը կայուն է"
+      },
+      "growthShift": {
+        "rising": "Զուտ աճն ամեն գործարկման հետ ավելանում է {{value, number(maximumFractionDigits: 1)}}-ով",
+        "falling": "Զուտ աճն ամեն գործարկման հետ նվազում է {{value, number(maximumFractionDigits: 1)}}-ով",
+        "steady": "Թեստերի քանակի փոփոխման տեմպը կայուն է"
+      },
+      "statusRate": {
+        "rising": "Միտումը հօգուտ շտկումների է ({{value, number(maximumFractionDigits: 1)}} մեկ գործարկման հաշվով)",
+        "falling": "Միտումը հօգուտ հետընթացների և խափանումների է ({{value, number(maximumFractionDigits: 1)}} մեկ գործարկման հաշվով)",
+        "steady": "Միտումը ցույց է տալիս կայուն հավասարակշռություն շտկումների և վատթարացումների միջև"
+      },
+      "statusShift": {
+        "rising": "Շտկումների և վատթարացումների հաշվեկշիռն ամեն գործարկման հետ բարելավվում է {{value, number(maximumFractionDigits: 1)}}-ով",
+        "falling": "Շտկումների և վատթարացումների հաշվեկշիռն ամեն գործարկման հետ վատթարանում է {{value, number(maximumFractionDigits: 1)}}-ով",
+        "steady": "Մեկ գործարկման հաշվով շտկումների և վատթարացումների հաշվեկշիռը կայուն է"
+      },
       "netChange": "Զուտ փոփոխությունն այս գործարկման ընթացքում",
       "cumulativeChange": "Կուտակային զուտ փոփոխություն",
       "observed": "Դիտարկված արժեք",
       "estimate": "Միտման գնահատական",
-      "number": "{{value, number(signDisplay: exceptZero)}}",
-      "smallNumber": "{{value, number(signDisplay: exceptZero; maximumSignificantDigits: 3)}}",
+      "number": "{{value, number(signDisplay: exceptZero; maximumFractionDigits: 1)}}",
       "noChanges": "Փոփոխություններ չկան"
     },
     "statusTransitions": {

@@ -125,7 +125,7 @@ export const StatusTransitionsChartWidget: FunctionalComponent<Props> = (props) 
           return formatNumber(Math.abs(Number(value)));
         }}
         noLegend
-        valueTrends={{ rate: "statusRate", t: i18n }}
+        valueTrends={{ chart: "status", t: i18n }}
         formatLeftTick={(value) => {
           const numberedValue = Math.abs(Number(value));
 

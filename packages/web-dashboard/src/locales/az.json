@@ -80,15 +80,31 @@
     },
     "trendDetails": {
       "comparisonCount": "{{count, number}} müqayisə əsasında",
-      "growthRate": "Hər icraya {{value}} test",
-      "statusRate": "Hər icraya {{value}} xalis status keçidi",
-      "perRunShift": "Xalis dəyişiklik hər icrada {{value}} qədər dəyişir",
+      "growthRate": {
+        "rising": "Testlərin sayı hər icrada {{value, number(maximumFractionDigits: 1)}} artır",
+        "falling": "Testlərin sayı hər icrada {{value, number(maximumFractionDigits: 1)}} azalır",
+        "steady": "Testlərin sayı sabitdir"
+      },
+      "growthShift": {
+        "rising": "Xalis artım hər icrada {{value, number(maximumFractionDigits: 1)}} yüksəlir",
+        "falling": "Xalis artım hər icrada {{value, number(maximumFractionDigits: 1)}} azalır",
+        "steady": "Test sayının dəyişmə sürəti sabitdir"
+      },
+      "statusRate": {
+        "rising": "Meyl düzəlişlərin üstünlüyünü göstərir (hər icrada {{value, number(maximumFractionDigits: 1)}})",
+        "falling": "Meyl geriləmələrin və nasazlıqların üstünlüyünü göstərir (hər icrada {{value, number(maximumFractionDigits: 1)}})",
+        "steady": "Meyl düzəlişlərlə pisləşmələr arasında sabit tarazlığı göstərir"
+      },
+      "statusShift": {
+        "rising": "Düzəlişlərlə pisləşmələrin balansı hər icrada {{value, number(maximumFractionDigits: 1)}} yaxşılaşır",
+        "falling": "Düzəlişlərlə pisləşmələrin balansı hər icrada {{value, number(maximumFractionDigits: 1)}} pisləşir",
+        "steady": "Hər icra üzrə düzəlişlərlə pisləşmələrin balansı sabitdir"
+      },
       "netChange": "Bu icrada xalis dəyişiklik",
       "cumulativeChange": "Kumulyativ xalis dəyişiklik",
       "observed": "Faktiki dəyər",
       "estimate": "Trend qiyməti",
-      "number": "{{value, number(signDisplay: exceptZero)}}",
-      "smallNumber": "{{value, number(signDisplay: exceptZero; maximumSignificantDigits: 3)}}",
+      "number": "{{value, number(signDisplay: exceptZero; maximumFractionDigits: 1)}}",
       "noChanges": "Dəyişiklik yoxdur"
     },
     "statusTransitions": {

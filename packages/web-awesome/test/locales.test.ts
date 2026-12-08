@@ -159,14 +159,19 @@ it("defines diff trend summaries and comparisons in every locale", () => {
       expect(value, file).toEqual(expect.any(String));
       expect(value.trim().length, file).toBeGreaterThan(0);
     }
-    for (const key of ["growthRate", "statusRate", "perRunShift"]) {
-      expect(charts.trendDetails?.[key], `${file}: ${key}`).toContain("{{value}}");
+    for (const key of ["growthRate", "growthShift", "statusRate", "statusShift"]) {
+      const messages = charts.trendDetails?.[key];
+      for (const direction of ["rising", "falling"]) {
+        expect(messages?.[direction], `${file}: ${key}.${direction}`).toContain(
+          "{{value, number(maximumFractionDigits: 1)}}",
+        );
+      }
+      expect(messages?.steady, `${file}: ${key}.steady`).toEqual(expect.stringMatching(/\S/));
     }
     const { comparisonCount, ...pluralDetails } = charts.trendDetails;
     for (const category of new Intl.PluralRules(file.slice(0, -5)).resolvedOptions().pluralCategories) {
       expect(comparisonCount ?? pluralDetails[`comparisonCount_${category}`], file).toContain("{{count, number}}");
     }
-    expect(charts.trendDetails?.number, file).toContain("number(signDisplay: exceptZero)");
-    expect(charts.trendDetails?.smallNumber, file).toContain("maximumSignificantDigits: 3");
+    expect(charts.trendDetails?.number, file).toContain("number(signDisplay: exceptZero; maximumFractionDigits: 1)");
   }
 });

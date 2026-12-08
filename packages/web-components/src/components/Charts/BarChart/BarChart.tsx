@@ -6,7 +6,7 @@ import { useMemo } from "preact/hooks";
 
 import { CHART_MOTION_CONFIG, CHART_THEME, REDUCE_MOTION } from "../config";
 import { Legends } from "../Legend";
-import { formatNumber, LegendItem } from "../Legend/LegendItem";
+import { formatNumber, LegendItem, TrendLineIndicator } from "../Legend/LegendItem";
 import type { LegendItemValue } from "../Legend/LegendItem/types";
 import { BarChartTooltip } from "./BarChartTooltip";
 import { BottomAxisLine } from "./BottomAxisLine";
@@ -17,8 +17,12 @@ import { computeVerticalAxisMargin, isEmptyChart } from "./utils";
 
 import styles from "./styles.scss";
 
+type TrendChart = "growth" | "status";
+type TrendMetric = `${TrendChart}${"Rate" | "Shift"}`;
+
 export type TrendDetailsKey =
-  `trendDetails.${"noChanges" | "comparisonCount" | "growthRate" | "statusRate" | "perRunShift" | "number" | "smallNumber" | "netChange" | "cumulativeChange" | "observed" | "estimate"}`;
+  | `trendDetails.${"noChanges" | "comparisonCount" | "number" | "netChange" | "cumulativeChange" | "observed" | "estimate"}`
+  | `trendDetails.${TrendMetric}.${"rising" | "falling" | "steady"}`;
 
 type BarChartProps<T extends BarDatum> = {
   data: T[];
@@ -33,7 +37,7 @@ type BarChartProps<T extends BarDatum> = {
   }[];
   hideEmptyTrendLines?: boolean;
   valueTrends?: {
-    rate: "growthRate" | "statusRate";
+    chart: TrendChart;
     t: (key: TrendDetailsKey, props?: Record<string, unknown>) => string;
   };
   formatTrendValue?: (value: number, trendKey: Extract<keyof T, string>) => number | undefined;
@@ -101,11 +105,10 @@ export const BarChart = <T extends BarDatum>(props: BarChartProps<T>) => {
 
     return legend
       .filter(({ type }) => type === "point")
-      .map((entry) => ({
-        entry,
-        fit: fitValueTrend(data, entry.id),
-        scale: entry.id === "cumulativeTrend" ? data.length : 1,
-      }));
+      .map((entry) => {
+        const scale = entry.id === "cumulativeTrend" ? data.length : 1;
+        return { entry, scale, fit: fitValueTrend(data, entry.id, scale) };
+      });
   }, [data, legend, valueTrends]);
   const domain = useMemo(() => {
     if (!valueTrends || minValue === undefined || maxValue === undefined || data.length < 2) {
@@ -113,7 +116,11 @@ export const BarChart = <T extends BarDatum>(props: BarChartProps<T>) => {
     }
 
     // The ends of a fitted line can extend beyond the tallest bars.
-    const trendExtent = Math.max(...fittedTrends.flatMap(({ fit }) => fit.map(([, value]) => Math.abs(value))));
+    const trendExtent = Math.max(
+      ...fittedTrends.map(
+        ({ fit, scale }) => Math.max(Math.abs(fit.predict(0)), Math.abs(fit.predict(data.length - 1))) / scale,
+      ),
+    );
 
     if (trendExtent < Math.min(-minValue, maxValue)) {
       return { min: minValue, max: maxValue };
@@ -125,31 +132,26 @@ export const BarChart = <T extends BarDatum>(props: BarChartProps<T>) => {
   const isEmpty = useMemo(() => isEmptyChart(data, indexBy), [data, indexBy]);
   const visibleLegend = !isEmpty && !noLegend ? legend : [];
 
-  const formatTrendNumber = (value: number) =>
-    valueTrends?.t("trendDetails.number", { value: Number(value.toFixed(3)) || 0 });
-  const formatTrendSlope = (value: number) => {
-    // Suppress floating-point noise from fitting the normalized series.
-    const slope = Number(value.toFixed(12));
-    return slope !== 0 && Math.abs(slope) < 0.001
-      ? valueTrends?.t("trendDetails.smallNumber", { value: slope })
-      : formatTrendNumber(slope);
-  };
-
   const renderTrendComparison = (item: T) => {
     if (!valueTrends || fittedTrends.length === 0) return;
     const { t } = valueTrends;
     const index = data.findIndex((entry) => entry[indexBy] === item[indexBy]);
+    const observation = data[index];
+    if (!observation) return;
     return (
       <dl className={styles.trendComparison}>
         {[...fittedTrends].reverse().map(({ entry, fit, scale }) => (
           <div key={entry.id} className={styles.trendComparisonRow}>
-            <dt>{t(entry.id === "cumulativeTrend" ? "trendDetails.cumulativeChange" : "trendDetails.netChange")}</dt>
+            <dt>
+              <TrendLineIndicator color={entry.color} lineStyle={entry.lineStyle} width={32} />
+              {t(entry.id === "cumulativeTrend" ? "trendDetails.cumulativeChange" : "trendDetails.netChange")}
+            </dt>
             <dd>
               <span>{t("trendDetails.observed")}</span>{" "}
-              <b>{formatTrendNumber(Math.round(Number(item[entry.id]) * scale))}</b>
+              <b>{t("trendDetails.number", { value: Math.round(Number(observation[entry.id]) * scale) })}</b>
             </dd>
             <dd>
-              <span>{t("trendDetails.estimate")}</span> <b>{formatTrendNumber(fit.predict(index) * scale)}</b>
+              <span>{t("trendDetails.estimate")}</span> <b>{t("trendDetails.number", { value: fit.predict(index) })}</b>
             </dd>
           </div>
         ))}
@@ -335,19 +337,18 @@ export const BarChart = <T extends BarDatum>(props: BarChartProps<T>) => {
       {valueTrends && fittedTrends.length > 0 && (
         <div className={styles.trendSummary} data-testid="trend-summary">
           <p className={styles.trendWindow}>{valueTrends.t("trendDetails.comparisonCount", { count: data.length })}</p>
-          {fittedTrends.map(({ entry, fit, scale }) => (
-            <LegendItem
-              key={entry.id}
-              legend={{
-                ...entry,
-                label: `${entry.label} · ${valueTrends.t(
-                  entry.id === "cumulativeTrend" ? `trendDetails.${valueTrends.rate}` : "trendDetails.perRunShift",
-                  { value: formatTrendSlope(fit.a * scale) },
-                )}`,
-              }}
-              hideOnEmptyValue={false}
-            />
-          ))}
+          {fittedTrends.map(({ entry, fit: { slope } }) => {
+            const direction = slope >= 0.1 ? "rising" : slope <= -0.1 ? "falling" : "steady";
+            const metric: TrendMetric = `${valueTrends.chart}${entry.id === "cumulativeTrend" ? "Rate" : "Shift"}`;
+            const conclusion = valueTrends.t(`trendDetails.${metric}.${direction}`, { value: Math.abs(slope) });
+            return (
+              <LegendItem
+                key={entry.id}
+                legend={{ ...entry, label: `${entry.label} · ${conclusion}` }}
+                hideOnEmptyValue={false}
+              />
+            );
+          })}
         </div>
       )}
     </div>

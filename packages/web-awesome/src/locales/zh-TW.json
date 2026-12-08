@@ -307,15 +307,31 @@
     },
     "trendDetails": {
       "comparisonCount": "根據 {{count, number}} 次比較",
-      "growthRate": "每次執行 {{value}} 個測試",
-      "statusRate": "每次執行 {{value}} 次淨狀態轉換",
-      "perRunShift": "淨變化量每次執行變動 {{value}}",
+      "growthRate": {
+        "rising": "每次執行的測試數增加 {{value, number(maximumFractionDigits: 1)}} 個",
+        "falling": "每次執行的測試數減少 {{value, number(maximumFractionDigits: 1)}} 個",
+        "steady": "測試數量穩定"
+      },
+      "growthShift": {
+        "rising": "每次執行的測試淨成長量增加 {{value, number(maximumFractionDigits: 1)}} 個",
+        "falling": "每次執行的測試淨成長量減少 {{value, number(maximumFractionDigits: 1)}} 個",
+        "steady": "測試數量的變化率穩定"
+      },
+      "statusRate": {
+        "rising": "趨勢偏向修復（每次執行 {{value, number(maximumFractionDigits: 1)}} 個）",
+        "falling": "趨勢偏向迴歸與故障（每次執行 {{value, number(maximumFractionDigits: 1)}} 個）",
+        "steady": "趨勢顯示修復與惡化之間的平衡維持穩定"
+      },
+      "statusShift": {
+        "rising": "修復與惡化的淨差額每次執行改善 {{value, number(maximumFractionDigits: 1)}} 個",
+        "falling": "修復與惡化的淨差額每次執行惡化 {{value, number(maximumFractionDigits: 1)}} 個",
+        "steady": "每次執行的修復與惡化淨差額穩定"
+      },
       "netChange": "本次執行的淨變化",
       "cumulativeChange": "累計淨變化",
       "observed": "實際值",
       "estimate": "趨勢估計",
-      "number": "{{value, number(signDisplay: exceptZero)}}",
-      "smallNumber": "{{value, number(signDisplay: exceptZero; maximumSignificantDigits: 3)}}",
+      "number": "{{value, number(signDisplay: exceptZero; maximumFractionDigits: 1)}}",
       "noChanges": "沒有變更"
     },
     "statusTransitions": {

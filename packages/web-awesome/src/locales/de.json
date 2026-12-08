@@ -308,15 +308,31 @@
     "trendDetails": {
       "comparisonCount_one": "Basierend auf {{count, number}} Vergleich",
       "comparisonCount_other": "Basierend auf {{count, number}} Vergleichen",
-      "growthRate": "Tests pro Lauf: {{value}}",
-      "statusRate": "Netto-Statuswechsel pro Lauf: {{value}}",
-      "perRunShift": "Die Nettoänderung verschiebt sich pro Lauf um {{value}}",
+      "growthRate": {
+        "rising": "Die Testanzahl wächst um {{value, number(maximumFractionDigits: 1)}} pro Lauf",
+        "falling": "Die Testanzahl sinkt um {{value, number(maximumFractionDigits: 1)}} pro Lauf",
+        "steady": "Die Testanzahl ist stabil"
+      },
+      "growthShift": {
+        "rising": "Der Nettozuwachs steigt mit jedem Lauf um {{value, number(maximumFractionDigits: 1)}}",
+        "falling": "Der Nettozuwachs sinkt mit jedem Lauf um {{value, number(maximumFractionDigits: 1)}}",
+        "steady": "Die Änderungsrate der Testanzahl ist stabil"
+      },
+      "statusRate": {
+        "rising": "Der Trend spricht für mehr Behebungen ({{value, number(maximumFractionDigits: 1)}} pro Lauf)",
+        "falling": "Der Trend spricht für mehr Regressionen und Störungen ({{value, number(maximumFractionDigits: 1)}} pro Lauf)",
+        "steady": "Der Trend zeigt ein stabiles Gleichgewicht zwischen Behebungen und Verschlechterungen"
+      },
+      "statusShift": {
+        "rising": "Die Bilanz aus Behebungen und Verschlechterungen verbessert sich mit jedem Lauf um {{value, number(maximumFractionDigits: 1)}}",
+        "falling": "Die Bilanz aus Behebungen und Verschlechterungen verschlechtert sich mit jedem Lauf um {{value, number(maximumFractionDigits: 1)}}",
+        "steady": "Die Bilanz aus Behebungen und Verschlechterungen pro Lauf ist stabil"
+      },
       "netChange": "Nettoänderung in diesem Lauf",
       "cumulativeChange": "Kumulierte Nettoänderung",
       "observed": "Beobachtet",
       "estimate": "Trendschätzung",
-      "number": "{{value, number(signDisplay: exceptZero)}}",
-      "smallNumber": "{{value, number(signDisplay: exceptZero; maximumSignificantDigits: 3)}}",
+      "number": "{{value, number(signDisplay: exceptZero; maximumFractionDigits: 1)}}",
       "noChanges": "Keine Änderungen"
     },
     "statusTransitions": {

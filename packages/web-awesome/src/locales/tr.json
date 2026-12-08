@@ -307,15 +307,31 @@
     },
     "trendDetails": {
       "comparisonCount": "{{count, number}} karşılaştırmaya dayalı",
-      "growthRate": "Çalıştırma başına {{value}} test",
-      "statusRate": "Çalıştırma başına {{value}} net durum geçişi",
-      "perRunShift": "Net değişim her çalıştırmada {{value}} kadar değişir",
+      "growthRate": {
+        "rising": "Test sayısı çalıştırma başına {{value, number(maximumFractionDigits: 1)}} artıyor",
+        "falling": "Test sayısı çalıştırma başına {{value, number(maximumFractionDigits: 1)}} azalıyor",
+        "steady": "Test sayısı sabit"
+      },
+      "growthShift": {
+        "rising": "Net büyüme her çalıştırmada {{value, number(maximumFractionDigits: 1)}} artıyor",
+        "falling": "Net büyüme her çalıştırmada {{value, number(maximumFractionDigits: 1)}} azalıyor",
+        "steady": "Test sayısının değişim hızı sabit"
+      },
+      "statusRate": {
+        "rising": "Eğilim düzeltmeler yönünde (çalıştırma başına {{value, number(maximumFractionDigits: 1)}})",
+        "falling": "Eğilim gerilemeler ve arızalar yönünde (çalıştırma başına {{value, number(maximumFractionDigits: 1)}})",
+        "steady": "Eğilim, düzeltmeler ve kötüleşmeler arasında istikrarlı bir denge gösteriyor"
+      },
+      "statusShift": {
+        "rising": "Düzeltme ve kötüleşme dengesi her çalıştırmada {{value, number(maximumFractionDigits: 1)}} iyileşiyor",
+        "falling": "Düzeltme ve kötüleşme dengesi her çalıştırmada {{value, number(maximumFractionDigits: 1)}} kötüleşiyor",
+        "steady": "Çalıştırma başına düzeltme ve kötüleşme dengesi sabit"
+      },
       "netChange": "Bu çalıştırmadaki net değişim",
       "cumulativeChange": "Kümülatif net değişim",
       "observed": "Gözlenen",
       "estimate": "Eğilim tahmini",
-      "number": "{{value, number(signDisplay: exceptZero)}}",
-      "smallNumber": "{{value, number(signDisplay: exceptZero; maximumSignificantDigits: 3)}}",
+      "number": "{{value, number(signDisplay: exceptZero; maximumFractionDigits: 1)}}",
       "noChanges": "Değişiklik yok"
     },
     "statusTransitions": {

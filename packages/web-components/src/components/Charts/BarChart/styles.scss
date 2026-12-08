@@ -35,6 +35,9 @@
 }
 
 .trendComparison {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 8px;
   margin: 4px;
   font-size: var(--font-size-xs);
   line-height: 1.4;
@@ -44,17 +47,36 @@
 
 .trendComparisonRow {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2px 8px;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  row-gap: 2px;
   border-block-start: 1px solid var(--color-border-subtle);
   padding-block: 4px;
 
-  dt {
+  dt,
+  dd {
     grid-column: 1 / -1;
+  }
+
+  dt {
+    // Chart tooltips have a dark background in both themes.
+    --color-chart-trend-cumulative: var(--palette-red-night-base);
+    --color-chart-trend-per-run: var(--palette-sky-night-base);
+    display: flex;
+    align-items: center;
+    gap: 4px;
     font-weight: var(--font-weight-bold);
   }
 
   dd {
+    display: grid;
+    grid-template-columns: subgrid;
+    align-items: baseline;
     margin: 0;
+  }
+
+  b {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
   }
 }

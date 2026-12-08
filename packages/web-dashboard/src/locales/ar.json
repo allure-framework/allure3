@@ -85,15 +85,31 @@
       "comparisonCount_few": "استنادًا إلى {{count, number}} مقارنات",
       "comparisonCount_many": "استنادًا إلى {{count, number}} مقارنة",
       "comparisonCount_other": "استنادًا إلى {{count, number}} مقارنة",
-      "growthRate": "الاختبارات لكل تشغيل: {{value}}",
-      "statusRate": "صافي تغيّرات الحالة لكل تشغيل: {{value}}",
-      "perRunShift": "يتغير صافي التغير بمقدار {{value}} في كل تشغيل",
+      "growthRate": {
+        "rising": "يزداد عدد الاختبارات بمقدار {{value, number(maximumFractionDigits: 1)}} لكل تشغيل",
+        "falling": "ينخفض عدد الاختبارات بمقدار {{value, number(maximumFractionDigits: 1)}} لكل تشغيل",
+        "steady": "عدد الاختبارات مستقر"
+      },
+      "growthShift": {
+        "rising": "يزداد صافي نمو عدد الاختبارات بمقدار {{value, number(maximumFractionDigits: 1)}} مع كل تشغيل",
+        "falling": "ينخفض صافي نمو عدد الاختبارات بمقدار {{value, number(maximumFractionDigits: 1)}} مع كل تشغيل",
+        "steady": "معدل تغير عدد الاختبارات مستقر"
+      },
+      "statusRate": {
+        "rising": "يميل الاتجاه لصالح الإصلاحات ({{value, number(maximumFractionDigits: 1)}} لكل تشغيل)",
+        "falling": "يميل الاتجاه نحو التراجعات والأعطال ({{value, number(maximumFractionDigits: 1)}} لكل تشغيل)",
+        "steady": "يشير الاتجاه إلى توازن مستقر بين الإصلاحات وحالات التدهور"
+      },
+      "statusShift": {
+        "rising": "يتحسن رصيد الإصلاحات مقابل حالات التدهور بمقدار {{value, number(maximumFractionDigits: 1)}} مع كل تشغيل",
+        "falling": "يسوء رصيد الإصلاحات مقابل حالات التدهور بمقدار {{value, number(maximumFractionDigits: 1)}} مع كل تشغيل",
+        "steady": "رصيد الإصلاحات مقابل حالات التدهور لكل تشغيل مستقر"
+      },
       "netChange": "صافي التغير في هذا التشغيل",
       "cumulativeChange": "صافي التغير التراكمي",
       "observed": "القيمة الفعلية",
       "estimate": "تقدير الاتجاه",
-      "number": "{{value, number(signDisplay: exceptZero)}}",
-      "smallNumber": "{{value, number(signDisplay: exceptZero; maximumSignificantDigits: 3)}}",
+      "number": "{{value, number(signDisplay: exceptZero; maximumFractionDigits: 1)}}",
       "noChanges": "لا تغييرات"
     },
     "statusTransitions": {

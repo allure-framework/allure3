@@ -82,15 +82,31 @@
       "comparisonCount_one": "מבוסס על {{count, number}} השוואה",
       "comparisonCount_two": "מבוסס על {{count, number}} השוואות",
       "comparisonCount_other": "מבוסס על {{count, number}} השוואות",
-      "growthRate": "בדיקות בכל הרצה: {{value}}",
-      "statusRate": "מעברי סטטוס נטו בכל הרצה: {{value}}",
-      "perRunShift": "השינוי נטו משתנה ב־{{value}} בכל הרצה",
+      "growthRate": {
+        "rising": "מספר הבדיקות גדל ב־{{value, number(maximumFractionDigits: 1)}} בכל הרצה",
+        "falling": "מספר הבדיקות קטן ב־{{value, number(maximumFractionDigits: 1)}} בכל הרצה",
+        "steady": "מספר הבדיקות יציב"
+      },
+      "growthShift": {
+        "rising": "הגידול נטו עולה ב־{{value, number(maximumFractionDigits: 1)}} בכל הרצה",
+        "falling": "הגידול נטו יורד ב־{{value, number(maximumFractionDigits: 1)}} בכל הרצה",
+        "steady": "קצב השינוי במספר הבדיקות יציב"
+      },
+      "statusRate": {
+        "rising": "המגמה נוטה לכיוון התיקונים ({{value, number(maximumFractionDigits: 1)}} להרצה)",
+        "falling": "המגמה נוטה לכיוון הנסיגות והתקלות ({{value, number(maximumFractionDigits: 1)}} להרצה)",
+        "steady": "המגמה מצביעה על איזון יציב בין תיקונים להחמרות"
+      },
+      "statusShift": {
+        "rising": "המאזן בין תיקונים להחמרות משתפר ב־{{value, number(maximumFractionDigits: 1)}} בכל הרצה",
+        "falling": "המאזן בין תיקונים להחמרות מחמיר ב־{{value, number(maximumFractionDigits: 1)}} בכל הרצה",
+        "steady": "המאזן בין תיקונים להחמרות בכל הרצה יציב"
+      },
       "netChange": "שינוי נטו בהרצה זו",
       "cumulativeChange": "שינוי נטו מצטבר",
       "observed": "נצפה",
       "estimate": "אומדן מגמה",
-      "number": "{{value, number(signDisplay: exceptZero)}}",
-      "smallNumber": "{{value, number(signDisplay: exceptZero; maximumSignificantDigits: 3)}}",
+      "number": "{{value, number(signDisplay: exceptZero; maximumFractionDigits: 1)}}",
       "noChanges": "אין שינויים"
     },
     "statusTransitions": {

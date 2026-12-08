@@ -24,6 +24,9 @@ A single comparison shows the observed counts. Two or more comparisons allow a l
 When every comparison has zero additions, removals, or status transitions for the selected chart,
 the card shows “No changes.”
 
-The legend shows the fitted slopes in original units over the visible comparisons.
+The legend describes each fitted slope in its original units over the visible comparisons.
+Slopes between −0.1 and +0.1 are described as steady. A slope of exactly −0.1 or +0.1
+is classified as falling or rising, respectively. Classification uses the slope before
+display rounding. The legend and tooltips show at most one decimal place.
 For each run, the tooltip pairs its observed net change and running total with
 their respective estimates. Plot scaling applies only to the displayed line.

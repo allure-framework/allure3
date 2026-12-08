@@ -374,15 +374,31 @@
     "trendDetails": {
       "comparisonCount_one": "Based on {{count, number}} comparison",
       "comparisonCount_other": "Based on {{count, number}} comparisons",
-      "growthRate": "Tests per run: {{value}}",
-      "statusRate": "Net transitions per run: {{value}}",
-      "perRunShift": "Net change shifts by {{value}} each run",
+      "growthRate": {
+        "rising": "The test base is growing by {{value, number(maximumFractionDigits: 1)}} per run",
+        "falling": "The test base is shrinking by {{value, number(maximumFractionDigits: 1)}} per run",
+        "steady": "The test base size is stable"
+      },
+      "growthShift": {
+        "rising": "Net growth increases by {{value, number(maximumFractionDigits: 1)}} with each run",
+        "falling": "Net growth decreases by {{value, number(maximumFractionDigits: 1)}} with each run",
+        "steady": "The rate of change in test count is steady"
+      },
+      "statusRate": {
+        "rising": "The trend favors fixes ({{value, number(maximumFractionDigits: 1)}} per run)",
+        "falling": "The trend favors regressions and malfunctions ({{value, number(maximumFractionDigits: 1)}} per run)",
+        "steady": "The trend shows a stable balance between fixes and setbacks"
+      },
+      "statusShift": {
+        "rising": "The balance of fixes and setbacks improves by {{value, number(maximumFractionDigits: 1)}} with each run",
+        "falling": "The balance of fixes and setbacks worsens by {{value, number(maximumFractionDigits: 1)}} with each run",
+        "steady": "The balance of fixes and setbacks per run is steady"
+      },
       "netChange": "Net change this run",
       "cumulativeChange": "Cumulative net change",
       "observed": "Observed",
       "estimate": "Trend estimate",
-      "number": "{{value, number(signDisplay: exceptZero)}}",
-      "smallNumber": "{{value, number(signDisplay: exceptZero; maximumSignificantDigits: 3)}}",
+      "number": "{{value, number(signDisplay: exceptZero; maximumFractionDigits: 1)}}",
       "noChanges": "No changes"
     },
     "statusTransitions": {

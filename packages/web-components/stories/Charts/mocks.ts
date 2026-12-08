@@ -18,9 +18,18 @@ const dictionary: Record<string, string> = {
   "legend.cumulativeTrend": "Cumulative trend",
   "legend.diffTrend": "Per-run change trend",
   "trendDetails.noChanges": "No changes",
-  "trendDetails.growthRate": "Tests per run: {{value}}",
-  "trendDetails.statusRate": "Net transitions per run: {{value}}",
-  "trendDetails.perRunShift": "Net change shifts by {{value}} each run",
+  "trendDetails.growthRate.rising": "The test base is growing by {{value}} per run",
+  "trendDetails.growthRate.falling": "The test base is shrinking by {{value}} per run",
+  "trendDetails.growthRate.steady": "The test base size is stable",
+  "trendDetails.growthShift.rising": "Net growth increases by {{value}} with each run",
+  "trendDetails.growthShift.falling": "Net growth decreases by {{value}} with each run",
+  "trendDetails.growthShift.steady": "The rate of change in test count is steady",
+  "trendDetails.statusRate.rising": "The trend favors fixes ({{value}} per run)",
+  "trendDetails.statusRate.falling": "The trend favors regressions and malfunctions ({{value}} per run)",
+  "trendDetails.statusRate.steady": "The trend shows a stable balance between fixes and setbacks",
+  "trendDetails.statusShift.rising": "The balance of fixes and setbacks improves by {{value}} with each run",
+  "trendDetails.statusShift.falling": "The balance of fixes and setbacks worsens by {{value}} with each run",
+  "trendDetails.statusShift.steady": "The balance of fixes and setbacks per run is steady",
   "trendDetails.netChange": "Net change this run",
   "trendDetails.cumulativeChange": "Cumulative net change",
   "trendDetails.observed": "Observed",
@@ -73,10 +82,10 @@ export const chartI18n = (key: string, props?: Record<string, unknown>) => {
     return `${props?.from as string} - ${props?.to as string}`;
   }
 
-  if (key === "trendDetails.number" || key === "trendDetails.smallNumber") {
+  if (key === "trendDetails.number") {
     return new Intl.NumberFormat("en-US", {
       signDisplay: "exceptZero",
-      ...(key === "trendDetails.smallNumber" ? { maximumSignificantDigits: 3 } : {}),
+      maximumFractionDigits: 1,
     }).format(Number(props?.value));
   }
 
@@ -85,5 +94,8 @@ export const chartI18n = (key: string, props?: Record<string, unknown>) => {
     return `Based on ${count} ${count === 1 ? "comparison" : "comparisons"}`;
   }
 
-  return (dictionary[key] ?? key).replace("{{value}}", String(props?.value));
+  return (dictionary[key] ?? key).replace(
+    "{{value}}",
+    Number(props?.value).toLocaleString("en-US", { maximumFractionDigits: 1 }),
+  );
 };

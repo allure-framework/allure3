@@ -307,15 +307,31 @@
     },
     "trendDetails": {
       "comparisonCount": "ეფუძნება {{count, number}} შედარებას",
-      "growthRate": "{{value}} ტესტი თითო გაშვებაზე",
-      "statusRate": "{{value}} წმინდა სტატუსის გადასვლა თითო გაშვებაზე",
-      "perRunShift": "წმინდა ცვლილება ყოველ გაშვებაზე {{value}}-ით იცვლება",
+      "growthRate": {
+        "rising": "ტესტების რაოდენობა ყოველ გაშვებაზე {{value, number(maximumFractionDigits: 1)}}-ით იზრდება",
+        "falling": "ტესტების რაოდენობა ყოველ გაშვებაზე {{value, number(maximumFractionDigits: 1)}}-ით მცირდება",
+        "steady": "ტესტების რაოდენობა სტაბილურია"
+      },
+      "growthShift": {
+        "rising": "წმინდა მატება ყოველ გაშვებაზე {{value, number(maximumFractionDigits: 1)}}-ით იზრდება",
+        "falling": "წმინდა მატება ყოველ გაშვებაზე {{value, number(maximumFractionDigits: 1)}}-ით მცირდება",
+        "steady": "ტესტების რაოდენობის ცვლილების ტემპი სტაბილურია"
+      },
+      "statusRate": {
+        "rising": "ტენდენცია გამოსწორებების უპირატესობაზე მიუთითებს ({{value, number(maximumFractionDigits: 1)}} თითო გაშვებაზე)",
+        "falling": "ტენდენცია რეგრესიებისა და გაუმართაობების უპირატესობაზე მიუთითებს ({{value, number(maximumFractionDigits: 1)}} თითო გაშვებაზე)",
+        "steady": "ტენდენცია გამოსწორებებსა და გაუარესებებს შორის სტაბილურ ბალანსზე მიუთითებს"
+      },
+      "statusShift": {
+        "rising": "გამოსწორებებისა და გაუარესებების ბალანსი ყოველ გაშვებაზე {{value, number(maximumFractionDigits: 1)}}-ით უმჯობესდება",
+        "falling": "გამოსწორებებისა და გაუარესებების ბალანსი ყოველ გაშვებაზე {{value, number(maximumFractionDigits: 1)}}-ით უარესდება",
+        "steady": "თითო გაშვებაზე გამოსწორებებისა და გაუარესებების ბალანსი სტაბილურია"
+      },
       "netChange": "ამ გაშვების წმინდა ცვლილება",
       "cumulativeChange": "დაგროვილი წმინდა ცვლილება",
       "observed": "ფაქტობრივი",
       "estimate": "ტენდენციის შეფასება",
-      "number": "{{value, number(signDisplay: exceptZero)}}",
-      "smallNumber": "{{value, number(signDisplay: exceptZero; maximumSignificantDigits: 3)}}",
+      "number": "{{value, number(signDisplay: exceptZero; maximumFractionDigits: 1)}}",
       "noChanges": "ცვლილებები არ არის"
     },
     "statusTransitions": {

@@ -89,15 +89,31 @@
       "comparisonCount_few": "Na podstawie {{count, number}} porównań",
       "comparisonCount_many": "Na podstawie {{count, number}} porównań",
       "comparisonCount_other": "Na podstawie {{count, number}} porównań",
-      "growthRate": "Testy na uruchomienie: {{value}}",
-      "statusRate": "Zmiany statusu netto na uruchomienie: {{value}}",
-      "perRunShift": "Zmiana netto przesuwa się o {{value}} z każdym uruchomieniem",
+      "growthRate": {
+        "rising": "Liczba testów rośnie o {{value, number(maximumFractionDigits: 1)}} na uruchomienie",
+        "falling": "Liczba testów maleje o {{value, number(maximumFractionDigits: 1)}} na uruchomienie",
+        "steady": "Liczba testów jest stabilna"
+      },
+      "growthShift": {
+        "rising": "Przyrost netto zwiększa się o {{value, number(maximumFractionDigits: 1)}} z każdym uruchomieniem",
+        "falling": "Przyrost netto zmniejsza się o {{value, number(maximumFractionDigits: 1)}} z każdym uruchomieniem",
+        "steady": "Tempo zmian liczby testów jest stabilne"
+      },
+      "statusRate": {
+        "rising": "Trend wskazuje na przewagę napraw ({{value, number(maximumFractionDigits: 1)}} na uruchomienie)",
+        "falling": "Trend wskazuje na przewagę regresji i awarii ({{value, number(maximumFractionDigits: 1)}} na uruchomienie)",
+        "steady": "Trend wskazuje na stabilną równowagę między naprawami a pogorszeniami"
+      },
+      "statusShift": {
+        "rising": "Bilans napraw i pogorszeń poprawia się o {{value, number(maximumFractionDigits: 1)}} z każdym uruchomieniem",
+        "falling": "Bilans napraw i pogorszeń pogarsza się o {{value, number(maximumFractionDigits: 1)}} z każdym uruchomieniem",
+        "steady": "Bilans napraw i pogorszeń na uruchomienie jest stabilny"
+      },
       "netChange": "Zmiana netto w tym uruchomieniu",
       "cumulativeChange": "Skumulowana zmiana netto",
       "observed": "Wartość zaobserwowana",
       "estimate": "Oszacowanie trendu",
-      "number": "{{value, number(signDisplay: exceptZero)}}",
-      "smallNumber": "{{value, number(signDisplay: exceptZero; maximumSignificantDigits: 3)}}",
+      "number": "{{value, number(signDisplay: exceptZero; maximumFractionDigits: 1)}}",
       "noChanges": "Brak zmian"
     },
     "statusTransitions": {

@@ -207,7 +207,7 @@ export const TestBaseGrowthDynamicsChartWidget: FunctionalComponent<Props> = (pr
           );
         }}
         noLegend
-        valueTrends={{ rate: "growthRate", t: i18n }}
+        valueTrends={{ chart: "growth", t: i18n }}
         formatLeftTick={(value) => {
           const numberedValue = Math.abs(Number(value));
 

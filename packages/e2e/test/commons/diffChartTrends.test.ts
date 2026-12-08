@@ -50,16 +50,78 @@ const fitsViewport = async (tooltip: Locator, width: number) => {
   await expect.poll(() => tooltip.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
 };
 
+const expectAlignedValues = async (values: Locator) => {
+  const boxes = await values.evaluateAll((elements) =>
+    elements.map((value) => {
+      const range = document.createRange();
+      range.selectNodeContents(value);
+      return range.getBoundingClientRect().toJSON();
+    }),
+  );
+  expect(boxes.length).toBeGreaterThanOrEqual(2);
+  for (let i = 1; i < boxes.length; i++) {
+    expect(boxes[i].top).toBeGreaterThanOrEqual(boxes[i - 1].bottom);
+    expect(Math.abs(boxes[i].right - boxes[0].right)).toBeLessThan(1);
+  }
+};
+
 const expectTrendComparison = async (tooltip: Locator, metric: string, observed: string, estimate: string) => {
-  const row = tooltip.getByText(metric, { exact: true }).locator("..");
+  const heading = tooltip.getByText(metric, { exact: true });
+  const marker = heading.locator("svg");
+  await expect(marker).toBeVisible();
+  const cumulative = metric === "Cumulative net change";
+  await expect(marker).toHaveCSS("width", "32px");
+  const line = marker.locator("line");
+  await expect(marker.locator("circle")).toHaveCount(cumulative ? 0 : 1);
+  await expect(line).toHaveAttribute("stroke", `var(--color-chart-trend-${cumulative ? "cumulative" : "per-run"})`);
+  if (cumulative) {
+    await expect(line).not.toHaveAttribute("stroke-dasharray", /.+/);
+  } else {
+    await expect(line).toHaveAttribute("stroke-dasharray", "4");
+  }
+  const row = heading.locator("..");
   await expect(row.locator("dd").filter({ hasText: "Observed" })).toHaveText(`Observed ${observed}`);
   await expect(row.locator("dd").filter({ hasText: "Trend estimate" })).toHaveText(`Trend estimate ${estimate}`);
+  await expectAlignedValues(row.locator("dd b"));
 };
 
 let report: ReportBootstrap;
 let edgeReport: ReportBootstrap;
+let mixedTransitionsReport: ReportBootstrap;
 let extremeReport: ReportBootstrap;
 let longHistoryReport: ReportBootstrap;
+
+const thresholdReports: ReportBootstrap[] = [];
+
+const createThresholdReport = (positive: boolean) => {
+  const fourTests = (prefix: string, status: Status) =>
+    Array.from({ length: 4 }, (_, i) => {
+      const name = `${prefix}-${i}`;
+      return { name, fullName: name, historyId: name, status };
+    });
+  const membership = fourTests("membership", Status.PASSED);
+  const prior = [...fourTests("transition", positive ? Status.FAILED : Status.PASSED), ...(positive ? [] : membership)];
+  const current = [
+    ...fourTests("transition", positive ? Status.PASSED : Status.FAILED),
+    ...(positive ? membership : []),
+  ];
+
+  return bootstrapReport({
+    history: Array.from({ length: 16 }, (_, i) =>
+      makeHistoryItem({
+        timestamp: dayInOctober(i + 1),
+        testResults: makeHistoryTestResults(prior.map((test) => makeTestResult(test))),
+      }),
+    ),
+    testResults: current,
+    reportConfig: reportConfig(
+      [14, 15, 16].flatMap((limit) => [
+        { type: ChartType.StatusTransitions, limit },
+        { type: ChartType.TestBaseGrowthDynamics, limit },
+      ]),
+    ),
+  });
+};
 
 test.beforeAll(async () => {
   const previousAddition = {
@@ -100,6 +162,24 @@ test.beforeAll(async () => {
       { type: ChartType.StatusTransitions, limit: 3 },
       { type: ChartType.TestBaseGrowthDynamics, limit: 3 },
     ]),
+  });
+
+  // Across four comparisons there are 21 fixes and 20 regressions, with a net series of [10, -10, -10, 11].
+  const transitionRun = (run: number) =>
+    Array.from({ length: 20 }, (_, i) => {
+      const name = `case-${i}`;
+      const passed = i < 10 ? run === 1 || run === 4 : run < 3 || (run === 4 && i === 10);
+      return { name, fullName: name, historyId: name, status: passed ? Status.PASSED : Status.FAILED };
+    });
+  mixedTransitionsReport = await bootstrapReport({
+    history: [0, 1, 2, 3].map((i) =>
+      makeHistoryItem({
+        timestamp: dayInOctober(i + 1),
+        testResults: makeHistoryTestResults(transitionRun(i).map((result) => makeTestResult(result))),
+      }),
+    ),
+    testResults: transitionRun(4),
+    reportConfig: reportConfig([{ type: ChartType.StatusTransitions }]),
   });
 
   const existing = { name: "A", fullName: "A", historyId: "A", status: Status.FAILED };
@@ -156,6 +236,8 @@ test.beforeAll(async () => {
   const stable = { name: "stable", fullName: "stable", historyId: "stable", status: Status.PASSED };
   const removed = { name: "removed", fullName: "removed", historyId: "removed", status: Status.PASSED };
   const transient = { name: "transient", fullName: "transient", historyId: "transient", status: Status.BROKEN };
+  thresholdReports.push(await createThresholdReport(true), await createThresholdReport(false));
+
   longHistoryReport = await bootstrapReport({
     history: Array.from({ length: 60 }, (_, index) =>
       makeHistoryItem({
@@ -179,10 +261,62 @@ test.afterAll(async () => {
     extremeReport?.shutdown(),
     longHistoryReport?.shutdown(),
     edgeReport?.shutdown(),
+    mixedTransitionsReport?.shutdown(),
+    ...thresholdReports.map((thresholdReport) => thresholdReport.shutdown()),
   ]);
 });
 
 for (const frontend of ["awesome", "dashboard"] as const) {
+  test(`${frontend} classifies both slopes at and around ±0.1 before rounding`, async ({ page }) => {
+    await feature("diff-chart-trends");
+    await page.setViewportSize({ width: 320, height: 850 });
+    for (const [index, thresholdReport] of thresholdReports.entries()) {
+      await page.goto(reportUrl(frontend, thresholdReport));
+      const summaries = page.getByTestId("trend-summary");
+      await expect(summaries).toHaveCount(6);
+      const positive = index === 0;
+      // Only the final comparison changes by ±4. Both slopes in original units are ±24 / (n * (n + 1)).
+      // n=14 gives ±0.1143, n=15 gives exactly ±0.1, and n=16 gives ±0.0882.
+      for (const [i, limit] of [14, 15, 16].entries()) {
+        const status = summaries.nth(2 * i);
+        const growth = summaries.nth(2 * i + 1);
+        for (const summary of [status, growth]) {
+          await expect(summary).toContainText(`Based on ${limit} comparisons`);
+          expect(await summary.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+        }
+        if (limit === 16) {
+          await expect(status).toContainText("The trend shows a stable balance between fixes and setbacks");
+          await expect(status).toContainText("The balance of fixes and setbacks per run is steady");
+          await expect(growth).toContainText("The test base size is stable");
+          await expect(growth).toContainText("The rate of change in test count is steady");
+        } else {
+          await expect(status).toContainText(
+            positive
+              ? "The trend favors fixes (0.1 per run)"
+              : "The trend favors regressions and malfunctions (0.1 per run)",
+          );
+          await expect(status).toContainText(
+            positive ? "improves by 0.1 with each run" : "worsens by 0.1 with each run",
+          );
+          await expect(growth).toContainText(positive ? "growing by 0.1 per run" : "shrinking by 0.1 per run");
+          await expect(growth).toContainText(
+            positive ? "increases by 0.1 with each run" : "decreases by 0.1 with each run",
+          );
+        }
+      }
+    }
+  });
+
+  test(`${frontend} distinguishes a falling cumulative trend from a positive observed total`, async ({ page }) => {
+    await page.goto(reportUrl(frontend, mixedTransitionsReport));
+    const summary = page.getByTestId("trend-summary");
+    await expect(summary).toContainText("The trend favors regressions and malfunctions (3.7 per run)");
+    await expect(summary).toContainText("The balance of fixes and setbacks improves by 0.3 with each run");
+    await page.getByTestId("hover-rect").last().hover();
+    // The running total ends at +1, while the line fitted to [10, 0, -10, 1] ends at -5.3.
+    await expectTrendComparison(page.getByRole("tooltip"), "Cumulative net change", "+1", "-5.3");
+  });
+
   test(`${frontend} groups growth counters and shows fitted trends in test counts`, async ({ page }) => {
     await feature("diff-chart-trends");
     await page.goto(reportUrl(frontend, report));
@@ -210,7 +344,7 @@ for (const frontend of ["awesome", "dashboard"] as const) {
     await expect(removed.getByTestId(/tree-leaf-status-/)).toHaveCount(1);
     await expect(tooltip.getByTestId(/tree-leaf-status-/)).toHaveCount(3);
     // Per-run [0, 1, 1] and cumulative [0, 1, 2] have distinct observations and fits.
-    await expectTrendComparison(tooltip, "Net change this run", "+1", "+1.167");
+    await expectTrendComparison(tooltip, "Net change this run", "+1", "+1.2");
     await expectTrendComparison(tooltip, "Cumulative net change", "+2", "+2");
   });
 
@@ -223,8 +357,8 @@ for (const frontend of ["awesome", "dashboard"] as const) {
     const charts = page.locator(chartSelector);
     await expect(charts).toHaveCount(3);
     for (const [index, trendValue] of [
-      [0, "+123.81"],
-      [1, "-123.81"],
+      [0, "+123.8"],
+      [1, "-123.8"],
     ] as const) {
       const chart = charts.nth(index);
       // The last comparison has the same status turnover on both sides, so the net series is ±[0,0,100,100,100,100].
@@ -259,7 +393,8 @@ for (const frontend of ["awesome", "dashboard"] as const) {
     for (const status of ["passed", "failed", "broken", "skipped", "unknown"]) {
       await expect(tooltip.getByText(new RegExp(`^${status}: [0-9]+$`, "i"))).toHaveCount(2);
     }
-    await expect(tooltip.getByText("0", { exact: true })).toHaveCount(4);
+    await expectTrendComparison(tooltip, "Net change this run", "0", "0");
+    await expectTrendComparison(tooltip, "Cumulative net change", "0", "0");
     await fitsViewport(tooltip, 320);
     await expect(tooltip.locator("..")).toHaveCSS("opacity", "1");
     await testInfo.attach("dense-tooltip-320px", { body: await page.screenshot(), contentType: "image/png" });
@@ -294,8 +429,9 @@ for (const frontend of ["awesome", "dashboard"] as const) {
       await expect(run).toBeFocused();
       await expect(tooltip).toContainText(frontend === "awesome" ? "تست‌های جدید" : "Nouveaux tests");
       await expect(run).toHaveAttribute("aria-describedby", /.+/);
-      const decimal = new Intl.NumberFormat(locale, { signDisplay: "exceptZero" }).format(1.167);
+      const decimal = new Intl.NumberFormat(locale, { signDisplay: "exceptZero" }).format(1.2);
       await expect(tooltip.getByText(decimal, { exact: true })).toHaveCount(1);
+      await expectAlignedValues(tooltip.locator("dl dd b"));
       await fitsViewport(tooltip, 320);
       await run.hover();
       await page.mouse.move(1, 1);
@@ -381,8 +517,8 @@ for (const frontend of ["awesome", "dashboard"] as const) {
     expect(new Set(boxes.map(({ x }) => x)).size).toBe(60);
     expect(Math.min(...boxes.map(({ width }) => width))).toBeGreaterThan(2);
 
-    // The net series is [1, -1, 0, …, 0]. The slope is negative even though it rounds to zero at 3 decimals.
-    await expect(growth.getByTestId("trend-summary")).toContainText("Net change shifts by -0.0000556 each run");
+    // The net series is [1, -1, 0, …, 0]. Its small negative slope lies inside the steady interval.
+    await expect(growth.getByTestId("trend-summary")).toContainText("The rate of change in test count is steady");
     await runs.nth(2).hover();
     const tooltip = page.getByTestId("chart-tooltip");
     await expect(tooltip).toContainText("No changes");
@@ -413,9 +549,13 @@ for (const frontend of ["awesome", "dashboard"] as const) {
         await expect(chart.getByTestId("trend-line")).toHaveCount(2);
         const summary = chart.getByTestId("trend-summary");
         await expect(summary).toContainText("Based on 3 comparisons");
-        await expect(summary).toContainText(index === 0 ? "Net transitions per run: +1.5" : "Tests per run: +1");
         await expect(summary).toContainText(
-          index === 0 ? "Net change shifts by +1 each run" : "Net change shifts by +0.5 each run",
+          index === 0 ? "The trend favors fixes (1.5 per run)" : "The test base is growing by 1 per run",
+        );
+        await expect(summary).toContainText(
+          index === 0
+            ? "The balance of fixes and setbacks improves by 1 with each run"
+            : "Net growth increases by 0.5 with each run",
         );
         const summaryBox = await summary.boundingBox();
         const chartBox = await chart.boundingBox();
@@ -428,7 +568,7 @@ for (const frontend of ["awesome", "dashboard"] as const) {
       await expect(tooltip).toContainText(/Fixed\s*2/i);
       // The earlier status fix makes the cumulative series [0, 1, 3].
       await expectTrendComparison(tooltip, "Net change this run", "+2", "+2");
-      await expectTrendComparison(tooltip, "Cumulative net change", "+3", "+2.833");
+      await expectTrendComparison(tooltip, "Cumulative net change", "+3", "+2.8");
       if (width === 320) await fitsViewport(tooltip, width);
       await expect(tooltip.locator("..")).toHaveCSS("opacity", "1");
       await testInfo.attach(`transition-details-${width}`, { body: await page.screenshot(), contentType: "image/png" });

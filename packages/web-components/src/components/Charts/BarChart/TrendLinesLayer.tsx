@@ -17,9 +17,26 @@ const linearRegression = regressionLinear<{ x: number; y: number }>()
   .x((d) => d.x)
   .y((d) => d.y);
 
-// Band centers are uniformly spaced. Fit in report units before applying the chart scales.
-export const fitValueTrend = <T extends BarDatum>(data: readonly T[], key: keyof T) =>
-  linearRegression(data.map((item, x) => ({ x, y: Number(item[key]) })));
+// Fit equally spaced comparisons in original test counts. Center both axes so a large
+// initial count cannot change the sign or move an exact ±0.1 slope into the steady interval.
+export const fitValueTrend = <T extends BarDatum>(data: readonly T[], key: keyof T, scale: number) => {
+  const middle = (data.length - 1) / 2;
+  const first = Math.round(Number(data[0][key]) * scale);
+  let sum = 0;
+  let covariance = 0;
+  let variance = 0;
+  for (const [i, item] of data.entries()) {
+    const x = i - middle;
+    const y = Math.round(Number(item[key]) * scale) - first;
+    sum += y;
+    covariance += x * y;
+    variance += x * x;
+  }
+
+  const slope = covariance / variance;
+  const mean = first + sum / data.length;
+  return { slope, predict: (i: number) => mean + (i - middle) * slope };
+};
 
 const lineGenerator = line<[number, number]>()
   .x((point) => point[0])
