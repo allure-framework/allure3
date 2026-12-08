@@ -24,6 +24,8 @@
     "globalErrors": "グローバルエラー",
     "qualityGates": "品質ゲート",
     "categories": "カテゴリ",
+    "resultFailures": "未解決の問題 · 失敗 {{failed}} 件、エラー {{broken}} 件（全 {{total}} 件）",
+    "categoryFailures": "未解決の問題を含むカテゴリは全 {{total}} 件中 {{affected}} 件",
     "resolutionCategories": "Resolutions"
   },
   "search": {

@@ -3,10 +3,10 @@ import { ensureReportDataReady, testPlatform } from "@allurereport/web-commons";
 import { Spinner, SvgIcon, allureIcons } from "@allurereport/web-components/core";
 
 import "@allurereport/web-components/index.css";
-import { computed, useSignalEffect } from "@preact/signals";
+import { computed, effect, useSignalEffect } from "@preact/signals";
 import clsx from "clsx";
 import { render } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useState } from "preact/hooks";
 
 import "@/assets/scss/index.scss";
 import { Footer } from "@/components/Footer";
@@ -29,7 +29,7 @@ import { fetchEnvTreesData } from "@/stores/tree";
 import { fetchQualityGateResults } from "./stores/qualityGate";
 import { fetchResolutionCategoriesData } from "./stores/resolutionCategories";
 import { rootTabRoute, testResultRoute } from "./stores/router";
-import { currentSection } from "./stores/sections";
+import { currentSection, resolveReportLanding } from "./stores/sections";
 import { currentTrId } from "./stores/testResult";
 import { fetchTreeFiltersData } from "./stores/treeFilters/actions";
 import { migrateFilterParam } from "./stores/treeFilters/utils";
@@ -65,12 +65,20 @@ window.__allureLiveReload = async () => {
     fetchTestResult(testResultId, { force: true }),
     fetchTestResultNav(currentEnvironment.value),
     fetchEnvTreesData([currentEnvironment.value], { force: true }),
+    fetchCategoriesData(currentEnvironment.value, { force: true }),
+    fetchResolutionCategoriesData(currentEnvironment.value, { force: true }),
   ]);
 };
 
 const App = () => {
   const className = styles[`layout-${currentSection.value !== "default" ? currentSection.value : layoutStore.value}`];
   const [prefetched, setPrefetched] = useState(false);
+
+  useLayoutEffect(() => {
+    if (prefetched) {
+      return effect(resolveReportLanding);
+    }
+  }, [prefetched]);
 
   const prefetchData = async () => {
     try {
@@ -104,6 +112,8 @@ const App = () => {
         await fetchEnvStats(environmentIds);
       }
     } finally {
+      // Choose the initial route before mounting any report view.
+      resolveReportLanding();
       setPrefetched(true);
     }
   };
@@ -127,6 +137,7 @@ const App = () => {
     fetchResolutionCategoriesData(envId);
 
     if (!envId) {
+      fetchEnvTreesData(environmentsStore.peek().data.map(({ id }) => id));
       return;
     }
 

@@ -2,7 +2,19 @@ import { getReportOptions, router } from "@allurereport/web-commons";
 import { computed, effect } from "@preact/signals";
 
 import type { ReportOptions } from "../../types.js";
-import { navigateToRoot, navigateToSection, SECTION_ROUTE_NAMES, sectionRoute, type SectionRouteName } from "./router";
+import { currentQualityGateResults, qualityGateStore } from "./qualityGate";
+import { getAvailableReportRootTabs } from "./reportRootTabs";
+import {
+  navigateToPlainTestResult,
+  rootTabRoute,
+  navigateToRootTabRoot,
+  navigateToSection,
+  REPORT_ROOT_TAB,
+  SECTION_ROUTE_NAMES,
+  sectionRoute,
+  type SectionRouteName,
+} from "./router";
+import { hasActiveTreeFilters } from "./treeFilters/store";
 
 const DEFAULT_SECTION = "default";
 
@@ -22,9 +34,43 @@ const normalizeSection = (value: unknown): Section =>
 
 const defaultSection = normalizeSection(reportOptions?.defaultSection);
 
-if (router.peek().pathParts.length === 0 && defaultSection !== DEFAULT_SECTION) {
-  navigateToSection({ section: defaultSection });
-}
+const landingTab = () =>
+  !hasActiveTreeFilters.value && (qualityGateStore.value.error || currentQualityGateResults.value.length > 0)
+    ? REPORT_ROOT_TAB.QualityGate
+    : REPORT_ROOT_TAB.Results;
+
+export const resolveReportLanding = () => {
+  const { rootTab, testResultId, tab } = rootTabRoute.value.params;
+  const isTabUnavailable =
+    rootTabRoute.value.matches &&
+    rootTab !== REPORT_ROOT_TAB.Results &&
+    !getAvailableReportRootTabs().includes(rootTab);
+
+  if (isTabUnavailable && testResultId) {
+    navigateToPlainTestResult({ testResultId, tab }, true);
+
+    return;
+  }
+
+  // Saved Categories links still open the empty view when the tab is hidden.
+  if (isTabUnavailable && rootTab !== REPORT_ROOT_TAB.Categories) {
+    navigateToRootTabRoot({ rootTab: REPORT_ROOT_TAB.Results }, true);
+
+    return;
+  }
+
+  if (router.value.pathParts.length > 0) {
+    return;
+  }
+
+  if (defaultSection !== DEFAULT_SECTION && !hasActiveTreeFilters.value) {
+    navigateToSection({ section: defaultSection }, true);
+
+    return;
+  }
+
+  navigateToRootTabRoot({ rootTab: landingTab() }, true);
+};
 
 export const currentSection = computed(() =>
   sectionRoute.value.matches ? normalizeSection(sectionRoute.value.params.section) : DEFAULT_SECTION,
@@ -43,7 +89,7 @@ export const setSection = (chosenSection: Section | string): void => {
   const isSectionChanged = currentSection.peek() !== section;
 
   if (section === DEFAULT_SECTION) {
-    navigateToRoot();
+    navigateToRootTabRoot({ rootTab: landingTab() });
     return;
   }
 

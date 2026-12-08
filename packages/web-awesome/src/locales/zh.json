@@ -24,6 +24,8 @@
     "globalErrors": "全局错误",
     "qualityGates": "质量门",
     "categories": "分类",
+    "resultFailures": "未解决的问题 · {{failed}} 个失败，{{broken}} 个异常（共 {{total}} 个）",
+    "categoryFailures": "{{total}} 个分类中有 {{affected}} 个包含未解决的问题",
     "resolutionCategories": "Resolutions"
   },
   "search": {

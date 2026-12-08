@@ -219,7 +219,7 @@ test.describe("commons", () => {
     await expect(treePage.leafLocator).toHaveCount(5);
     await expect(treePage.clearFiltersButtonLocator).not.toBeVisible();
     await expect(treePage.searchLocator).toHaveValue("");
-    await expect(page).toHaveURL(bootstrap.url);
+    await expect(page).toHaveURL(`${bootstrap.url}#results`);
   });
 });
 

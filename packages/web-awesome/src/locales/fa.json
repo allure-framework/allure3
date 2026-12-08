@@ -24,6 +24,8 @@
     "globalErrors": "خطاهای سراسری",
     "qualityGates": "دروازه‌های کیفیت",
     "categories": "دسته‌بندی‌ها",
+    "resultFailures": "خطاهای رفع‌نشده · {{failed}} ناموفق، {{broken}} خراب (از مجموع {{total}})",
+    "categoryFailures": "{{affected}} از {{total}} دسته دارای خطای رفع‌نشده",
     "resolutionCategories": "رسیدگی‌ها"
   },
   "search": {
@@ -199,13 +201,7 @@
     "gitCommit": "کامیت",
     "openPullRequest": "باز کردن PR",
     "openJobRun": "باز کردن اجرای Job",
-    "breadcrumbs-hidden": "نمایش مسیرهای پنهان",
-    "failureSummary": {
-      "title": "گزارش ناموفق بود",
-      "unsuccessfulTests": "تست‌های ناموفق",
-      "failedQualityGates": "دروازه‌های کیفیت ردشده",
-      "globalErrors": "خطاهای سراسری"
-    }
+    "breadcrumbs-hidden": "نمایش مسیرهای پنهان"
   },
   "shortcuts": {
     "title": "میان‌برهای صفحه‌کلید",

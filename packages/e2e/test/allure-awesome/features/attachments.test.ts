@@ -18,6 +18,8 @@ let testResultPage: TestResultPage;
 
 test.describe("attachments", () => {
   test.beforeEach(async ({ browserName, page }) => {
+    await page.route("https://www.googletagmanager.com/**", (route) => route.abort());
+
     await label("env", browserName);
     await epic("coverage");
     await feature("attachments");

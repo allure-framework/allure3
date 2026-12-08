@@ -133,7 +133,7 @@ export const Tree: FunctionalComponent<TreeProps> = ({
   const hasRenderableChildren = tree.trees.length > 0 || tree.leaves.length > 0;
   const contentClassName = cx({
     [styles["tree-content"]]: true,
-    [styles.root]: root,
+    [styles.root]: root && !canRenderHeader,
   });
   const treeClassName = cx(styles.tree, root && styles["tree-root"]);
 

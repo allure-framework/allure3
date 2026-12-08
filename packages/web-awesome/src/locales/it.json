@@ -24,6 +24,8 @@
     "globalErrors": "Errori Globali",
     "qualityGates": "Porte di Qualità",
     "categories": "Categorie",
+    "resultFailures": "Errori irrisolti · {{failed}} falliti, {{broken}} interrotti ({{total}} in totale)",
+    "categoryFailures": "{{affected}} su {{total}} con errori irrisolti",
     "resolutionCategories": "Resolutions"
   },
   "search": {

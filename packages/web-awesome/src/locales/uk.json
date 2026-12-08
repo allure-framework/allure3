@@ -24,6 +24,8 @@
     "globalErrors": "Глобальні Помилки",
     "qualityGates": "Ворота Якості",
     "categories": "Категорії",
+    "resultFailures": "Невирішені збої · {{failed}} невдалих, {{broken}} зламаних (усього {{total}})",
+    "categoryFailures": "{{affected}} із {{total}} з невирішеними збоями",
     "resolutionCategories": "Resolutions"
   },
   "search": {
