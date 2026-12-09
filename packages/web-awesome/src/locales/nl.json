@@ -305,10 +305,41 @@
         "history": "{{timestamp, timestamp_date}}"
       }
     },
+    "trendDetails": {
+      "comparisonCount_one": "Gebaseerd op {{count, number}} vergelijking",
+      "comparisonCount_other": "Gebaseerd op {{count, number}} vergelijkingen",
+      "growthRate": {
+        "rising": "Het aantal tests groeit met {{value, number(maximumFractionDigits: 1)}} per run",
+        "falling": "Het aantal tests daalt met {{value, number(maximumFractionDigits: 1)}} per run",
+        "steady": "Het aantal tests is stabiel"
+      },
+      "growthShift": {
+        "rising": "De nettogroei neemt met {{value, number(maximumFractionDigits: 1)}} toe bij elke run",
+        "falling": "De nettogroei neemt met {{value, number(maximumFractionDigits: 1)}} af bij elke run",
+        "steady": "Het aantal tests verandert in een stabiel tempo"
+      },
+      "statusRate": {
+        "rising": "De trend wijst op meer herstelgevallen ({{value, number(maximumFractionDigits: 1)}} per run)",
+        "falling": "De trend wijst op meer regressies en storingen ({{value, number(maximumFractionDigits: 1)}} per run)",
+        "steady": "De trend toont een stabiel evenwicht tussen herstel en achteruitgang"
+      },
+      "statusShift": {
+        "rising": "Het saldo van herstel en achteruitgang verbetert met {{value, number(maximumFractionDigits: 1)}} bij elke run",
+        "falling": "Het saldo van herstel en achteruitgang verslechtert met {{value, number(maximumFractionDigits: 1)}} bij elke run",
+        "steady": "Het saldo van herstel en achteruitgang per run is stabiel"
+      },
+      "netChange": "Nettoverandering in deze run",
+      "cumulativeChange": "Cumulatieve nettoverandering",
+      "observed": "Waargenomen",
+      "estimate": "Trendschatting",
+      "number": "{{value, number(signDisplay: exceptZero; maximumFractionDigits: 1)}}",
+      "noChanges": "Geen wijzigingen"
+    },
     "statusTransitions": {
       "title": "Statusovergangen",
       "legend": {
-        "trend": "Correctieratio"
+        "cumulativeTrend": "Cumulatieve trend",
+        "diffTrend": "Trend van veranderingen per uitvoering"
       },
       "transitions": {
         "new": "$t(transitions:new, capitalize)",
@@ -368,11 +399,16 @@
         "removedunknown": "Verwijderd $t(statuses:unknown)"
       },
       "legend": {
-        "trend": "Groeitrend"
+        "cumulativeTrend": "Cumulatieve trend",
+        "diffTrend": "Trend van veranderingen per uitvoering"
       },
       "no-history": "$t(empty:no-history-results)",
       "no-results": "$t(empty:no-results)",
       "tooltips": {
+        "newTests": "Nieuwe tests",
+        "removedTests": "Verwijderde tests",
+        "number": "{{value, number}}",
+        "statusCount": "{{status}}: {{count}}",
         "current": "Laatste rapport ({{timestamp, timestamp_long_no_seconds}})",
         "history": "Rapport van {{timestamp, timestamp_long_no_seconds}}"
       },

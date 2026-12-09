@@ -305,10 +305,40 @@
         "history": "{{timestamp, timestamp_date}}"
       }
     },
+    "trendDetails": {
+      "comparisonCount": "{{count, number}} 件の比較に基づく",
+      "growthRate": {
+        "rising": "テスト数は実行ごとに {{value, number(maximumFractionDigits: 1)}} 件増加しています",
+        "falling": "テスト数は実行ごとに {{value, number(maximumFractionDigits: 1)}} 件減少しています",
+        "steady": "テスト数は安定しています"
+      },
+      "growthShift": {
+        "rising": "テストの純増数は実行を重ねるごとに {{value, number(maximumFractionDigits: 1)}} 件増えています",
+        "falling": "テストの純増数は実行を重ねるごとに {{value, number(maximumFractionDigits: 1)}} 件減っています",
+        "steady": "テスト数の変化率は安定しています"
+      },
+      "statusRate": {
+        "rising": "傾向は修正が優勢です（実行あたり {{value, number(maximumFractionDigits: 1)}} 件）",
+        "falling": "傾向は回帰と不具合が優勢です（実行あたり {{value, number(maximumFractionDigits: 1)}} 件）",
+        "steady": "傾向として修正数と悪化件数のバランスは安定しています"
+      },
+      "statusShift": {
+        "rising": "修正数と悪化件数の差は実行ごとに {{value, number(maximumFractionDigits: 1)}} 件改善しています",
+        "falling": "修正数と悪化件数の差は実行ごとに {{value, number(maximumFractionDigits: 1)}} 件悪化しています",
+        "steady": "実行あたりの修正数と悪化件数の差は安定しています"
+      },
+      "netChange": "今回の純増減",
+      "cumulativeChange": "累積純増減",
+      "observed": "実測値",
+      "estimate": "傾向からの推定値",
+      "number": "{{value, number(signDisplay: exceptZero; maximumFractionDigits: 1)}}",
+      "noChanges": "変更なし"
+    },
     "statusTransitions": {
       "title": "ステータス遷移",
       "legend": {
-        "trend": "修正率"
+        "cumulativeTrend": "累積の傾向",
+        "diffTrend": "実行ごとの変化の傾向"
       },
       "transitions": {
         "new": "$t(transitions:new, capitalize)",
@@ -368,11 +398,16 @@
         "removedunknown": "削除 $t(statuses:unknown)"
       },
       "legend": {
-        "trend": "成長トレンド"
+        "cumulativeTrend": "累積の傾向",
+        "diffTrend": "実行ごとの変化の傾向"
       },
       "no-history": "$t(empty:no-history-results)",
       "no-results": "$t(empty:no-results)",
       "tooltips": {
+        "newTests": "新規テスト",
+        "removedTests": "削除されたテスト",
+        "number": "{{value, number}}",
+        "statusCount": "{{status}}: {{count}}",
         "current": "最新レポート ({{timestamp, timestamp_long_no_seconds}})",
         "history": "{{timestamp, timestamp_long_no_seconds}} のレポート"
       },

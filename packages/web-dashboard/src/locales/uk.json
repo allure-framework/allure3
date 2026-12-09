@@ -84,10 +84,43 @@
         "history": "{{timestamp, timestamp_date}}"
       }
     },
+    "trendDetails": {
+      "comparisonCount_one": "На основі {{count, number}} порівняння",
+      "comparisonCount_few": "На основі {{count, number}} порівнянь",
+      "comparisonCount_many": "На основі {{count, number}} порівнянь",
+      "comparisonCount_other": "На основі {{count, number}} порівняння",
+      "growthRate": {
+        "rising": "Кількість тестів зростає на {{value, number(maximumFractionDigits: 1)}} за запуск",
+        "falling": "Кількість тестів зменшується на {{value, number(maximumFractionDigits: 1)}} за запуск",
+        "steady": "Кількість тестів стабільна"
+      },
+      "growthShift": {
+        "rising": "Чистий приріст тестів збільшується на {{value, number(maximumFractionDigits: 1)}} з кожним запуском",
+        "falling": "Чистий приріст тестів зменшується на {{value, number(maximumFractionDigits: 1)}} з кожним запуском",
+        "steady": "Темп зміни кількості тестів стабільний"
+      },
+      "statusRate": {
+        "rising": "Тренд на користь виправлень ({{value, number(maximumFractionDigits: 1)}} за запуск)",
+        "falling": "Тренд на користь регресій і збоїв ({{value, number(maximumFractionDigits: 1)}} за запуск)",
+        "steady": "За трендом баланс виправлень і погіршень стабільний"
+      },
+      "statusShift": {
+        "rising": "Баланс виправлень і погіршень поліпшується на {{value, number(maximumFractionDigits: 1)}} з кожним запуском",
+        "falling": "Баланс виправлень і погіршень погіршується на {{value, number(maximumFractionDigits: 1)}} з кожним запуском",
+        "steady": "Баланс виправлень і погіршень за запуск стабільний"
+      },
+      "netChange": "Чиста зміна в цьому запуску",
+      "cumulativeChange": "Накопичена чиста зміна",
+      "observed": "Фактичне значення",
+      "estimate": "Оцінка за трендом",
+      "number": "{{value, number(signDisplay: exceptZero; maximumFractionDigits: 1)}}",
+      "noChanges": "Немає змін"
+    },
     "statusTransitions": {
       "title": "Переходи статусів",
       "legend": {
-        "trend": "Коефіцієнт виправлень"
+        "cumulativeTrend": "Накопичувальний тренд",
+        "diffTrend": "Тренд змін за запусками"
       },
       "transitions": {
         "new": "$t(transitions:new, capitalize)",
@@ -147,11 +180,16 @@
         "removedunknown": "Видалений $t(statuses:unknown)"
       },
       "legend": {
-        "trend": "Тренд зростання"
+        "cumulativeTrend": "Накопичувальний тренд",
+        "diffTrend": "Тренд змін за запусками"
       },
       "no-history": "$t(empty:no-history-results)",
       "no-results": "$t(empty:no-results)",
       "tooltips": {
+        "newTests": "Нові тести",
+        "removedTests": "Видалені тести",
+        "number": "{{value, number}}",
+        "statusCount": "{{status}}: {{count}}",
         "current": "Останній звіт ({{timestamp, timestamp_long_no_seconds}})",
         "history": "Звіт від {{timestamp, timestamp_long_no_seconds}}"
       },

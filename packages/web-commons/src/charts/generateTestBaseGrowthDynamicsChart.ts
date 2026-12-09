@@ -35,36 +35,26 @@ export const generateTestBaseGrowthDynamicsChart = (props: {
 }): TestBaseGrowthDynamicsChartData => {
   const { options, storeData } = props;
   const { limit = DEFAULT_CHART_HISTORY_LIMIT, statuses = DEFAULT_STATUSES } = options;
-  const { historyDataPoints, testResults } = storeData;
+  const { testResults } = storeData;
+  const historyDataPoints = [...storeData.historyDataPoints].sort((a, b) => b.timestamp - a.timestamp);
   const lookupHistoryTestResult = createHistoryTestResultLookup(storeData.allTestResults ?? testResults);
 
   const currentReportTimestamp = testResults.reduce((acc, testResult) => Math.max(acc, testResult.stop ?? 0), 0);
-  const statusList = statuses.length > 0 ? statuses : DEFAULT_STATUSES;
+  const statusList = statuses.length > 0 ? [...new Set(statuses)] : DEFAULT_STATUSES;
 
-  const limitedHistoryPoints = limitHistoryDataPoints(historyDataPoints, limit).sort(
-    // Sort by timestamp ascending, so earliest first and latest last
-    (a, b) => a.timestamp - b.timestamp,
-  );
+  const limitedHistoryPoints = limitHistoryDataPoints(historyDataPoints, limit).reverse();
 
   if (limitedHistoryPoints.length === 0) {
     return {
       type: ChartType.TestBaseGrowthDynamics,
       title: options.title,
-      data: [
-        {
-          id: "current",
-          timestamp: currentReportTimestamp,
-          ...createEmptyStats(statusList),
-        },
-      ],
+      data: [],
       statuses: statusList,
     };
   }
 
-  const [earliestHdp, ...hdps] = limitedHistoryPoints;
-
   const dataPoints = [
-    ...hdps.map((hdp) => ({
+    ...limitedHistoryPoints.map((hdp) => ({
       ...hdp,
       stats: createEmptyStats(statusList),
     })),
@@ -83,11 +73,9 @@ export const generateTestBaseGrowthDynamicsChart = (props: {
   ];
 
   dataPoints.forEach(({ testResults: trs, stats }, index) => {
-    const isFirst = index === 0;
-    const isLast = index === dataPoints.length - 1;
-    // Add earliest history point to the beginning of the array if it's the first data point
-    const hpsPriorToCurrent = isFirst ? [earliestHdp] : dataPoints.slice(0, index);
+    const hpsPriorToCurrent = dataPoints.slice(0, index);
     const hpsAfterCurrent = dataPoints.slice(index + 1);
+    const nextStats = dataPoints[index + 1]?.stats;
 
     const currentTrs: (TestResult | HistoryTestResult)[] = Object.values(trs).filter((tr) => {
       const selected = lookupHistoryTestResult<TestResult | HistoryTestResult>({ testResults: trs }, tr);
@@ -100,32 +88,25 @@ export const generateTestBaseGrowthDynamicsChart = (props: {
         continue;
       }
 
-      const htrsPriortoCurr = hpsPriorToCurrent.flatMap((historyDataPoint) => {
-        const historicalTestResult = lookupHistoryTestResult<TestResult | HistoryTestResult>(historyDataPoint, cTr);
-        return historicalTestResult ? [historicalTestResult] : [];
-      });
-
-      // Test result is new, because it has no history
-      if (htrsPriortoCurr.length === 0) {
+      // The baseline participates in matching but is not a displayed comparison.
+      if (
+        index > 0 &&
+        !hpsPriorToCurrent.some((hdp) => lookupHistoryTestResult<TestResult | HistoryTestResult>(hdp, cTr))
+      ) {
         stats[`new:${cTr.status}`]++;
       }
 
-      if (isLast) {
-        continue;
-      }
-
-      const htrsAfterCurrent = hpsAfterCurrent.flatMap((historyDataPoint) => {
-        const historicalTestResult = lookupHistoryTestResult<TestResult | HistoryTestResult>(historyDataPoint, cTr);
-        return historicalTestResult ? [historicalTestResult] : [];
-      });
-
-      if (htrsAfterCurrent.length === 0) {
-        stats[`removed:${cTr.status}`]++;
+      // Attribute a final disappearance to the next run, where absence is first observed.
+      if (
+        nextStats &&
+        !hpsAfterCurrent.some((hdp) => lookupHistoryTestResult<TestResult | HistoryTestResult>(hdp, cTr))
+      ) {
+        nextStats[`removed:${cTr.status}`]++;
       }
     }
   });
 
-  const data: DataItem[] = dataPoints.map(({ uuid, timestamp, stats }) => ({ ...stats, id: uuid, timestamp }));
+  const data: DataItem[] = dataPoints.slice(1).map(({ uuid, timestamp, stats }) => ({ ...stats, id: uuid, timestamp }));
 
   return {
     type: ChartType.TestBaseGrowthDynamics,

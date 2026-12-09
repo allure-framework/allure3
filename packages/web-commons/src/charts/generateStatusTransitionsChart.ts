@@ -9,52 +9,19 @@ import {
   createHistoryTestResultLookup,
   type HistoryTestResult,
   type TestResult,
-  type TestStatusTransition,
+  type TestStatus,
 } from "@allurereport/core-api";
 
 import { limitHistoryDataPoints } from "./chart-utils.js";
 
-type TrWithStatusAndTransition = Pick<TestResult, "status" | "transition" | "start">;
-
-const getLastSignificantStatus = (history: TrWithStatusAndTransition[] = []): string | undefined => {
-  const significantHtr = [...history]
-    // Sort by start descending, so latest first and earliest last
-    .sort((a, b) => (b.start ?? 0) - (a.start ?? 0))
-    .find((htr: TrWithStatusAndTransition) => htr.status !== "unknown" && htr.status !== "skipped");
-
-  return significantHtr?.status;
-};
-
-const getStatusTransition = (
-  tr: TrWithStatusAndTransition,
-  history: TrWithStatusAndTransition[] = [],
-): TestStatusTransition | undefined => {
-  if (history.length === 0) {
-    return "new";
-  }
-
-  if (tr.transition) {
-    return tr.transition;
-  }
-
-  const lastStatus = getLastSignificantStatus(history);
-
-  if (lastStatus === tr.status) {
-    return;
-  }
-
-  switch (tr.status) {
-    case "passed":
-      return "fixed";
-    case "failed":
-      return "regressed";
-    case "broken":
-      return "malfunctioned";
-  }
+const transitionByStatus: Partial<Record<TestStatus, "fixed" | "regressed" | "malfunctioned">> = {
+  passed: "fixed",
+  failed: "regressed",
+  broken: "malfunctioned",
 };
 
 type DataItem = {
-  id: string | "current";
+  id: string;
   timestamp: number;
   prevItemTimestamp: number;
   /**
@@ -77,13 +44,11 @@ export const generateStatusTransitionsChart = (props: {
 }): StatusTransitionsChartData => {
   const { options, storeData } = props;
   const { limit = DEFAULT_CHART_HISTORY_LIMIT } = options;
-  const { historyDataPoints, testResults } = storeData;
+  const { testResults } = storeData;
+  const historyDataPoints = [...storeData.historyDataPoints].sort((a, b) => b.timestamp - a.timestamp);
   const lookupHistoryTestResult = createHistoryTestResultLookup(storeData.allTestResults ?? testResults);
 
-  const limitedHdps = limitHistoryDataPoints(historyDataPoints, limit).sort(
-    // Sort by timestamp ascending, so earliest first and latest last
-    (a, b) => a.timestamp - b.timestamp,
-  );
+  const limitedHdps = limitHistoryDataPoints(historyDataPoints, limit).reverse();
 
   const currentReportTimestamp = testResults.reduce((acc, testResult) => Math.max(acc, testResult.stop ?? 0), 0);
 
@@ -91,25 +56,14 @@ export const generateStatusTransitionsChart = (props: {
     return {
       type: ChartType.StatusTransitions,
       title: options.title,
-      data: [
-        {
-          id: "current",
-          timestamp: currentReportTimestamp,
-          prevItemTimestamp: 0,
-          fixed: 0,
-          regressed: 0,
-          malfunctioned: 0,
-        },
-      ],
+      data: [],
     };
   }
-
-  const [earliestHdp, ...hdps] = limitedHdps;
 
   const data: DataItem[] = [];
 
   [
-    ...hdps,
+    ...limitedHdps.slice(1),
     {
       testResults: testResults.reduce(
         (acc, testResult) => {
@@ -121,14 +75,13 @@ export const generateStatusTransitionsChart = (props: {
       uuid: "current",
       timestamp: currentReportTimestamp,
     },
-  ].forEach(({ testResults: trs, uuid, timestamp }, index, dataPoints) => {
-    const hpsPriorToCurrent = index === 0 ? [earliestHdp] : dataPoints.slice(0, index);
-    const latestHpPriorToCurrent = hpsPriorToCurrent[hpsPriorToCurrent.length - 1];
+  ].forEach(({ testResults: trs, uuid, timestamp }, index) => {
+    const previousRunIndex = limitedHdps.length - 1 - index;
 
     const newDataItem: DataItem = {
       id: uuid,
       timestamp,
-      prevItemTimestamp: latestHpPriorToCurrent.timestamp,
+      prevItemTimestamp: historyDataPoints[previousRunIndex].timestamp,
       fixed: 0,
       regressed: 0,
       malfunctioned: 0,
@@ -142,19 +95,20 @@ export const generateStatusTransitionsChart = (props: {
     });
 
     for (const cTr of cTrs) {
-      // Compare only to latest history point, as we don't know the previous history
-      const htrs = hpsPriorToCurrent.flatMap((historyDataPoint) => {
-        const historicalTestResult = lookupHistoryTestResult<TestResult | HistoryTestResult>(historyDataPoint, cTr);
-        return historicalTestResult ? [historicalTestResult] : [];
-      });
-
-      const transition = getStatusTransition(cTr, htrs);
-
-      if (!transition || transition === "new") {
+      if (cTr.transition) {
+        if (cTr.transition !== "new") newDataItem[cTr.transition]++;
         continue;
       }
 
-      newDataItem[transition]++;
+      const transition = transitionByStatus[cTr.status];
+      if (!transition) continue;
+      // The display limit does not truncate the history used to classify a legacy result.
+      for (let i = previousRunIndex; i < historyDataPoints.length; i++) {
+        const previous = lookupHistoryTestResult<TestResult | HistoryTestResult>(historyDataPoints[i], cTr);
+        if (!previous || !transitionByStatus[previous.status]) continue;
+        if (previous.status !== cTr.status) newDataItem[transition]++;
+        break;
+      }
     }
   });
 

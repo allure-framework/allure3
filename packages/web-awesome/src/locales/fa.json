@@ -371,10 +371,40 @@
         "history": "{{timestamp, timestamp_date}}"
       }
     },
+    "trendDetails": {
+      "comparisonCount": "بر اساس {{count, number}} مقایسه",
+      "growthRate": {
+        "rising": "تعداد تست‌ها در هر اجرا {{value, number(maximumFractionDigits: 1)}} افزایش می‌یابد",
+        "falling": "تعداد تست‌ها در هر اجرا {{value, number(maximumFractionDigits: 1)}} کاهش می‌یابد",
+        "steady": "تعداد تست‌ها پایدار است"
+      },
+      "growthShift": {
+        "rising": "رشد خالص در هر اجرا {{value, number(maximumFractionDigits: 1)}} افزایش می‌یابد",
+        "falling": "رشد خالص در هر اجرا {{value, number(maximumFractionDigits: 1)}} کاهش می‌یابد",
+        "steady": "نرخ تغییر تعداد تست‌ها پایدار است"
+      },
+      "statusRate": {
+        "rising": "روند به نفع اصلاح‌هاست ({{value, number(maximumFractionDigits: 1)}} در هر اجرا)",
+        "falling": "روند به سمت پسرفت‌ها و خرابی‌هاست ({{value, number(maximumFractionDigits: 1)}} در هر اجرا)",
+        "steady": "روند از تعادلی پایدار میان اصلاح‌ها و موارد بدترشدن حکایت دارد"
+      },
+      "statusShift": {
+        "rising": "تراز اصلاح‌ها و موارد بدترشدن با هر اجرا {{value, number(maximumFractionDigits: 1)}} بهبود می‌یابد",
+        "falling": "تراز اصلاح‌ها و موارد بدترشدن با هر اجرا {{value, number(maximumFractionDigits: 1)}} بدتر می‌شود",
+        "steady": "تراز اصلاح‌ها و موارد بدترشدن در هر اجرا پایدار است"
+      },
+      "netChange": "تغییر خالص این اجرا",
+      "cumulativeChange": "تغییر خالص تجمعی",
+      "observed": "مشاهده‌شده",
+      "estimate": "برآورد روند",
+      "number": "{{value, number(signDisplay: exceptZero; maximumFractionDigits: 1)}}",
+      "noChanges": "بدون تغییر"
+    },
     "statusTransitions": {
       "title": "تغییرات وضعیت",
       "legend": {
-        "trend": "نرخ رفع"
+        "cumulativeTrend": "روند تجمعی",
+        "diffTrend": "روند تغییر در هر اجرا"
       },
       "transitions": {
         "new": "$t(transitions:new, capitalize)",
@@ -434,11 +464,16 @@
         "removedunknown": "$t(statuses:unknown) حذف‌شده"
       },
       "legend": {
-        "trend": "روند رشد"
+        "cumulativeTrend": "روند تجمعی",
+        "diffTrend": "روند تغییر در هر اجرا"
       },
       "no-history": "$t(empty:no-history-results)",
       "no-results": "$t(empty:no-results)",
       "tooltips": {
+        "newTests": "تست‌های جدید",
+        "removedTests": "تست‌های حذف‌شده",
+        "number": "{{value, number}}",
+        "statusCount": "{{status}}: {{count}}",
         "current": "آخرین گزارش ({{timestamp, timestamp_long_no_seconds}})",
         "history": "گزارش {{timestamp, timestamp_long_no_seconds}}"
       },

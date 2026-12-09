@@ -300,10 +300,45 @@
         "history": "{{timestamp, timestamp_date}}"
       }
     },
+    "trendDetails": {
+      "comparisonCount_zero": "استنادًا إلى {{count, number}} مقارنة",
+      "comparisonCount_one": "استنادًا إلى {{count, number}} مقارنة",
+      "comparisonCount_two": "استنادًا إلى {{count, number}} مقارنتين",
+      "comparisonCount_few": "استنادًا إلى {{count, number}} مقارنات",
+      "comparisonCount_many": "استنادًا إلى {{count, number}} مقارنة",
+      "comparisonCount_other": "استنادًا إلى {{count, number}} مقارنة",
+      "growthRate": {
+        "rising": "يزداد عدد الاختبارات بمقدار {{value, number(maximumFractionDigits: 1)}} لكل تشغيل",
+        "falling": "ينخفض عدد الاختبارات بمقدار {{value, number(maximumFractionDigits: 1)}} لكل تشغيل",
+        "steady": "عدد الاختبارات مستقر"
+      },
+      "growthShift": {
+        "rising": "يزداد صافي نمو عدد الاختبارات بمقدار {{value, number(maximumFractionDigits: 1)}} مع كل تشغيل",
+        "falling": "ينخفض صافي نمو عدد الاختبارات بمقدار {{value, number(maximumFractionDigits: 1)}} مع كل تشغيل",
+        "steady": "معدل تغير عدد الاختبارات مستقر"
+      },
+      "statusRate": {
+        "rising": "يميل الاتجاه لصالح الإصلاحات ({{value, number(maximumFractionDigits: 1)}} لكل تشغيل)",
+        "falling": "يميل الاتجاه نحو التراجعات والأعطال ({{value, number(maximumFractionDigits: 1)}} لكل تشغيل)",
+        "steady": "يشير الاتجاه إلى توازن مستقر بين الإصلاحات وحالات التدهور"
+      },
+      "statusShift": {
+        "rising": "يتحسن رصيد الإصلاحات مقابل حالات التدهور بمقدار {{value, number(maximumFractionDigits: 1)}} مع كل تشغيل",
+        "falling": "يسوء رصيد الإصلاحات مقابل حالات التدهور بمقدار {{value, number(maximumFractionDigits: 1)}} مع كل تشغيل",
+        "steady": "رصيد الإصلاحات مقابل حالات التدهور لكل تشغيل مستقر"
+      },
+      "netChange": "صافي التغير في هذا التشغيل",
+      "cumulativeChange": "صافي التغير التراكمي",
+      "observed": "القيمة الفعلية",
+      "estimate": "تقدير الاتجاه",
+      "number": "{{value, number(signDisplay: exceptZero; maximumFractionDigits: 1)}}",
+      "noChanges": "لا تغييرات"
+    },
     "statusTransitions": {
       "title": "انتقالات الحالة",
       "legend": {
-        "trend": "معدل الإصلاح"
+        "cumulativeTrend": "الاتجاه التراكمي",
+        "diffTrend": "اتجاه التغير لكل تشغيل"
       },
       "transitions": {
         "new": "$t(transitions:new, capitalize)",
@@ -363,11 +398,16 @@
         "removedunknown": "محذوف $t(statuses:unknown)"
       },
       "legend": {
-        "trend": "اتجاه النمو"
+        "cumulativeTrend": "الاتجاه التراكمي",
+        "diffTrend": "اتجاه التغير لكل تشغيل"
       },
       "no-history": "$t(empty:no-history-results)",
       "no-results": "$t(empty:no-results)",
       "tooltips": {
+        "newTests": "اختبارات جديدة",
+        "removedTests": "اختبارات محذوفة",
+        "number": "{{value, number}}",
+        "statusCount": "{{status}}: {{count}}",
         "current": "أحدث تقرير ({{timestamp, timestamp_long_no_seconds}})",
         "history": "تقرير من {{timestamp, timestamp_long_no_seconds}}"
       },

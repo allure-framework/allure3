@@ -4,12 +4,14 @@ import { animated, useSpring } from "@react-spring/web";
 import toNumber from "lodash/toNumber.js";
 import { createContext, createElement } from "preact";
 import { createPortal } from "preact/compat";
-import { useCallback, useContext, useId, useMemo } from "preact/hooks";
+import { useCallback, useContext, useEffect, useId, useMemo } from "preact/hooks";
 
 import { useTooltip } from "@/components/Charts/hooks/useTooltip";
 
 import type { LegendItemValue } from "../Legend/LegendItem/types.js";
 import { useBarChartState } from "./context.js";
+
+import styles from "./styles.scss";
 
 export interface BarChartTooltipProps<T extends BarDatum> {
   value: T;
@@ -56,11 +58,23 @@ export const getRadius = (size: number) => {
   return 0;
 };
 
+// A keyboard-focused comparison and a pointer over a different chart share one visible tooltip.
+let dismissActiveBarTooltip: (() => void) | undefined;
+let focusedBarTooltip: { target: Element; dismiss: () => void; restore: () => void } | undefined;
+
+const activateBarTooltip = (dismiss: () => void) => {
+  if (dismissActiveBarTooltip !== dismiss) {
+    dismissActiveBarTooltip?.();
+    dismissActiveBarTooltip = dismiss;
+  }
+};
+
 export const BarChartItemHoverLayer = <T extends BarDatum>(
   props: Omit<BarCustomLayerProps<T>, "tooltip"> & {
     tooltip: (props: BarChartTooltipProps<T>) => any;
     indexBy: Extract<keyof T, string>;
     hasValueFn?: (data: T) => boolean;
+    inspectionLabel?: (data: T) => string;
     layout?: "vertical" | "horizontal";
     onBarClick?: (value: { data: T }) => void;
   },
@@ -74,16 +88,48 @@ export const BarChartItemHoverLayer = <T extends BarDatum>(
     indexBy,
     layout = "vertical",
     onBarClick,
+    inspectionLabel,
     bars: allBars,
     hasValueFn = (item: T) =>
       Object.entries(item)
         .filter(([key]) => key !== props.indexBy)
         .reduce((acc, [, val]) => acc + toNumber(val ?? 0), 0) > 0,
   } = props;
+  const tooltipId = useId();
   const isInverted = layout === "horizontal";
   const { handleShowTooltip, isVisible, handleHideTooltip, tooltipRef, data } = useTooltip<T>(
     isInverted ? "bottom" : "left",
   );
+  const [, setHoverState] = useBarChartState();
+  const dismiss = useCallback(() => {
+    handleHideTooltip();
+    setHoverState(undefined);
+  }, [handleHideTooltip, setHoverState]);
+  const show = (target: Element, value: T) => {
+    activateBarTooltip(dismiss);
+    void handleShowTooltip(target, value);
+  };
+  useEffect(() => {
+    if (!isVisible) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && dismissActiveBarTooltip === dismiss) {
+        focusedBarTooltip = undefined;
+        dismiss();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [dismiss, isVisible]);
+  useEffect(
+    () => () => {
+      if (dismissActiveBarTooltip === dismiss) dismissActiveBarTooltip = undefined;
+      if (focusedBarTooltip?.dismiss === dismiss) focusedBarTooltip = undefined;
+    },
+    [dismiss],
+  );
+  const restoreFocusedRun = () => {
+    if (focusedBarTooltip?.target === document.activeElement) focusedBarTooltip.restore();
+  };
   const { animate, config: motionConfig } = useMotionConfig();
 
   const { opacity: tooltipOpacity } = useSpring({
@@ -116,7 +162,7 @@ export const BarChartItemHoverLayer = <T extends BarDatum>(
   const heightDiff = height - firstBar.height;
 
   return (
-    <animated.g data-testid="hover-layer">
+    <animated.g data-testid="hover-layer" onMouseLeave={restoreFocusedRun}>
       {bars.map((bar, index) => {
         const x = bar.x - diff / 2;
         const y = bar.y - heightDiff / 2;
@@ -137,15 +183,41 @@ export const BarChartItemHoverLayer = <T extends BarDatum>(
             value={bar.data.data}
             indexBy={indexBy}
             isInteractive={isInteractive}
-            isFocusable={isFocusable}
-            onTooltipShow={handleShowTooltip}
+            isFocusable={isFocusable || !!inspectionLabel}
+            tooltipLabel={inspectionLabel?.(bar.data.data)}
+            describedBy={isVisible && data === bar.data.data ? tooltipId : undefined}
+            onInspectionFocus={
+              inspectionLabel
+                ? (target) => {
+                    if (target) {
+                      focusedBarTooltip = {
+                        target,
+                        dismiss,
+                        restore: () => {
+                          setHoverState(String(bar.data.data[indexBy]));
+                          show(target, bar.data.data);
+                        },
+                      };
+                    } else if (focusedBarTooltip?.dismiss === dismiss) {
+                      focusedBarTooltip = undefined;
+                    }
+                  }
+                : undefined
+            }
+            onTooltipShow={show}
             onTooltipHide={handleHideTooltip}
             onClick={onBarClick}
           />
         );
       })}
       {createPortal(
-        <animated.div ref={tooltipRef} style={{ display: tooltipOpacity ? "block" : "none", opacity: tooltipOpacity }}>
+        <animated.div
+          ref={tooltipRef}
+          className={styles.tooltipPositioner}
+          id={inspectionLabel && isVisible ? tooltipId : undefined}
+          role={inspectionLabel && isVisible ? "tooltip" : undefined}
+          style={{ display: tooltipOpacity ? "block" : "none", opacity: tooltipOpacity }}
+        >
           {isVisible && data && createElement(tooltip, { value: data })}
         </animated.div>,
         document.body,
@@ -162,6 +234,9 @@ const BarChartItemHoverArea = <T extends BarDatum>({
   value,
   isInteractive = true,
   isFocusable = true,
+  tooltipLabel,
+  describedBy,
+  onInspectionFocus,
   indexBy,
   onTooltipShow,
   onTooltipHide,
@@ -174,9 +249,12 @@ const BarChartItemHoverArea = <T extends BarDatum>({
   value: T;
   isInteractive?: boolean;
   isFocusable?: boolean;
+  tooltipLabel?: string;
+  describedBy?: string;
+  onInspectionFocus?: (target: Element | null) => void;
   indexBy: Extract<keyof T, string>;
-  onTooltipShow: (target: HTMLElement, data: T) => void;
-  onTooltipHide: (target: HTMLElement) => void;
+  onTooltipShow: (target: Element, data: T) => void;
+  onTooltipHide: (target?: Element) => void;
   onClick?: (value: { data: T }) => void;
 }) => {
   const [hoverState, setHoverState] = useBarChartState();
@@ -195,14 +273,14 @@ const BarChartItemHoverArea = <T extends BarDatum>({
 
   const handleTooltip = useCallback(
     (event: MouseEvent) => {
-      onTooltipShow(event.target as HTMLElement, value);
+      onTooltipShow(event.target as Element, value);
     },
     [onTooltipShow, value],
   );
 
   const handleMouseEnter = useCallback(
     (event: MouseEvent) => {
-      onTooltipShow(event.target as HTMLElement, value);
+      onTooltipShow(event.target as Element, value);
       setHoverState(String(indexByValue));
     },
     [onTooltipShow, value, setHoverState, indexByValue],
@@ -210,31 +288,49 @@ const BarChartItemHoverArea = <T extends BarDatum>({
 
   const handleMouseLeave = useCallback(
     (event: MouseEvent) => {
-      onTooltipHide(event.target as HTMLElement);
+      const target = event.currentTarget as Element;
+      if (tooltipLabel && target === document.activeElement) {
+        return;
+      }
+
+      onTooltipHide(target);
       setHoverState(undefined);
     },
-    [onTooltipHide, setHoverState],
+    [onTooltipHide, setHoverState, tooltipLabel],
   );
 
   const handleFocus = useCallback(
     (event: FocusEvent) => {
-      onTooltipShow(event.target as HTMLElement, value);
+      const target = event.currentTarget as Element;
+      onInspectionFocus?.(target);
+      onTooltipShow(target, value);
       setHoverState(String(indexByValue));
     },
-    [onTooltipShow, value, setHoverState, indexByValue],
+    [onInspectionFocus, onTooltipShow, value, setHoverState, indexByValue],
   );
 
   const handleBlur = useCallback(
     (event: FocusEvent) => {
-      onTooltipHide(event.target as HTMLElement);
+      onInspectionFocus?.(null);
+      onTooltipHide(event.currentTarget as Element);
       setHoverState(undefined);
     },
-    [onTooltipHide, setHoverState],
+    [onInspectionFocus, onTooltipHide, setHoverState],
   );
 
-  const handleClick = useCallback(() => {
-    onClick?.({ data: value });
-  }, [onClick, value]);
+  const handleClick = useCallback(
+    (event: MouseEvent) => {
+      if (tooltipLabel) {
+        const target = event.currentTarget as SVGElement;
+        target.focus();
+        onInspectionFocus?.(target);
+        onTooltipShow(target, value);
+        setHoverState(String(indexByValue));
+      }
+      onClick?.({ data: value });
+    },
+    [indexByValue, onClick, onInspectionFocus, onTooltipShow, setHoverState, tooltipLabel, value],
+  );
 
   return (
     <animated.rect
@@ -245,10 +341,13 @@ const BarChartItemHoverArea = <T extends BarDatum>({
       height={height}
       fill={animatedFill}
       style={onClick ? { cursor: "pointer" } : undefined}
-      onMouseMove={isInteractive ? handleTooltip : undefined}
+      onMouseMove={isInteractive && !tooltipLabel ? handleTooltip : undefined}
       onMouseEnter={isInteractive ? handleMouseEnter : undefined}
       onMouseLeave={isInteractive ? handleMouseLeave : undefined}
-      onClick={isInteractive && onClick ? handleClick : undefined}
+      tabindex={isInteractive && tooltipLabel ? 0 : undefined}
+      aria-label={tooltipLabel}
+      aria-describedby={tooltipLabel ? describedBy : undefined}
+      onClick={isInteractive && (onClick || tooltipLabel) ? handleClick : undefined}
       onFocus={isInteractive && isFocusable ? handleFocus : undefined}
       onBlur={isInteractive && isFocusable ? handleBlur : undefined}
     />

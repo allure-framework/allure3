@@ -305,10 +305,40 @@
         "history": "{{timestamp, timestamp_date}}"
       }
     },
+    "trendDetails": {
+      "comparisonCount": "ეფუძნება {{count, number}} შედარებას",
+      "growthRate": {
+        "rising": "ტესტების რაოდენობა ყოველ გაშვებაზე {{value, number(maximumFractionDigits: 1)}}-ით იზრდება",
+        "falling": "ტესტების რაოდენობა ყოველ გაშვებაზე {{value, number(maximumFractionDigits: 1)}}-ით მცირდება",
+        "steady": "ტესტების რაოდენობა სტაბილურია"
+      },
+      "growthShift": {
+        "rising": "წმინდა მატება ყოველ გაშვებაზე {{value, number(maximumFractionDigits: 1)}}-ით იზრდება",
+        "falling": "წმინდა მატება ყოველ გაშვებაზე {{value, number(maximumFractionDigits: 1)}}-ით მცირდება",
+        "steady": "ტესტების რაოდენობის ცვლილების ტემპი სტაბილურია"
+      },
+      "statusRate": {
+        "rising": "ტენდენცია გამოსწორებების უპირატესობაზე მიუთითებს ({{value, number(maximumFractionDigits: 1)}} თითო გაშვებაზე)",
+        "falling": "ტენდენცია რეგრესიებისა და გაუმართაობების უპირატესობაზე მიუთითებს ({{value, number(maximumFractionDigits: 1)}} თითო გაშვებაზე)",
+        "steady": "ტენდენცია გამოსწორებებსა და გაუარესებებს შორის სტაბილურ ბალანსზე მიუთითებს"
+      },
+      "statusShift": {
+        "rising": "გამოსწორებებისა და გაუარესებების ბალანსი ყოველ გაშვებაზე {{value, number(maximumFractionDigits: 1)}}-ით უმჯობესდება",
+        "falling": "გამოსწორებებისა და გაუარესებების ბალანსი ყოველ გაშვებაზე {{value, number(maximumFractionDigits: 1)}}-ით უარესდება",
+        "steady": "თითო გაშვებაზე გამოსწორებებისა და გაუარესებების ბალანსი სტაბილურია"
+      },
+      "netChange": "ამ გაშვების წმინდა ცვლილება",
+      "cumulativeChange": "დაგროვილი წმინდა ცვლილება",
+      "observed": "ფაქტობრივი",
+      "estimate": "ტენდენციის შეფასება",
+      "number": "{{value, number(signDisplay: exceptZero; maximumFractionDigits: 1)}}",
+      "noChanges": "ცვლილებები არ არის"
+    },
     "statusTransitions": {
       "title": "სტატუსის გადასვლები",
       "legend": {
-        "trend": "გამოსწორების მაჩვენებელი"
+        "cumulativeTrend": "კუმულაციური ტენდენცია",
+        "diffTrend": "ცვლილების ტენდენცია გაშვებების მიხედვით"
       },
       "transitions": {
         "new": "$t(transitions:new, capitalize)",
@@ -368,11 +398,16 @@
         "removedunknown": "წაშლილი $t(statuses:unknown)"
       },
       "legend": {
-        "trend": "ზრდის ტენდენция"
+        "cumulativeTrend": "კუმულაციური ტენდენცია",
+        "diffTrend": "ცვლილების ტენდენცია გაშვებების მიხედვით"
       },
       "no-history": "$t(empty:no-history-results)",
       "no-results": "$t(empty:no-results)",
       "tooltips": {
+        "newTests": "ახალი ტესტები",
+        "removedTests": "წაშლილი ტესტები",
+        "number": "{{value, number}}",
+        "statusCount": "{{status}}: {{count}}",
         "current": "უახლესი ანგარიში ({{timestamp, timestamp_long_no_seconds}})",
         "history": "ანგარიში {{timestamp, timestamp_long_no_seconds}}"
       },
