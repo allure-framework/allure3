@@ -99,15 +99,11 @@ test.describe("Timeline", () => {
       const status = className.match(/\btimeline__item_status_(failed|broken|passed|skipped|unknown)\b/u)?.[1];
       expect(status, `retry bar ${index} keeps its status class`).toBeTruthy();
 
-      const fill = await retryBar.evaluate((node) => getComputedStyle(node).fill);
-      expect(fill).toContain(`timeline-retry-${status}`);
+      await expect(retryBar).toHaveCSS("fill", new RegExp(`#timeline-retry-${status}\\b`, "u"));
     }
 
-    const regularFill = await page
-      .locator(".timeline__item:not(.timeline__item_retry)")
-      .first()
-      .evaluate((node) => getComputedStyle(node).fill);
-    expect(regularFill).not.toContain("timeline-retry-");
+    const regularBar = page.locator(".timeline__item:not(.timeline__item_retry)").first();
+    await expect(regularBar).toHaveCSS("fill", /^rgb\(/u);
 
     const firstRetryLink = retryLinks.first();
     await expect(firstRetryLink).toHaveAttribute("href", /^#testresult\/.+$/);
