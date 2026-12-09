@@ -63,6 +63,7 @@ export type ReportOptions = {
   stepTreeExpansion?: StepTreeExpansion;
   defaultSortBy?: string;
   overviewHref?: string;
+  attachmentsBasePath?: string;
 };
 
 export type ReportFixtureResult = Omit<

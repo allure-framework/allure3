@@ -27,7 +27,7 @@ const template = `<!DOCTYPE html>
 </html>
 `;
 
-export const generateSummaryStaticFiles = async (payload: { summaries: PluginSummary[] }) => {
+export const generateSummaryStaticFiles = async (payload: { summaries: PluginSummary[]; reportName?: string }) => {
   const compile = Handlebars.compile(template);
   const staticAssets = await readReportStaticAssets(reportStaticArchive);
   const { manifest } = staticAssets;
@@ -41,6 +41,7 @@ export const generateSummaryStaticFiles = async (payload: { summaries: PluginSum
   return compile({
     bodyTags: bodyTags.join("\n"),
     analyticsEnable: true,
+    reportName: payload.reportName ?? "Allure Report",
     reportSummaries: stringifyForInlineScript(payload.summaries),
   });
 };

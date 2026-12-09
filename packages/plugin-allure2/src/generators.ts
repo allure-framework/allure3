@@ -3,9 +3,10 @@ import {
   createBaseUrlScript,
   createScriptTag,
   createStylesLinkTag,
+  joinPosixPath,
   stringifyForInlineScript,
 } from "@allurereport/core-api";
-import { type ExitCode, type ReportFiles, getRunSummary } from "@allurereport/plugin-api";
+import { ATTACHMENTS_DIR, type ExitCode, type ReportFiles, SHARED_DIR, getRunSummary } from "@allurereport/plugin-api";
 import { writeConcurrently } from "@allurereport/plugin-api/internal/report";
 import {
   copyReportStaticAssets,
@@ -90,6 +91,9 @@ const template = `<!DOCTYPE html>
 const compiledTemplate = Handlebars.compile(template);
 const reportDataScriptPlaceholder = "<!-- allure2-report-data -->";
 
+const createAttachmentsBasePathScript = (basePath: string) =>
+  `<script>window.allureAttachmentsBasePath = ${stringifyForInlineScript(basePath)};</script>`;
+
 const injectEmbeddedReportDataScript = (html: string, reportFiles: ReportFile[]): Buffer => {
   const placeholderIndex = html.indexOf(reportDataScriptPlaceholder);
 
@@ -133,12 +137,15 @@ const injectEmbeddedReportDataScript = (html: string, reportFiles: ReportFile[])
   return Buffer.concat(chunks);
 };
 
+const SINGLE_FILE_SIZE_WARNING_THRESHOLD = 50 * 1024 * 1024;
+
 export const generateStaticFiles = async (payload: {
   allureVersion: string;
   reportName: string;
   reportLanguage: string;
   singleFile: boolean;
   reportFiles: ReportFiles;
+  sharedReportFiles?: ReportFiles;
   reportDataFiles: ReportFile[];
   reportUuid: string;
   overviewHref?: string;
@@ -148,6 +155,7 @@ export const generateStaticFiles = async (payload: {
     reportLanguage,
     singleFile,
     reportFiles,
+    sharedReportFiles,
     reportDataFiles,
     reportUuid,
     allureVersion,
@@ -159,14 +167,22 @@ export const generateStaticFiles = async (payload: {
   const mainCss = manifest["main.css"];
   const headTags: string[] = [];
   const bodyTags: string[] = [];
+  const sharedAssetsDir = sharedReportFiles ? "allure2" : undefined;
+  const assetsTarget = sharedReportFiles ?? reportFiles;
+  const assetsPrefix = sharedAssetsDir ? `../${joinPosixPath(SHARED_DIR, sharedAssetsDir)}/` : "";
 
   if (!singleFile) {
     if (mainCss) {
-      headTags.push(createStylesLinkTag(mainCss));
+      headTags.push(createStylesLinkTag(`${assetsPrefix}${mainCss}`));
     }
 
-    bodyTags.push(createScriptTag(mainJs));
-    await copyReportStaticAssets(staticAssets, reportFiles);
+    bodyTags.push(createScriptTag(`${assetsPrefix}${mainJs}`));
+
+    if (sharedReportFiles) {
+      headTags.push(createAttachmentsBasePathScript(`../${joinPosixPath(SHARED_DIR, ATTACHMENTS_DIR)}`));
+    }
+
+    await copyReportStaticAssets(staticAssets, assetsTarget, sharedAssetsDir);
   } else {
     if (mainCss) {
       const mainCssContent = getReportStaticAsset(staticAssets, mainCss);
@@ -193,10 +209,21 @@ export const generateStaticFiles = async (payload: {
       reportOptions: overviewHref ? stringifyForInlineScript({ overviewHref }) : undefined,
     });
 
-    await reportFiles.addFile(
-      "index.html",
-      singleFile ? injectEmbeddedReportDataScript(html, reportDataFiles) : Buffer.from(html, "utf8"),
-    );
+    const htmlBuffer = singleFile ? injectEmbeddedReportDataScript(html, reportDataFiles) : Buffer.from(html, "utf8");
+
+    if (singleFile && htmlBuffer.byteLength > SINGLE_FILE_SIZE_WARNING_THRESHOLD) {
+      const sizeMb = (htmlBuffer.byteLength / (1024 * 1024)).toFixed(1);
+      const thresholdMb = SINGLE_FILE_SIZE_WARNING_THRESHOLD / (1024 * 1024);
+
+      // eslint-disable-next-line no-console
+      console.warn(
+        `Warning: the generated single-file report is ${sizeMb} MB. ` +
+          `Reports larger than ${thresholdMb} MB may be slow to open in a browser. ` +
+          `Consider using multi-file mode instead.`,
+      );
+    }
+
+    await reportFiles.addFile("index.html", htmlBuffer);
   } catch (err) {
     if (err instanceof RangeError) {
       // eslint-disable-next-line no-console
