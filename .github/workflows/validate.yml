@@ -31,10 +31,10 @@ jobs:
         with:
           save-cache: "true"
       - parallel:
-        - name: Run version consistency check
-          run: yarn check:dependencies
-        - name: Check formatting, typed lint and production types
-          run: yarn verify
+          - name: Run version consistency check
+            run: yarn check:dependencies
+          - name: Check formatting, typed lint and production types
+            run: yarn verify
 
   test-packages:
     needs: lint
@@ -64,6 +64,7 @@ jobs:
         shell: bash
         env:
           ENABLE_COVERAGE: ${{ matrix.os == 'ubuntu-latest' && 'true' || 'false' }}
+          ALLURE_SKIP_MUTED_TESTS: "true"
         run: |
           yarn allure run \
             --config=./allurerc.mjs \
@@ -112,6 +113,8 @@ jobs:
       - parallel: *install-browsers
       - name: Run tests
         shell: bash
+        env:
+          ALLURE_SKIP_MUTED_TESTS: "true"
         run: |
           yarn allure run \
             --config=./allurerc.mjs \
