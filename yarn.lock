@@ -815,7 +815,7 @@ __metadata:
     "@types/node": "npm:^24.12.2"
     allure-js-commons: "npm:^3.15.0"
     allure-playwright: "npm:^3.15.0"
-    autoprefixer: "npm:^10.6.1"
+    autoprefixer: "npm:^10.7.1"
     axe-core: "npm:^4.14.0"
     d3-array: "npm:^3.2.4"
     d3-axis: "npm:^3.0.0"
@@ -834,7 +834,7 @@ __metadata:
     npm-run-all2: "npm:^9.0.4"
     postcss: "npm:^8.5.25"
     rimraf: "npm:^6.1.3"
-    sass: "npm:^1.106.1"
+    sass: "npm:^1.108.2"
     split.js: "npm:^1.6.5"
     tsx: "npm:^4.21.0"
     typescript: "npm:^6.0.2"
@@ -874,7 +874,7 @@ __metadata:
     "@vitest/snapshot": "npm:^5.1.1"
     allure-js-commons: "npm:^3.15.0"
     allure-vitest: "npm:^3.15.0"
-    autoprefixer: "npm:^10.6.1"
+    autoprefixer: "npm:^10.7.1"
     babel-loader: "npm:^10.1.1"
     babel-plugin-prismjs: "npm:^2.1.0"
     clsx: "npm:^2.1.1"
@@ -892,8 +892,8 @@ __metadata:
     preact: "npm:^10.29.8"
     prismjs: "npm:^1.30.0"
     rimraf: "npm:^6.1.3"
-    sass: "npm:^1.106.1"
-    sass-loader: "npm:^17.0.1"
+    sass: "npm:^1.108.2"
+    sass-loader: "npm:^17.1.1"
     split.js: "npm:^1.6.5"
     style-loader: "npm:^4.0.0"
     terser-webpack-plugin: "npm:^5.6.1"
@@ -934,7 +934,7 @@ __metadata:
     "@vitest/snapshot": "npm:^5.1.1"
     allure-js-commons: "npm:^3.15.0"
     allure-vitest: "npm:^3.15.0"
-    autoprefixer: "npm:^10.6.1"
+    autoprefixer: "npm:^10.7.1"
     babel-loader: "npm:^10.1.1"
     clsx: "npm:^2.1.1"
     css-loader: "npm:^7.1.5"
@@ -950,8 +950,8 @@ __metadata:
     postcss: "npm:^8.5.25"
     preact: "npm:^10.29.8"
     rimraf: "npm:^6.1.3"
-    sass: "npm:^1.106.1"
-    sass-loader: "npm:^17.0.1"
+    sass: "npm:^1.108.2"
+    sass-loader: "npm:^17.1.1"
     split.js: "npm:^1.6.5"
     style-loader: "npm:^4.0.0"
     typescript: "npm:^5.9.3"
@@ -1067,7 +1067,7 @@ __metadata:
     "@vitest/snapshot": "npm:^5.1.1"
     allure-js-commons: "npm:^3.15.0"
     allure-vitest: "npm:^3.15.0"
-    autoprefixer: "npm:^10.6.1"
+    autoprefixer: "npm:^10.7.1"
     babel-plugin-prismjs: "npm:^2.1.0"
     clsx: "npm:^2.1.1"
     d3-array: "npm:^3.2.4"
@@ -1099,7 +1099,7 @@ __metadata:
     rollup-plugin-copy: "npm:^3.5.0"
     rollup-plugin-dts: "npm:^6.5.1"
     rollup-plugin-postcss: "npm:^4.0.2"
-    sass: "npm:^1.106.1"
+    sass: "npm:^1.108.2"
     sortablejs: "npm:^1.15.7"
     storybook: "npm:^10.6.9"
     ts-node: "npm:^10.9.2"
@@ -1140,7 +1140,7 @@ __metadata:
     "@vitest/snapshot": "npm:^5.1.1"
     allure-js-commons: "npm:^3.15.0"
     allure-vitest: "npm:^3.15.0"
-    autoprefixer: "npm:^10.6.1"
+    autoprefixer: "npm:^10.7.1"
     babel-loader: "npm:^10.1.1"
     babel-plugin-prismjs: "npm:^2.1.0"
     clsx: "npm:^2.1.1"
@@ -1154,8 +1154,8 @@ __metadata:
     postcss: "npm:^8.5.25"
     preact: "npm:^10.29.8"
     rimraf: "npm:^6.1.3"
-    sass: "npm:^1.106.1"
-    sass-loader: "npm:^17.0.1"
+    sass: "npm:^1.108.2"
+    sass-loader: "npm:^17.1.1"
     style-loader: "npm:^4.0.0"
     typescript: "npm:^5.9.3"
     vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
@@ -1187,7 +1187,7 @@ __metadata:
     "@types/babel__core": "npm:^7.20.5"
     "@types/md5": "npm:^2.3.6"
     "@types/node": "npm:^20.19.43"
-    autoprefixer: "npm:^10.6.1"
+    autoprefixer: "npm:^10.7.1"
     babel-loader: "npm:^10.1.1"
     clsx: "npm:^2.1.1"
     css-loader: "npm:^7.1.5"
@@ -1199,8 +1199,8 @@ __metadata:
     postcss: "npm:^8.5.25"
     preact: "npm:^10.29.8"
     rimraf: "npm:^6.1.3"
-    sass: "npm:^1.106.1"
-    sass-loader: "npm:^17.0.1"
+    sass: "npm:^1.108.2"
+    sass-loader: "npm:^17.1.1"
     style-loader: "npm:^4.0.0"
     typescript: "npm:^5.9.3"
     webpack: "npm:^5.113.0"
@@ -8390,12 +8390,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"autoprefixer@npm:^10.6.1":
-  version: 10.6.1
-  resolution: "autoprefixer@npm:10.6.1"
+"autoprefixer@npm:^10.7.1":
+  version: 10.7.1
+  resolution: "autoprefixer@npm:10.7.1"
   dependencies:
-    browserslist: "npm:^4.28.9"
-    caniuse-lite: "npm:^1.0.30001810"
+    browserslist: "npm:^4.29.6"
+    caniuse-lite: "npm:^1.0.30001828"
     fraction.js: "npm:^5.3.4"
     picocolors: "npm:^1.1.1"
     postcss-value-parser: "npm:^4.2.0"
@@ -8403,7 +8403,7 @@ __metadata:
     postcss: ^8.1.0
   bin:
     autoprefixer: bin/autoprefixer
-  checksum: 10/186b2e62c6fd6a5b25787f944e24951a914b4fbc96374b89a51243b7d2241365ce33e4c5698b40973749432f39ad18aa3f4ffa446ac3745166ca9149b0b5e957
+  checksum: 10/b9a84ea0a9a3fd10beca28834ced9980b8911c407bacfb7c4fa7945916d4b7e62eb24924ae323981c42d62084df8083d665c37b6c12eb5df388b451fa352c36b
   languageName: node
   linkType: hard
 
@@ -8556,6 +8556,15 @@ __metadata:
   languageName: node
   linkType: hard
 
+"baseline-browser-mapping@npm:^2.11.37":
+  version: 2.11.42
+  resolution: "baseline-browser-mapping@npm:2.11.42"
+  bin:
+    baseline-browser-mapping: dist/cli.cjs
+  checksum: 10/46ec9ff31fbb5d4360dc0470e39a5f3d103d9121840588099feca7ed426b3f49cf6920b99bfb469a022dbf9ec8e72d9cf88ec1a88d29d36cc8aebec4bae1ed8e
+  languageName: node
+  linkType: hard
+
 "batch@npm:0.6.1":
   version: 0.6.1
   resolution: "batch@npm:0.6.1"
@@ -8615,7 +8624,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"browserslist@npm:^4.0.0, browserslist@npm:^4.21.4, browserslist@npm:^4.24.0, browserslist@npm:^4.28.1, browserslist@npm:^4.28.2, browserslist@npm:^4.28.9":
+"browserslist@npm:^4.0.0, browserslist@npm:^4.21.4, browserslist@npm:^4.24.0, browserslist@npm:^4.28.1, browserslist@npm:^4.28.2":
   version: 4.29.5
   resolution: "browserslist@npm:4.29.5"
   dependencies:
@@ -8627,6 +8636,21 @@ __metadata:
   bin:
     browserslist: cli.js
   checksum: 10/24444adc9486a4608f6dee95d7be10d0ff32b9e3f5ae60377d7b284c942f528c8f50a23efe120dbd411960d277f79e15f1c53a7126ac8061ef6adfe86013e925
+  languageName: node
+  linkType: hard
+
+"browserslist@npm:^4.29.6":
+  version: 4.29.6
+  resolution: "browserslist@npm:4.29.6"
+  dependencies:
+    baseline-browser-mapping: "npm:^2.11.37"
+    caniuse-lite: "npm:^1.0.30001826"
+    electron-to-chromium: "npm:^1.5.486"
+    node-releases: "npm:^2.0.64"
+    update-browserslist-db: "npm:^1.4.0"
+  bin:
+    browserslist: cli.js
+  checksum: 10/4c3e198b6dc6a3660f6e92dbe6db9391d7d8d768a88c7c0520c7598421fdcb197afdb61b6e9e440ad155c5985b0937808aaa95b9a7a3486bc46b65edba0e9848
   languageName: node
   linkType: hard
 
@@ -8766,10 +8790,17 @@ __metadata:
   languageName: node
   linkType: hard
 
-"caniuse-lite@npm:^1.0.0, caniuse-lite@npm:^1.0.30001810, caniuse-lite@npm:^1.0.30001819":
+"caniuse-lite@npm:^1.0.0, caniuse-lite@npm:^1.0.30001819":
   version: 1.0.30001819
   resolution: "caniuse-lite@npm:1.0.30001819"
   checksum: 10/3ddcc8c96dab52d87c76caee88afd2409b0e66b4b67c9ce9dfe98b84a16b90f1d931ea0c31f52693d45b4318aaa25965b75ab51c1f12d03e261531d716cb34cd
+  languageName: node
+  linkType: hard
+
+"caniuse-lite@npm:^1.0.30001826, caniuse-lite@npm:^1.0.30001828":
+  version: 1.0.30001830
+  resolution: "caniuse-lite@npm:1.0.30001830"
+  checksum: 10/e5e5e002c58fe2d65b44c673db17f8178c8036ea58383f4a0aec18c7270a9c7d313aa30a6ff7d4f528464f41fc52a2e1cd643894623db31b06d01933c2612af5
   languageName: node
   linkType: hard
 
@@ -10449,6 +10480,13 @@ __metadata:
   version: 1.5.465
   resolution: "electron-to-chromium@npm:1.5.465"
   checksum: 10/7aa1934a8fc2da23dcfcbcae3a22c89c083c223b76310c0ef0c5b71f0237ac024bf72f500b7a4c20c4b44ece40c1b8a949418cfd759d6e69085efb23b676b9fd
+  languageName: node
+  linkType: hard
+
+"electron-to-chromium@npm:^1.5.486":
+  version: 1.5.501
+  resolution: "electron-to-chromium@npm:1.5.501"
+  checksum: 10/578bf664138ce35bcb5ce2e978a188b780db52c040d26d49482c0a5a57f22a7e062046493868f4fcfcf87af38586f89473987ae30fc5b47dc75a9ca680ecbc65
   languageName: node
   linkType: hard
 
@@ -13921,6 +13959,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"node-releases@npm:^2.0.64":
+  version: 2.0.67
+  resolution: "node-releases@npm:2.0.67"
+  checksum: 10/c3f11a11bd61601d17e3ed33e722f3b49b343763943622267783e35785a023e8f8342f4b378ef68a25247556c1db0054a682fede8e7cc96d53a0c81068721a99
+  languageName: node
+  linkType: hard
+
 "node-stream-zip@npm:^1.16.0":
   version: 1.16.0
   resolution: "node-stream-zip@npm:1.16.0"
@@ -16359,9 +16404,9 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"sass-loader@npm:^17.0.1":
-  version: 17.0.1
-  resolution: "sass-loader@npm:17.0.1"
+"sass-loader@npm:^17.1.1":
+  version: 17.1.1
+  resolution: "sass-loader@npm:17.1.1"
   peerDependencies:
     "@rspack/core": 0.x || ^1.0.0 || ^2.0.0-0
     sass: ^1.3.0
@@ -16376,13 +16421,13 @@ __metadata:
       optional: true
     webpack:
       optional: true
-  checksum: 10/c5e97f75f6dfab2b8fc9a9ea1f75005b1333475bf7142422ff39b2b610963c2cee9049f915c1e63d5a57b9da0ea7135ec364f3e764a48aaa47f787b07220089f
+  checksum: 10/c382f415512288b657280e43bbd2c8cfb3c07624efe643bbf273dda4dcdd3ef69ab4a459dcadc1ccd67a2b945b4132d8a437c93b9e7763a3e2b2e7038b21e61a
   languageName: node
   linkType: hard
 
-"sass@npm:^1.106.1":
-  version: 1.106.1
-  resolution: "sass@npm:1.106.1"
+"sass@npm:^1.108.2":
+  version: 1.108.2
+  resolution: "sass@npm:1.108.2"
   dependencies:
     "@parcel/watcher": "npm:^2.4.1"
     chokidar: "npm:^5.0.0"
@@ -16393,7 +16438,7 @@ __metadata:
       optional: true
   bin:
     sass: sass.js
-  checksum: 10/8138ca5abfd6713130a1e28814eb695578d9916a77a9d585651b2bb9f5f6219ce513b7fde58acb49a0634f29b1ffb0a7a4a4988865acb4d508d4e329b1ffd452
+  checksum: 10/44df98c784b0674281833cfcf516cc4474d9efb4d2d62dd045930b2e42b95326b8aaa0d4f41767aeed2ece51d15167028e7213794886d9aff29c2274356d56ef
   languageName: node
   linkType: hard
 
@@ -17760,6 +17805,20 @@ __metadata:
   bin:
     update-browserslist-db: cli.js
   checksum: 10/b572dffa5e87f5b31e2934fa72d91f537dc219fec97ee9d13d744ed2ded8d540118d3cd8fb10236b984106b27ac8a074a32d606ebe18b55b0377aad8854a7a86
+  languageName: node
+  linkType: hard
+
+"update-browserslist-db@npm:^1.4.0":
+  version: 1.4.0
+  resolution: "update-browserslist-db@npm:1.4.0"
+  dependencies:
+    escalade: "npm:^3.2.0"
+    picocolors: "npm:^1.1.1"
+  peerDependencies:
+    browserslist: ">= 4.21.0"
+  bin:
+    update-browserslist-db: cli.js
+  checksum: 10/518f8436a4be3b25c5f2881a70399b9b7315544209ca8af3bf8eaa6d82efc82381249a7bde158c27025a96757e8263244adace3d5dfca619e6c9e29389ffa696
   languageName: node
   linkType: hard
 
