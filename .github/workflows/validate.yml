@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   lint:
-    name: Build on ${{ matrix.os }}
+    name: Build and lint on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy: &matrix-strategy
       fail-fast: false
@@ -34,9 +34,13 @@ jobs:
         uses: ./.github/actions/build
         with:
           save-cache: "true"
-      - name: Check formatting, typed lint and production types
-        if: ${{ matrix.os == 'ubuntu-latest' }}
-        run: yarn verify
+      - parallel:
+        - name: Run version consistency check
+          if: ${{ matrix.os == 'ubuntu-latest' }}
+          run: yarn check:dependencies
+        - name: Check formatting, typed lint and production types
+          if: ${{ matrix.os == 'ubuntu-latest' }}
+          run: yarn verify
 
   test-packages:
     needs: lint
