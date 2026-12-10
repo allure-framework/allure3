@@ -5,11 +5,11 @@ import { basename, join, resolve } from "node:path";
 import { exit } from "node:process";
 
 import { readRawConfig } from "@allurereport/core";
-import AdmZip from "adm-zip";
 import { Command, Option } from "clipanion";
 import { green, red } from "yoctocolors";
 
 import { resolveAndFindResultsDirs } from "../../utils/resultsPatterns.js";
+import { createZip } from "../../utils/zip.js";
 
 export class ResultsPackCommand extends Command {
   static paths = [["results", "pack"]];
@@ -69,13 +69,17 @@ export class ResultsPackCommand extends Command {
     const cwd = await realpath(this.cwd ?? process.cwd());
     const rawConfig = await readRawConfig(cwd, this.config);
     const cliPatterns = this.resultsDir ? [this.resultsDir] : [];
-    const { resultDirectories, patterns } = await resolveAndFindResultsDirs(cwd, cliPatterns, rawConfig.resultsDir);
+    const { resultDirectories, patterns } = await resolveAndFindResultsDirs(
+      cwd,
+      cliPatterns,
+      (rawConfig as { resultsDir?: string | string[] }).resultsDir,
+    );
     const archiveName = this.name ?? "allure-results.zip";
     const resultsFiles = new Set<string>();
 
     if (resultDirectories.length === 0) {
       // eslint-disable-next-line no-console
-      console.error(red(`No test results directories found matching pattern: ${patterns}`));
+      console.error(red(`No test results directories found matching pattern: ${patterns.join(", ")}`));
       exit(1);
       return;
     }
@@ -93,14 +97,14 @@ export class ResultsPackCommand extends Command {
     }
 
     const outputPath = join(cwd, archiveName);
-    const zip = new AdmZip();
+    const entries: Record<string, Buffer> = {};
 
     for (const file of resultsFiles) {
       try {
         const stats = await fs.stat(file);
 
         if (stats.isFile()) {
-          zip.addLocalFile(file, "", basename(file));
+          entries[basename(file)] = await fs.readFile(file);
         }
       } catch (error) {
         console.log(red(`Error adding file ${file} to archive: ${(error as Error).message}`));
@@ -108,7 +112,7 @@ export class ResultsPackCommand extends Command {
     }
 
     try {
-      zip.writeZip(outputPath);
+      await fs.writeFile(outputPath, createZip(entries));
 
       const stats = await fs.stat(outputPath);
 
