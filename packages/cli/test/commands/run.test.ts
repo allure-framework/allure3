@@ -214,7 +214,17 @@ beforeEach(async () => {
   supervisorInterruptedMock.mockReset().mockReturnValue(undefined);
   supervisorStdoutMock.mockReset().mockResolvedValue("");
   supervisorStderrMock.mockReset().mockResolvedValue("");
-  delete process.env[ALLURE_CLI_ACTIVE_COMMAND_ENV];
+  for (const key of [
+    ALLURE_CLI_ACTIVE_COMMAND_ENV,
+    "ALLURE_CI_ENV",
+    "ALLURE_ENDPOINT",
+    "ALLURE_PROJECT_ID",
+    "ALLURE_SKIP_MUTED_TESTS",
+    "ALLURE_TESTPLAN_PATH",
+    "ALLURE_TOKEN",
+  ]) {
+    vi.stubEnv(key, undefined);
+  }
 
   const { AllureReportMock } = await import("../utils.js");
   const { terminationOf } = await import("../../src/utils/index.js");
@@ -243,6 +253,10 @@ beforeEach(async () => {
   });
   vi.mocked(terminationOf).mockReset();
   vi.mocked(terminationOf).mockResolvedValue(0);
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 describe("run command", () => {
@@ -1449,7 +1463,7 @@ describe("run command", () => {
     const { AllureReportMock } = await import("../utils.js");
     const { runProcess } = await import("../../src/utils/index.js");
 
-    process.env[ALLURE_CLI_ACTIVE_COMMAND_ENV] = "agent";
+    vi.stubEnv(ALLURE_CLI_ACTIVE_COMMAND_ENV, "agent");
 
     const exitCode = await run(RunCommand, ["run", "--silent", "--", "npm", "test"]);
 
@@ -1463,8 +1477,6 @@ describe("run command", () => {
     expect(AllureReportMock).not.toHaveBeenCalled();
     expect(console.info).not.toHaveBeenCalledWith(expect.stringMatching(/Completed with exit code/u));
     expect(exitCode).toEqual(0);
-
-    delete process.env[ALLURE_CLI_ACTIVE_COMMAND_ENV];
   });
 
   describe("verbosity flags", () => {
@@ -1536,15 +1548,6 @@ describe("with skipping muted tests", () => {
   const childEnvironment = (attempt = 0) => supervisorConstructorMock.mock.calls[attempt]?.[1].environmentVariables;
 
   beforeEach(async () => {
-    for (const key of [
-      "ALLURE_ENDPOINT",
-      "ALLURE_TOKEN",
-      "ALLURE_PROJECT_ID",
-      "ALLURE_CI_ENV",
-      "ALLURE_TESTPLAN_PATH",
-    ]) {
-      vi.stubEnv(key, undefined);
-    }
     vi.stubEnv("ALLURE_TOKEN", accessToken);
     vi.mocked(readConfig)
       .mockReset()
@@ -1563,7 +1566,6 @@ describe("with skipping muted tests", () => {
   });
 
   afterEach(async () => {
-    vi.unstubAllEnvs();
     vi.mocked(mkdtemp).mockReset().mockResolvedValue("/tmp/run");
     vi.mocked(writeFile).mockReset().mockResolvedValue(undefined);
     vi.mocked(rm).mockReset().mockResolvedValue(undefined);
