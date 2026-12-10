@@ -68,7 +68,7 @@
   "devDependencies": {
     "@allurereport/common-config": "workspace:*",
     "@types/lodash-es": "^4",
-    "@types/node": "^20.19.43",
+    "@types/node": "^26.6.11",
     "@types/zip-stream": "^7.0.0",
     "@vitest/coverage-istanbul": "^5.1.1",
     "@vitest/runner": "^4.1.12",

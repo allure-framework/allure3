@@ -17,7 +17,7 @@ __metadata:
   resolution: "@allurereport/aql@workspace:packages/aql"
   dependencies:
     "@allurereport/common-config": "workspace:*"
-    "@types/node": "npm:^20.19.43"
+    "@types/node": "npm:^26.6.11"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     "@vitest/snapshot": "npm:^5.1.1"
@@ -43,7 +43,7 @@ __metadata:
     "@allurereport/plugin-api": "workspace:*"
     "@types/d3-shape": "npm:^3.1.8"
     "@types/mime-types": "npm:^3.0.1"
-    "@types/node": "npm:^20.19.43"
+    "@types/node": "npm:^26.6.11"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     allure-js-commons: "npm:^3.15.0"
@@ -65,7 +65,7 @@ __metadata:
     "@allurereport/common-config": "workspace:*"
     "@allurereport/core-api": "workspace:*"
     "@allurereport/plugin-api": "workspace:*"
-    "@types/node": "npm:^20.19.43"
+    "@types/node": "npm:^26.6.11"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     "@vitest/snapshot": "npm:^5.1.1"
@@ -88,7 +88,7 @@ __metadata:
     "@allurereport/common-config": "workspace:*"
     "@allurereport/core-api": "workspace:*"
     "@types/lodash.debounce": "npm:^4.0.9"
-    "@types/node": "npm:^20.19.43"
+    "@types/node": "npm:^26.6.11"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     allure-js-commons: "npm:^3.15.0"
@@ -109,7 +109,7 @@ __metadata:
   resolution: "@allurereport/common-config@workspace:packages/common-config"
   dependencies:
     "@playwright/test": "npm:^1.62.1"
-    "@types/node": "npm:^20.19.43"
+    "@types/node": "npm:^26.6.11"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     allure-js-commons: "npm:^3.15.0"
@@ -135,7 +135,7 @@ __metadata:
     "@allurereport/common-config": "workspace:*"
     "@marcbachmann/cel-js": "npm:^8.0.0"
     "@types/d3-shape": "npm:^3.1.8"
-    "@types/node": "npm:^20.19.43"
+    "@types/node": "npm:^26.6.11"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     "@vitest/snapshot": "npm:^5.1.1"
@@ -178,7 +178,7 @@ __metadata:
     "@allurereport/service": "workspace:*"
     "@allurereport/summary": "workspace:*"
     "@types/lodash-es": "npm:^4"
-    "@types/node": "npm:^20.19.43"
+    "@types/node": "npm:^26.6.11"
     "@types/zip-stream": "npm:^7.0.0"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
@@ -209,7 +209,7 @@ __metadata:
   resolution: "@allurereport/directory-watcher@workspace:packages/directory-watcher"
   dependencies:
     "@allurereport/common-config": "workspace:*"
-    "@types/node": "npm:^20.19.43"
+    "@types/node": "npm:^26.6.11"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     allure-js-commons: "npm:^3.15.0"
@@ -241,7 +241,7 @@ __metadata:
     "@faker-js/faker": "npm:^10.6.0"
     "@playwright/test": "npm:^1.62.1"
     "@types/lodash.times": "npm:^4.3.9"
-    "@types/node": "npm:^20.19.43"
+    "@types/node": "npm:^26.6.11"
     allure-js-commons: "npm:^3.15.0"
     allure-playwright: "npm:^3.15.0"
     lodash.times: "npm:^4.3.2"
@@ -256,7 +256,7 @@ __metadata:
   dependencies:
     "@allurereport/common-config": "workspace:*"
     "@allurereport/core-api": "workspace:*"
-    "@types/node": "npm:^20.19.43"
+    "@types/node": "npm:^26.6.11"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     "@vitest/snapshot": "npm:^5.1.1"
@@ -274,7 +274,7 @@ __metadata:
   resolution: "@allurereport/monorepo@workspace:."
   dependencies:
     "@playwright/test": "npm:^1.62.1"
-    "@types/node": "npm:^20.19.43"
+    "@types/node": "npm:^26.6.11"
     allure: "workspace:*"
     allure-js-commons: "npm:^3.15.0"
     babel-plugin-prismjs: "npm:^2.1.0"
@@ -295,7 +295,7 @@ __metadata:
     "@allurereport/core-api": "workspace:*"
     "@allurereport/plugin-api": "workspace:*"
     "@allurereport/reader-api": "workspace:*"
-    "@types/node": "npm:^20.19.43"
+    "@types/node": "npm:^26.6.11"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     allure-js-commons: "npm:^3.15.0"
@@ -317,7 +317,7 @@ __metadata:
     "@allurereport/core-api": "workspace:*"
     "@allurereport/plugin-api": "workspace:*"
     "@allurereport/web-allure2": "workspace:*"
-    "@types/node": "npm:^20.19.43"
+    "@types/node": "npm:^26.6.11"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     allure-js-commons: "npm:^3.15.0"
@@ -337,7 +337,7 @@ __metadata:
   dependencies:
     "@allurereport/common-config": "workspace:*"
     "@allurereport/core-api": "workspace:*"
-    "@types/node": "npm:^20.19.43"
+    "@types/node": "npm:^26.6.11"
     "@types/tar-stream": "npm:^3.1.4"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
@@ -366,7 +366,7 @@ __metadata:
     "@allurereport/web-commons": "workspace:*"
     "@types/d3-shape": "npm:^3.1.8"
     "@types/markdown-it": "npm:^14.2.0"
-    "@types/node": "npm:^20.19.43"
+    "@types/node": "npm:^26.6.11"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     allure-js-commons: "npm:^3.15.0"
@@ -396,7 +396,7 @@ __metadata:
     "@allurereport/web-commons": "workspace:*"
     "@types/d3-shape": "npm:^3.1.8"
     "@types/markdown-it": "npm:^14.2.0"
-    "@types/node": "npm:^20.19.43"
+    "@types/node": "npm:^26.6.11"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     allure-js-commons: "npm:^3.15.0"
@@ -420,7 +420,7 @@ __metadata:
     "@allurereport/core-api": "workspace:*"
     "@allurereport/plugin-api": "workspace:*"
     "@marcbachmann/cel-js": "npm:^8.0.0"
-    "@types/node": "npm:^20.19.43"
+    "@types/node": "npm:^26.6.11"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     allure-js-commons: "npm:^3.15.0"
@@ -444,7 +444,7 @@ __metadata:
     "@allurereport/web-commons": "workspace:*"
     "@allurereport/web-dashboard": "workspace:*"
     "@types/d3-shape": "npm:^3.1.8"
-    "@types/node": "npm:^20.19.43"
+    "@types/node": "npm:^26.6.11"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     allure-js-commons: "npm:^3.15.0"
@@ -467,7 +467,7 @@ __metadata:
     "@allurereport/core-api": "workspace:*"
     "@allurereport/plugin-api": "workspace:*"
     "@faker-js/faker": "npm:^10.6.0"
-    "@types/node": "npm:^20.19.43"
+    "@types/node": "npm:^26.6.11"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     allure-js-commons: "npm:^3.15.0"
@@ -488,7 +488,7 @@ __metadata:
     "@allurereport/common-config": "workspace:*"
     "@allurereport/core-api": "workspace:*"
     "@allurereport/plugin-api": "workspace:*"
-    "@types/node": "npm:^20.19.43"
+    "@types/node": "npm:^26.6.11"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     "@vitest/snapshot": "npm:^5.1.1"
@@ -511,7 +511,7 @@ __metadata:
     "@allurereport/core-api": "workspace:*"
     "@allurereport/plugin-api": "workspace:*"
     "@types/mjml": "npm:^5"
-    "@types/node": "npm:^20.19.43"
+    "@types/node": "npm:^26.6.11"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     allure-js-commons: "npm:^3.15.0"
@@ -532,7 +532,7 @@ __metadata:
     "@allurereport/common-config": "workspace:*"
     "@allurereport/core-api": "workspace:*"
     "@allurereport/plugin-api": "workspace:*"
-    "@types/node": "npm:^20.19.43"
+    "@types/node": "npm:^26.6.11"
     "@vitest/runner": "npm:^4.1.12"
     allure-js-commons: "npm:^3.15.0"
     allure-vitest: "npm:^3.15.0"
@@ -551,7 +551,7 @@ __metadata:
     "@allurereport/common-config": "workspace:*"
     "@allurereport/core-api": "workspace:*"
     "@allurereport/plugin-api": "workspace:*"
-    "@types/node": "npm:^20.19.43"
+    "@types/node": "npm:^26.6.11"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     "@vitest/snapshot": "npm:^5.1.1"
@@ -573,7 +573,7 @@ __metadata:
     "@allurereport/common-config": "workspace:*"
     "@allurereport/plugin-api": "workspace:*"
     "@allurereport/static-server": "workspace:*"
-    "@types/node": "npm:^20.19.43"
+    "@types/node": "npm:^26.6.11"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     "@vitest/snapshot": "npm:^5.1.1"
@@ -594,7 +594,7 @@ __metadata:
     "@allurereport/common-config": "workspace:*"
     "@allurereport/core-api": "workspace:*"
     "@allurereport/plugin-api": "workspace:*"
-    "@types/node": "npm:^20.19.43"
+    "@types/node": "npm:^26.6.11"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     allure-js-commons: "npm:^3.15.0"
@@ -613,7 +613,7 @@ __metadata:
   dependencies:
     "@allurereport/common-config": "workspace:*"
     "@allurereport/core": "workspace:*"
-    "@types/node": "npm:^20.19.43"
+    "@types/node": "npm:^26.6.11"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     "@vitest/snapshot": "npm:^5.1.1"
@@ -634,7 +634,7 @@ __metadata:
     "@allurereport/common-config": "workspace:*"
     "@allurereport/core-api": "workspace:*"
     "@allurereport/plugin-api": "workspace:*"
-    "@types/node": "npm:^20.19.43"
+    "@types/node": "npm:^26.6.11"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     allure-js-commons: "npm:^3.15.0"
@@ -654,7 +654,7 @@ __metadata:
     "@allurereport/common-config": "workspace:*"
     "@allurereport/core-api": "workspace:*"
     "@allurereport/plugin-api": "workspace:*"
-    "@types/node": "npm:^20.19.43"
+    "@types/node": "npm:^26.6.11"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     allure-js-commons: "npm:^3.15.0"
@@ -676,7 +676,7 @@ __metadata:
     "@allurereport/core-api": "workspace:*"
     "@allurereport/plugin-api": "workspace:*"
     "@types/mime-types": "npm:^3.0.1"
-    "@types/node": "npm:^20.19.43"
+    "@types/node": "npm:^26.6.11"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     allure-js-commons: "npm:^3.15.0"
@@ -701,7 +701,7 @@ __metadata:
     "@allurereport/plugin-api": "workspace:*"
     "@allurereport/reader-api": "workspace:*"
     "@types/archiver": "npm:^6.0.3"
-    "@types/node": "npm:^20.19.43"
+    "@types/node": "npm:^26.6.11"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     allure-js-commons: "npm:^3.15.0"
@@ -726,7 +726,7 @@ __metadata:
     "@allurereport/core-api": "workspace:*"
     "@allurereport/plugin-api": "workspace:*"
     "@types/lodash-es": "npm:^4"
-    "@types/node": "npm:^20.19.43"
+    "@types/node": "npm:^26.6.11"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     "@vitest/snapshot": "npm:^5.1.1"
@@ -753,7 +753,7 @@ __metadata:
     "@allurereport/common-config": "workspace:*"
     "@allurereport/directory-watcher": "workspace:*"
     "@playwright/test": "npm:^1.62.1"
-    "@types/node": "npm:^20.19.43"
+    "@types/node": "npm:^26.6.11"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     "@vitest/snapshot": "npm:^5.1.1"
@@ -780,7 +780,7 @@ __metadata:
     "@allurereport/core-api": "workspace:*"
     "@allurereport/plugin-api": "workspace:*"
     "@allurereport/web-summary": "workspace:*"
-    "@types/node": "npm:^20.19.43"
+    "@types/node": "npm:^26.6.11"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     allure-js-commons: "npm:^3.15.0"
@@ -812,7 +812,7 @@ __metadata:
     "@types/d3-scale-chromatic": "npm:^3.1.0"
     "@types/d3-selection": "npm:^3.0.11"
     "@types/d3-shape": "npm:^3.1.8"
-    "@types/node": "npm:^24.12.2"
+    "@types/node": "npm:^26.6.11"
     allure-js-commons: "npm:^3.15.0"
     allure-playwright: "npm:^3.15.0"
     autoprefixer: "npm:^10.7.1"
@@ -867,7 +867,7 @@ __metadata:
     "@types/babel__core": "npm:^7.20.5"
     "@types/d3-shape": "npm:^3.1.8"
     "@types/md5": "npm:^2.3.6"
-    "@types/node": "npm:^20.19.43"
+    "@types/node": "npm:^26.6.11"
     "@types/prismjs": "npm:^1.26.6"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
@@ -928,7 +928,7 @@ __metadata:
     "@types/babel__core": "npm:^7.20.5"
     "@types/d3-shape": "npm:^3.1.8"
     "@types/md5": "npm:^2.3.6"
-    "@types/node": "npm:^20.19.43"
+    "@types/node": "npm:^26.6.11"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     "@vitest/snapshot": "npm:^5.1.1"
@@ -1058,7 +1058,7 @@ __metadata:
     "@types/lodash": "npm:^4"
     "@types/markdown-it": "npm:^14.2.0"
     "@types/md5": "npm:^2.3.6"
-    "@types/node": "npm:^20.19.43"
+    "@types/node": "npm:^26.6.11"
     "@types/postcss-import": "npm:^14.0.3"
     "@types/prismjs": "npm:^1.26.6"
     "@types/sortablejs": "npm:^1.15.9"
@@ -1134,7 +1134,7 @@ __metadata:
     "@types/babel__core": "npm:^7.20.5"
     "@types/d3-shape": "npm:^3.1.8"
     "@types/diff": "npm:^7"
-    "@types/node": "npm:^20.19.43"
+    "@types/node": "npm:^26.6.11"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     "@vitest/snapshot": "npm:^5.1.1"
@@ -1186,7 +1186,7 @@ __metadata:
     "@preact/signals": "npm:^2.6.1"
     "@types/babel__core": "npm:^7.20.5"
     "@types/md5": "npm:^2.3.6"
-    "@types/node": "npm:^20.19.43"
+    "@types/node": "npm:^26.6.11"
     autoprefixer: "npm:^10.7.1"
     babel-loader: "npm:^10.1.1"
     clsx: "npm:^2.1.1"
@@ -7234,21 +7234,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/node@npm:^20.19.43":
-  version: 20.19.43
-  resolution: "@types/node@npm:20.19.43"
+"@types/node@npm:^26.6.11":
+  version: 26.6.11
+  resolution: "@types/node@npm:26.6.11"
   dependencies:
-    undici-types: "npm:~6.21.0"
-  checksum: 10c0/9bcec3b5295bdd77ff0b44a528a69f7e22028c347507ba2c69be47ec84e30299f45043b222e9c86c510e138c9c53b2419dd5cd34920602a4a5a381c288075318
-  languageName: node
-  linkType: hard
-
-"@types/node@npm:^24.12.2":
-  version: 24.13.3
-  resolution: "@types/node@npm:24.13.3"
-  dependencies:
-    undici-types: "npm:~7.18.0"
-  checksum: 10c0/a5bc08f49b9581dcdca90e02cd77197a3c799840807664942e5cd5161a553d4d2ae8064f7e3294410d748d7d098b5c1848be7fa50c06f29c4193ab16be4e59eb
+    undici-types: "npm:~8.9.0"
+  checksum: 10c0/9771f1140557ee98f65de05fdc50a4da8d0e602bbbedf206b41f679f95fb52c9a39d854ad813dc3e4f1fb9a4c22f1b4d324607eb299670c515d3ab093701e815
   languageName: node
   linkType: hard
 
@@ -8125,7 +8116,7 @@ __metadata:
     "@allurereport/reader-api": "workspace:*"
     "@allurereport/service": "workspace:*"
     "@allurereport/static-server": "workspace:*"
-    "@types/node": "npm:^20.19.43"
+    "@types/node": "npm:^26.6.11"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     "@vitest/snapshot": "npm:^5.1.1"
@@ -16315,7 +16306,7 @@ __metadata:
     "@allurereport/plugin-awesome": "workspace:*"
     "@allurereport/plugin-csv": "workspace:*"
     "@allurereport/plugin-mail": "workspace:*"
-    "@types/node": "npm:^20.19.43"
+    "@types/node": "npm:^26.6.11"
     "@vitest/runner": "npm:^4.1.12"
     allure: "workspace:*"
     allure-js-commons: "npm:^3.15.0"
@@ -17574,17 +17565,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"undici-types@npm:~6.21.0":
-  version: 6.21.0
-  resolution: "undici-types@npm:6.21.0"
-  checksum: 10c0/c01ed51829b10aa72fc3ce64b747f8e74ae9b60eafa19a7b46ef624403508a54c526ffab06a14a26b3120d055e1104d7abe7c9017e83ced038ea5cf52f8d5e04
-  languageName: node
-  linkType: hard
-
-"undici-types@npm:~7.18.0":
-  version: 7.18.2
-  resolution: "undici-types@npm:7.18.2"
-  checksum: 10c0/85a79189113a238959d7a647368e4f7c5559c3a404ebdb8fc4488145ce9426fcd82252a844a302798dfc0e37e6fb178ff481ed03bc4caf634c5757d9ef43521d
+"undici-types@npm:~8.9.0":
+  version: 8.9.0
+  resolution: "undici-types@npm:8.9.0"
+  checksum: 10c0/51c712c20c087368f62c6fc0f2bc49fa76bfe5dec28ff01584bb677ff29b0622569783c02d43e151143808c48c0503f804093bd2c491b10f2a830138034cb451
   languageName: node
   linkType: hard
 
