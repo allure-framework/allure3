@@ -53,7 +53,7 @@ jobs:
         with:
           yarn-hardened-mode: "0"
           save-cache: ${{ matrix.os != 'ubuntu-latest' }}
-      - parallel:
+      - parallel: &install-browsers
           - name: Install Playwright browsers
             timeout-minutes: 5
             run: yarn playwright install chromium firefox webkit
@@ -109,19 +109,12 @@ jobs:
         id: build
         with:
           yarn-hardened-mode: "0"
-      - parallel:
-          - name: Install Playwright browsers
-            timeout-minutes: 5
-            run: yarn playwright install chromium firefox webkit
-          - name: Install playwright dependencies for e2e
-            timeout-minutes: ${{ runner.os == 'Windows' && 15 || 5 }}
-            run: yarn playwright install-deps
+      - parallel: *install-browsers
       - name: Run tests
         shell: bash
         run: |
           yarn allure run \
             --config=./allurerc.mjs \
-            --environment=${{ matrix.os }} \
             --dump=allure-results-e2e-${{ matrix.os }}-${{ matrix.shard }} \
             -- \
             yarn vp run -v --filter @allurereport/e2e vp:test --shard "${{ matrix.shard }}/${{ matrix.shardTotal }}"
