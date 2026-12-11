@@ -21,12 +21,8 @@ concurrency:
 
 jobs:
   lint:
-    name: Build and lint on ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    strategy: &matrix-strategy
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+    name: Build and lint
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -36,17 +32,18 @@ jobs:
           save-cache: "true"
       - parallel:
         - name: Run version consistency check
-          if: ${{ matrix.os == 'ubuntu-latest' }}
           run: yarn check:dependencies
         - name: Check formatting, typed lint and production types
-          if: ${{ matrix.os == 'ubuntu-latest' }}
           run: yarn verify
 
   test-packages:
     needs: lint
     name: Package tests on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    strategy: *matrix-strategy
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
       - name: Checkout project
         uses: actions/checkout@v7
@@ -55,6 +52,7 @@ jobs:
         id: build
         with:
           yarn-hardened-mode: "0"
+          save-cache: ${{ matrix.os != 'ubuntu-latest' }}
       - parallel:
           - name: Install Playwright browsers
             timeout-minutes: 5
@@ -96,15 +94,13 @@ jobs:
 
   test-e2e:
     needs: lint
-    name: E2E tests on ${{ matrix.os }} ${{ matrix.shard }}/2
-    runs-on: ${{ matrix.os }}
-    env:
-      SHARDS_TOTAL: "2"
+    name: E2E tests on ${{ matrix.shard }}/${{ matrix.shardTotal }}
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
         shard: [1, 2]
+        shardTotal: [2]
     steps:
       - name: Checkout project
         uses: actions/checkout@v7
@@ -128,7 +124,7 @@ jobs:
             --environment=${{ matrix.os }} \
             --dump=allure-results-e2e-${{ matrix.os }}-${{ matrix.shard }} \
             -- \
-            yarn vp run -v --filter @allurereport/e2e vp:test --shard "${{ matrix.shard }}/${SHARDS_TOTAL}"
+            yarn vp run -v --filter @allurereport/e2e vp:test --shard "${{ matrix.shard }}/${{ matrix.shardTotal }}"
       - name: Upload test results
         timeout-minutes: 10
         uses: actions/upload-artifact@v7
