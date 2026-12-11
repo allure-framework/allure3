@@ -100,7 +100,7 @@ jobs:
 
   test-e2e:
     needs: lint
-    name: E2E tests on ${{ matrix.shard }}/${{ matrix.shardTotal }}
+    name: E2E tests ${{ matrix.shard }}/${{ matrix.shardTotal }}
     runs-on: ubuntu-latest
     env: *test-env
     strategy:
