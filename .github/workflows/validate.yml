@@ -40,6 +40,12 @@ jobs:
     needs: lint
     name: Package tests on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    env: &test-env
+      ALLURE_TESTOPS_ENABLED: "false"
+      ALLURE_SKIP_MUTED_TESTS: "true"
+      ALLURE_TOKEN: ${{ secrets.ALLURE_TOKEN }}
+      ALLURE_PROJECT_ID: ${{ secrets.ALLURE_PROJECT_ID }}
+      ALLURE_ENDPOINT: ${{ secrets.ALLURE_ENDPOINT }}
     strategy:
       fail-fast: false
       matrix:
@@ -64,7 +70,6 @@ jobs:
         shell: bash
         env:
           ENABLE_COVERAGE: ${{ matrix.os == 'ubuntu-latest' && 'true' || 'false' }}
-          ALLURE_SKIP_MUTED_TESTS: "true"
         run: |
           yarn allure run \
             --config=./allurerc.mjs \
@@ -97,6 +102,7 @@ jobs:
     needs: lint
     name: E2E tests on ${{ matrix.shard }}/${{ matrix.shardTotal }}
     runs-on: ubuntu-latest
+    env: *test-env
     strategy:
       fail-fast: false
       matrix:
@@ -113,8 +119,6 @@ jobs:
       - parallel: *install-browsers
       - name: Run tests
         shell: bash
-        env:
-          ALLURE_SKIP_MUTED_TESTS: "true"
         run: |
           yarn allure run \
             --config=./allurerc.mjs \
