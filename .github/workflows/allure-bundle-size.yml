@@ -89,7 +89,7 @@ jobs:
           trap 'git worktree remove --force "$base_worktree"; rmdir "$worktree_dir"' EXIT
           (
             cd "$base_worktree"
-            YARN_ENABLE_HARDENED_MODE=1 yarn install --immutable --immutable-cache --check-cache
+            YARN_ENABLE_HARDENED_MODE=1 yarn install --immutable
             yarn build
           )
           node ./scripts/allure-bundle-size.mjs --repo-root "$base_worktree" \

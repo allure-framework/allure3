@@ -21,9 +21,9 @@ __metadata:
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     "@vitest/snapshot": "npm:^5.1.1"
-    allure-js-commons: "npm:^3.15.0"
+    allure-js-commons: "npm:^3.16.0"
     allure-tinybench: "npm:^3.15.0"
-    allure-vitest: "npm:^3.15.0"
+    allure-vitest: "npm:^3.16.0"
     rimraf: "npm:^6.1.3"
     tinybench: "npm:6.2.3"
     tslib: "npm:^2.7.0"
@@ -46,8 +46,8 @@ __metadata:
     "@types/node": "npm:^20.19.43"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
-    allure-js-commons: "npm:^3.15.0"
-    allure-vitest: "npm:^3.15.0"
+    allure-js-commons: "npm:^3.16.0"
+    allure-vitest: "npm:^3.16.0"
     d3-shape: "npm:^3.2.0"
     rimraf: "npm:^6.1.3"
     tslib: "npm:^2.7.0"
@@ -69,8 +69,8 @@ __metadata:
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     "@vitest/snapshot": "npm:^5.1.1"
-    allure-js-commons: "npm:^3.15.0"
-    allure-vitest: "npm:^3.15.0"
+    allure-js-commons: "npm:^3.16.0"
+    allure-vitest: "npm:^3.16.0"
     axios: "npm:^1.20.0"
     glob: "npm:^15.0.0"
     rimraf: "npm:^6.1.3"
@@ -91,8 +91,8 @@ __metadata:
     "@types/node": "npm:^20.19.43"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
-    allure-js-commons: "npm:^3.15.0"
-    allure-vitest: "npm:^3.15.0"
+    allure-js-commons: "npm:^3.16.0"
+    allure-vitest: "npm:^3.16.0"
     lodash.debounce: "npm:^4.0.8"
     rimraf: "npm:^6.1.3"
     tslib: "npm:^2.7.0"
@@ -112,8 +112,8 @@ __metadata:
     "@types/node": "npm:^20.19.43"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
-    allure-js-commons: "npm:^3.15.0"
-    allure-vitest: "npm:^3.15.0"
+    allure-js-commons: "npm:^3.16.0"
+    allure-vitest: "npm:^3.16.0"
     glob: "npm:^15.0.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
@@ -139,8 +139,8 @@ __metadata:
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     "@vitest/snapshot": "npm:^5.1.1"
-    allure-js-commons: "npm:^3.15.0"
-    allure-vitest: "npm:^3.15.0"
+    allure-js-commons: "npm:^3.16.0"
+    allure-vitest: "npm:^3.16.0"
     d3-shape: "npm:^3.2.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
@@ -183,9 +183,9 @@ __metadata:
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     "@vitest/snapshot": "npm:^5.1.1"
-    allure-js-commons: "npm:^3.15.0"
+    allure-js-commons: "npm:^3.16.0"
     allure-node-performance: "npm:^3.15.0"
-    allure-vitest: "npm:^3.15.0"
+    allure-vitest: "npm:^3.16.0"
     axios: "npm:^1.20.0"
     glob: "npm:^15.0.0"
     handlebars: "npm:^4.7.10"
@@ -212,8 +212,8 @@ __metadata:
     "@types/node": "npm:^20.19.43"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
-    allure-js-commons: "npm:^3.15.0"
-    allure-vitest: "npm:^3.15.0"
+    allure-js-commons: "npm:^3.16.0"
+    allure-vitest: "npm:^3.16.0"
     chokidar: "npm:^5.0.0"
     rimraf: "npm:^6.1.3"
     ts-node: "npm:^10.9.2"
@@ -242,8 +242,8 @@ __metadata:
     "@playwright/test": "npm:^1.62.1"
     "@types/lodash.times": "npm:^4.3.9"
     "@types/node": "npm:^20.19.43"
-    allure-js-commons: "npm:^3.15.0"
-    allure-playwright: "npm:^3.15.0"
+    allure-js-commons: "npm:^3.16.0"
+    allure-playwright: "npm:^3.16.0"
     lodash.times: "npm:^4.3.2"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
@@ -260,7 +260,7 @@ __metadata:
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     "@vitest/snapshot": "npm:^5.1.1"
-    allure-vitest: "npm:^3.15.0"
+    allure-vitest: "npm:^3.16.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
     vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
@@ -276,7 +276,7 @@ __metadata:
     "@playwright/test": "npm:^1.62.1"
     "@types/node": "npm:^20.19.43"
     allure: "workspace:*"
-    allure-js-commons: "npm:^3.15.0"
+    allure-js-commons: "npm:^3.16.0"
     babel-plugin-prismjs: "npm:^2.1.0"
     lefthook: "npm:^2.2.2"
     rimraf: "npm:^6.1.3"
@@ -298,8 +298,8 @@ __metadata:
     "@types/node": "npm:^20.19.43"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
-    allure-js-commons: "npm:^3.15.0"
-    allure-vitest: "npm:^3.15.0"
+    allure-js-commons: "npm:^3.16.0"
+    allure-vitest: "npm:^3.16.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
     vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
@@ -320,8 +320,8 @@ __metadata:
     "@types/node": "npm:^20.19.43"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
-    allure-js-commons: "npm:^3.15.0"
-    allure-vitest: "npm:^3.15.0"
+    allure-js-commons: "npm:^3.16.0"
+    allure-vitest: "npm:^3.16.0"
     handlebars: "npm:^4.7.10"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
@@ -342,8 +342,8 @@ __metadata:
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     "@vitest/snapshot": "npm:^5.1.1"
-    allure-js-commons: "npm:^3.15.0"
-    allure-vitest: "npm:^3.15.0"
+    allure-js-commons: "npm:^3.16.0"
+    allure-vitest: "npm:^3.16.0"
     rimraf: "npm:^6.1.3"
     tar-stream: "npm:3.1.7"
     typescript: "npm:^5.9.3"
@@ -369,8 +369,8 @@ __metadata:
     "@types/node": "npm:^20.19.43"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
-    allure-js-commons: "npm:^3.15.0"
-    allure-vitest: "npm:^3.15.0"
+    allure-js-commons: "npm:^3.16.0"
+    allure-vitest: "npm:^3.16.0"
     d3-shape: "npm:^3.2.0"
     handlebars: "npm:^4.7.10"
     markdown-it: "npm:^15.0.3"
@@ -399,8 +399,8 @@ __metadata:
     "@types/node": "npm:^20.19.43"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
-    allure-js-commons: "npm:^3.15.0"
-    allure-vitest: "npm:^3.15.0"
+    allure-js-commons: "npm:^3.16.0"
+    allure-vitest: "npm:^3.16.0"
     d3-shape: "npm:^3.2.0"
     handlebars: "npm:^4.7.10"
     markdown-it: "npm:^15.0.3"
@@ -423,8 +423,8 @@ __metadata:
     "@types/node": "npm:^20.19.43"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
-    allure-js-commons: "npm:^3.15.0"
-    allure-vitest: "npm:^3.15.0"
+    allure-js-commons: "npm:^3.16.0"
+    allure-vitest: "npm:^3.16.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
     vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
@@ -447,8 +447,8 @@ __metadata:
     "@types/node": "npm:^20.19.43"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
-    allure-js-commons: "npm:^3.15.0"
-    allure-vitest: "npm:^3.15.0"
+    allure-js-commons: "npm:^3.16.0"
+    allure-vitest: "npm:^3.16.0"
     d3-shape: "npm:^3.2.0"
     handlebars: "npm:^4.7.10"
     rimraf: "npm:^6.1.3"
@@ -470,8 +470,8 @@ __metadata:
     "@types/node": "npm:^20.19.43"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
-    allure-js-commons: "npm:^3.15.0"
-    allure-vitest: "npm:^3.15.0"
+    allure-js-commons: "npm:^3.16.0"
+    allure-vitest: "npm:^3.16.0"
     axios: "npm:^1.20.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
@@ -492,8 +492,8 @@ __metadata:
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     "@vitest/snapshot": "npm:^5.1.1"
-    allure-js-commons: "npm:^3.15.0"
-    allure-vitest: "npm:^3.15.0"
+    allure-js-commons: "npm:^3.16.0"
+    allure-vitest: "npm:^3.16.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
     vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
@@ -514,8 +514,8 @@ __metadata:
     "@types/node": "npm:^20.19.43"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
-    allure-js-commons: "npm:^3.15.0"
-    allure-vitest: "npm:^3.15.0"
+    allure-js-commons: "npm:^3.16.0"
+    allure-vitest: "npm:^3.16.0"
     mjml: "npm:^5.4.1"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
@@ -534,8 +534,8 @@ __metadata:
     "@allurereport/plugin-api": "workspace:*"
     "@types/node": "npm:^20.19.43"
     "@vitest/runner": "npm:^4.1.12"
-    allure-js-commons: "npm:^3.15.0"
-    allure-vitest: "npm:^3.15.0"
+    allure-js-commons: "npm:^3.16.0"
+    allure-vitest: "npm:^3.16.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
     vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
@@ -555,8 +555,8 @@ __metadata:
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     "@vitest/snapshot": "npm:^5.1.1"
-    allure-js-commons: "npm:^3.15.0"
-    allure-vitest: "npm:^3.15.0"
+    allure-js-commons: "npm:^3.16.0"
+    allure-vitest: "npm:^3.16.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
     vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
@@ -577,8 +577,8 @@ __metadata:
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     "@vitest/snapshot": "npm:^5.1.1"
-    allure-js-commons: "npm:^3.15.0"
-    allure-vitest: "npm:^3.15.0"
+    allure-js-commons: "npm:^3.16.0"
+    allure-vitest: "npm:^3.16.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
     vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
@@ -597,8 +597,8 @@ __metadata:
     "@types/node": "npm:^20.19.43"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
-    allure-js-commons: "npm:^3.15.0"
-    allure-vitest: "npm:^3.15.0"
+    allure-js-commons: "npm:^3.16.0"
+    allure-vitest: "npm:^3.16.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
     vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
@@ -617,8 +617,8 @@ __metadata:
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     "@vitest/snapshot": "npm:^5.1.1"
-    allure-js-commons: "npm:^3.15.0"
-    allure-vitest: "npm:^3.15.0"
+    allure-js-commons: "npm:^3.16.0"
+    allure-vitest: "npm:^3.16.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
     vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
@@ -637,8 +637,8 @@ __metadata:
     "@types/node": "npm:^20.19.43"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
-    allure-js-commons: "npm:^3.15.0"
-    allure-vitest: "npm:^3.15.0"
+    allure-js-commons: "npm:^3.16.0"
+    allure-vitest: "npm:^3.16.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
     vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
@@ -657,8 +657,8 @@ __metadata:
     "@types/node": "npm:^20.19.43"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
-    allure-js-commons: "npm:^3.15.0"
-    allure-vitest: "npm:^3.15.0"
+    allure-js-commons: "npm:^3.16.0"
+    allure-vitest: "npm:^3.16.0"
     axios: "npm:^1.20.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
@@ -679,8 +679,8 @@ __metadata:
     "@types/node": "npm:^20.19.43"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
-    allure-js-commons: "npm:^3.15.0"
-    allure-vitest: "npm:^3.15.0"
+    allure-js-commons: "npm:^3.16.0"
+    allure-vitest: "npm:^3.16.0"
     mime-types: "npm:^3.0.2"
     rimraf: "npm:^6.1.3"
     ts-node: "npm:^10.9.2"
@@ -704,8 +704,8 @@ __metadata:
     "@types/node": "npm:^20.19.43"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
-    allure-js-commons: "npm:^3.15.0"
-    allure-vitest: "npm:^3.15.0"
+    allure-js-commons: "npm:^3.16.0"
+    allure-vitest: "npm:^3.16.0"
     archiver: "npm:^7.0.1"
     fast-xml-parser: "npm:^5.11.1"
     rimraf: "npm:^6.1.3"
@@ -730,8 +730,8 @@ __metadata:
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     "@vitest/snapshot": "npm:^5.1.1"
-    allure-js-commons: "npm:^3.15.0"
-    allure-vitest: "npm:^3.15.0"
+    allure-js-commons: "npm:^3.16.0"
+    allure-vitest: "npm:^3.16.0"
     axios: "npm:^1.20.0"
     form-data: "npm:^4.0.6"
     lodash-es: "npm:^4.18.1"
@@ -757,9 +757,9 @@ __metadata:
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     "@vitest/snapshot": "npm:^5.1.1"
-    allure-js-commons: "npm:^3.15.0"
-    allure-playwright: "npm:^3.15.0"
-    allure-vitest: "npm:^3.15.0"
+    allure-js-commons: "npm:^3.16.0"
+    allure-playwright: "npm:^3.16.0"
+    allure-vitest: "npm:^3.16.0"
     axios: "npm:^1.20.0"
     get-port: "npm:^7.1.0"
     npm-run-all2: "npm:^9.0.4"
@@ -783,8 +783,8 @@ __metadata:
     "@types/node": "npm:^20.19.43"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
-    allure-js-commons: "npm:^3.15.0"
-    allure-vitest: "npm:^3.15.0"
+    allure-js-commons: "npm:^3.16.0"
+    allure-vitest: "npm:^3.16.0"
     handlebars: "npm:^4.7.10"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
@@ -813,8 +813,8 @@ __metadata:
     "@types/d3-selection": "npm:^3.0.11"
     "@types/d3-shape": "npm:^3.1.8"
     "@types/node": "npm:^24.12.2"
-    allure-js-commons: "npm:^3.15.0"
-    allure-playwright: "npm:^3.15.0"
+    allure-js-commons: "npm:^3.16.0"
+    allure-playwright: "npm:^3.16.0"
     autoprefixer: "npm:^10.7.1"
     axe-core: "npm:^4.14.0"
     d3-array: "npm:^3.2.4"
@@ -872,8 +872,8 @@ __metadata:
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     "@vitest/snapshot": "npm:^5.1.1"
-    allure-js-commons: "npm:^3.15.0"
-    allure-vitest: "npm:^3.15.0"
+    allure-js-commons: "npm:^3.16.0"
+    allure-vitest: "npm:^3.16.0"
     autoprefixer: "npm:^10.7.1"
     babel-loader: "npm:^10.1.1"
     babel-plugin-prismjs: "npm:^2.1.0"
@@ -932,8 +932,8 @@ __metadata:
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     "@vitest/snapshot": "npm:^5.1.1"
-    allure-js-commons: "npm:^3.15.0"
-    allure-vitest: "npm:^3.15.0"
+    allure-js-commons: "npm:^3.16.0"
+    allure-vitest: "npm:^3.16.0"
     autoprefixer: "npm:^10.7.1"
     babel-loader: "npm:^10.1.1"
     clsx: "npm:^2.1.1"
@@ -981,8 +981,8 @@ __metadata:
     "@types/d3-shape": "npm:^3.1.8"
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
-    allure-js-commons: "npm:^3.15.0"
-    allure-vitest: "npm:^3.15.0"
+    allure-js-commons: "npm:^3.16.0"
+    allure-vitest: "npm:^3.16.0"
     ansi-to-html: "npm:^0.7.2"
     d3-interpolate: "npm:^3.0.1"
     d3-scale: "npm:^4.0.2"
@@ -1065,8 +1065,8 @@ __metadata:
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     "@vitest/snapshot": "npm:^5.1.1"
-    allure-js-commons: "npm:^3.15.0"
-    allure-vitest: "npm:^3.15.0"
+    allure-js-commons: "npm:^3.16.0"
+    allure-vitest: "npm:^3.16.0"
     autoprefixer: "npm:^10.7.1"
     babel-plugin-prismjs: "npm:^2.1.0"
     clsx: "npm:^2.1.1"
@@ -1138,8 +1138,8 @@ __metadata:
     "@vitest/coverage-istanbul": "npm:^5.1.1"
     "@vitest/runner": "npm:^4.1.12"
     "@vitest/snapshot": "npm:^5.1.1"
-    allure-js-commons: "npm:^3.15.0"
-    allure-vitest: "npm:^3.15.0"
+    allure-js-commons: "npm:^3.16.0"
+    allure-vitest: "npm:^3.16.0"
     autoprefixer: "npm:^10.7.1"
     babel-loader: "npm:^10.1.1"
     babel-plugin-prismjs: "npm:^2.1.0"
@@ -6483,7 +6483,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@testing-library/user-event@npm:^14.5.1, @testing-library/user-event@npm:^14.6.12, @testing-library/user-event@npm:^14.6.3":
+"@testing-library/user-event@npm:^14.5.1, @testing-library/user-event@npm:^14.6.3":
+  version: 14.6.8
+  resolution: "@testing-library/user-event@npm:14.6.8"
+  peerDependencies:
+    "@testing-library/dom": ">=7.21.4"
+  checksum: 10c0/374bbf9f477fdc278f4bf56d6a27f88b1801c90cce9dffc414777dbf33fb1e421efc7341ee169cb286435bb742076a7899bb463c9927d2acca95aafaa5324820
+  languageName: node
+  linkType: hard
+
+"@testing-library/user-event@npm:^14.6.12":
   version: 14.6.14
   resolution: "@testing-library/user-event@npm:14.6.14"
   peerDependencies:
@@ -7032,7 +7041,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/estree@npm:*, @types/estree@npm:^1.0.0, @types/estree@npm:^1.0.11, @types/estree@npm:^1.0.8":
+"@types/estree@npm:*, @types/estree@npm:^1.0.0, @types/estree@npm:^1.0.8":
+  version: 1.0.9
+  resolution: "@types/estree@npm:1.0.9"
+  checksum: 10c0/3ad3286ca2988cd550dafb8f2ad599c8474868e954fa601a36655bdfefd8039f7c714b8c1c7f2ae219ffbd58bd4660e66fa7479a0120fc02d4777057d4865387
+  languageName: node
+  linkType: hard
+
+"@types/estree@npm:^1.0.11":
   version: 1.0.11
   resolution: "@types/estree@npm:1.0.11"
   checksum: 10c0/1a3f48546509f10e6359eeabaf35e8f033aa0e170e1812348a6e819e8e3d0697b5121efba7fc4b4061ba1da98b74792ce225d52d0f22ed276eea5fdb2c6c71e3
@@ -8037,7 +8053,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"allure-js-commons@npm:3.15.0, allure-js-commons@npm:^3.15.0":
+"allure-js-commons@npm:3.15.0":
   version: 3.15.0
   resolution: "allure-js-commons@npm:3.15.0"
   dependencies:
@@ -8051,6 +8067,20 @@ __metadata:
   languageName: node
   linkType: hard
 
+"allure-js-commons@npm:3.16.0, allure-js-commons@npm:^3.16.0":
+  version: 3.16.0
+  resolution: "allure-js-commons@npm:3.16.0"
+  dependencies:
+    md5: "npm:^2.3.0"
+  peerDependencies:
+    allure-playwright: 3.16.0
+  peerDependenciesMeta:
+    allure-playwright:
+      optional: true
+  checksum: 10c0/489467eef6dd9d0fb9455095f7a54582081bc8fdb9558594e11f61261cc6639be69f2a6f5ff30033bb34136e50adac672b53dd4f3d49b24074de30d2c98fc76b
+  languageName: node
+  linkType: hard
+
 "allure-node-performance@npm:^3.15.0":
   version: 3.15.0
   resolution: "allure-node-performance@npm:3.15.0"
@@ -8060,14 +8090,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"allure-playwright@npm:^3.15.0":
-  version: 3.15.0
-  resolution: "allure-playwright@npm:3.15.0"
+"allure-playwright@npm:^3.16.0":
+  version: 3.16.0
+  resolution: "allure-playwright@npm:3.16.0"
   dependencies:
-    allure-js-commons: "npm:3.15.0"
+    allure-js-commons: "npm:3.16.0"
   peerDependencies:
     "@playwright/test": ">=1.62.0"
-  checksum: 10c0/b1832ab092176c06b55b8a54865a73ce93fa6987c49d54d967e4d2dcaafcc0070c41fe46245f1e972fedbedbf96ecc7676f6303a0fd9b5d568f3c961032ffdd2
+  checksum: 10c0/42f77fa0ce94f587801aab491d7908e09223efa084702c1977c96500cd93965f197585752278c75ec90be6c595fda6d6093d5e82efd2bd8d63fde102746c2137
   languageName: node
   linkType: hard
 
@@ -8082,18 +8112,18 @@ __metadata:
   languageName: node
   linkType: hard
 
-"allure-vitest@npm:^3.15.0":
-  version: 3.15.0
-  resolution: "allure-vitest@npm:3.15.0"
+"allure-vitest@npm:^3.16.0":
+  version: 3.16.0
+  resolution: "allure-vitest@npm:3.16.0"
   dependencies:
-    allure-js-commons: "npm:3.15.0"
+    allure-js-commons: "npm:3.16.0"
   peerDependencies:
     "@vitest/runner": ">=1.3.0"
     vitest: ">=1.3.0"
   peerDependenciesMeta:
     "@vitest/runner":
       optional: true
-  checksum: 10c0/82dab08fd560f995e6da033024c26dd906e1c88706a9fb1fe17f1b5874e2bdc964c2001e4b40d6f91dfc1a96d608015c167bc1d638dbe346168027c855beacc5
+  checksum: 10c0/d6d30ee6a1df9708ca0e14834efbe98617b18c92d3c39f748d296ff74c7913eac99a2bc47165a12edb176b1371ef39cee460df8800677b7ac055cb391c9ea38b
   languageName: node
   linkType: hard
 
@@ -8130,8 +8160,8 @@ __metadata:
     "@vitest/runner": "npm:^4.1.12"
     "@vitest/snapshot": "npm:^5.1.1"
     adm-zip: "npm:0.6.1"
-    allure-js-commons: "npm:^3.15.0"
-    allure-vitest: "npm:^3.15.0"
+    allure-js-commons: "npm:^3.16.0"
+    allure-vitest: "npm:^3.16.0"
     clipanion: "npm:^4.0.0-rc.4"
     glob: "npm:^15.0.0"
     lodash.omit: "npm:^4.18.0"
@@ -16318,8 +16348,8 @@ __metadata:
     "@types/node": "npm:^20.19.43"
     "@vitest/runner": "npm:^4.1.12"
     allure: "workspace:*"
-    allure-js-commons: "npm:^3.15.0"
-    allure-vitest: "npm:^3.15.0"
+    allure-js-commons: "npm:^3.16.0"
+    allure-vitest: "npm:^3.16.0"
     rimraf: "npm:^6.1.3"
     vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
     vite-plus: "npm:^1.8.0"
