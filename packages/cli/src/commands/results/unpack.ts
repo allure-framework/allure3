@@ -1,10 +1,10 @@
 import * as console from "node:console";
 import * as fs from "node:fs/promises";
 import { realpath } from "node:fs/promises";
-import { basename, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 
-import AdmZip from "adm-zip";
 import { Command, Option } from "clipanion";
+import { unzipSync } from "fflate";
 import { green, red } from "yoctocolors";
 
 export class ResultsUnpackCommand extends Command {
@@ -67,8 +67,14 @@ export class ResultsUnpackCommand extends Command {
         console.log(`Extracting ${resolvedPath} to ${outputDir}`);
 
         try {
-          const zip = new AdmZip(resolvedPath);
-          zip.extractAllTo(outputDir, true); // true means overwrite existing files
+          const content = await fs.readFile(resolvedPath);
+          const unzipped = unzipSync(new Uint8Array(content));
+
+          for (const [filename, data] of Object.entries(unzipped)) {
+            const destPath = join(outputDir, filename);
+            await fs.mkdir(dirname(destPath), { recursive: true });
+            await fs.writeFile(destPath, data);
+          }
 
           console.log(green(`Successfully extracted ${basename(resolvedPath)}`));
           successCount++;

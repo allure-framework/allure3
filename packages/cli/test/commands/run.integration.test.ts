@@ -7,8 +7,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
 import { formatProcessLogAttachmentName } from "@allurereport/plugin-agent";
-import AdmZip from "adm-zip";
 import { attachment, epic, feature, label, step, story } from "allure-js-commons";
+import { strFromU8, unzipSync } from "fflate";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vite-plus/test";
 
 import { stopProcessTree, terminationOf } from "../../src/utils/process.js";
@@ -942,8 +942,9 @@ export default class {
 
       await step("verify test, fixture, global and retry attachment bytes survive cleanup", async () => {
         if (mode === "dump") {
-          const zip = new AdmZip(`${dumpPath}.zip`);
-          const attachments = JSON.parse(zip.readAsText("attachments.json")) as Record<
+          const zipContent = await readFile(`${dumpPath}.zip`);
+          const unzipped = unzipSync(new Uint8Array(zipContent));
+          const attachments = JSON.parse(strFromU8(unzipped["attachments.json"])) as Record<
             string,
             { id: string; originalFileName: string; missed?: boolean; used?: boolean }
           >;
@@ -951,7 +952,7 @@ export default class {
             const record = Object.values(attachments).find((entry) => entry.originalFileName === name && entry.used);
             expect(record, name).toBeDefined();
             expect(record?.missed, name).toBe(false);
-            expect(zip.readFile(record!.id)).toEqual(expectedContents[name]);
+            expect(Buffer.from(unzipped[record!.id])).toEqual(expectedContents[name]);
           }
         } else {
           const observed = JSON.parse(await readFile(observedPath, "utf8")) as {
