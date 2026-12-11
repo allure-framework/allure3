@@ -1,4 +1,4 @@
-import { toPosixPath } from "@allurereport/core-api";
+import { gzipReportDataPrefix, toPosixPath } from "@allurereport/core-api";
 
 import { readLocalStorage } from "./storage.js";
 
@@ -46,16 +46,20 @@ export const loadReportData = async (name: string): Promise<string> => {
   });
 };
 
-export const reportDataUrl = async (
+type ReportDataSource = { url: string; compressed?: boolean };
+
+const resolveReportData = async (
   path: string,
   contentType: string = "application/octet-stream",
   params?: { bustCache: boolean },
-) => {
+): Promise<ReportDataSource> => {
   if (globalThis.allureReportData) {
     const [dataKey] = path.split("?");
     const value = await loadReportData(dataKey);
+    const compressed = value.startsWith(gzipReportDataPrefix);
+    const base64 = compressed ? value.slice(gzipReportDataPrefix.length) : value;
 
-    return `data:${contentType};base64,${value}`;
+    return { url: `data:${contentType};base64,${base64}`, compressed };
   }
 
   const baseEl = globalThis.document.head.querySelector("base")?.href ?? "https://localhost";
@@ -71,7 +75,32 @@ export const reportDataUrl = async (
     url.searchParams.set("v", cacheKey);
   }
 
-  return url.toString();
+  return { url: url.toString() };
+};
+
+const fetchReportData = async ({ url, compressed }: ReportDataSource) => {
+  const response = await globalThis.fetch(url);
+  if (!compressed || !response.body) {
+    return response;
+  }
+
+  const stream = response.body.pipeThrough(new DecompressionStream("gzip"));
+  return new Response(stream, { headers: response.headers });
+};
+
+export const reportDataUrl = async (path: string, contentType?: string, params?: { bustCache: boolean }) => {
+  const source = await resolveReportData(path, contentType, params);
+  if (!source.compressed) {
+    return source.url;
+  }
+
+  const blob = await (await fetchReportData(source)).blob();
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
 };
 
 export class ReportFetchError extends Error {
@@ -86,10 +115,10 @@ export class ReportFetchError extends Error {
 export const errorMessageFromUnknown = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 export const fetchReportJsonData = async <T>(path: string, params?: { bustCache: boolean }) => {
-  let url: string;
+  let source: ReportDataSource;
 
   try {
-    url = await reportDataUrl(path, undefined, params);
+    source = await resolveReportData(path, undefined, params);
   } catch {
     // In single-file mode loadReportData throws a plain Error when a key is absent.
     // Convert to ReportFetchError(404) so callers behave the same as in multi-file mode.
@@ -99,10 +128,10 @@ export const fetchReportJsonData = async <T>(path: string, params?: { bustCache:
     );
   }
 
-  const res = await globalThis.fetch(url);
+  const res = await fetchReportData(source);
 
   if (!res.ok) {
-    throw new ReportFetchError(`Failed to fetch ${url}, response status: ${res.status}`, res);
+    throw new ReportFetchError(`Failed to fetch ${source.url}, response status: ${res.status}`, res);
   }
 
   const data = res.json();
@@ -111,9 +140,7 @@ export const fetchReportJsonData = async <T>(path: string, params?: { bustCache:
 };
 
 export const fetchReportAttachment = async (path: string, contentType?: string) => {
-  const url = await reportDataUrl(path, contentType);
-
-  return globalThis.fetch(url);
+  return fetchReportData(await resolveReportData(path, contentType));
 };
 
 export const getReportOptions = <T>() => {
