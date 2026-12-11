@@ -858,9 +858,9 @@ __metadata:
     "@babel/preset-env": "npm:^8.0.2"
     "@babel/preset-typescript": "npm:^7.27.1"
     "@floating-ui/dom": "npm:^1.8.0"
-    "@preact/compat": "npm:^18.3.1"
+    "@preact/compat": "npm:^18.3.2"
     "@preact/preset-vite": "npm:^2.10.4"
-    "@preact/signals": "npm:^2.6.1"
+    "@preact/signals": "npm:^2.11.4"
     "@testing-library/jest-dom": "npm:^6.9.1"
     "@testing-library/preact": "npm:^3.2.4"
     "@testing-library/user-event": "npm:^14.5.1"
@@ -889,7 +889,7 @@ __metadata:
     md5: "npm:^2.3.0"
     npm-run-all2: "npm:^9.0.4"
     postcss: "npm:^8.5.25"
-    preact: "npm:^10.29.8"
+    preact: "npm:^11.3.0"
     prismjs: "npm:^1.30.0"
     rimraf: "npm:^6.1.3"
     sass: "npm:^1.108.2"
@@ -923,7 +923,7 @@ __metadata:
     "@babel/preset-env": "npm:^8.0.2"
     "@babel/preset-typescript": "npm:^7.27.1"
     "@floating-ui/dom": "npm:^1.8.0"
-    "@preact/signals": "npm:^2.6.1"
+    "@preact/signals": "npm:^2.11.4"
     "@testing-library/preact": "npm:^3.2.4"
     "@types/babel__core": "npm:^7.20.5"
     "@types/d3-shape": "npm:^3.1.8"
@@ -948,7 +948,7 @@ __metadata:
     md5: "npm:^2.3.0"
     npm-run-all2: "npm:^9.0.4"
     postcss: "npm:^8.5.25"
-    preact: "npm:^10.29.8"
+    preact: "npm:^11.3.0"
     rimraf: "npm:^6.1.3"
     sass: "npm:^1.108.2"
     sass-loader: "npm:^17.1.1"
@@ -974,8 +974,8 @@ __metadata:
     "@allurereport/common-config": "workspace:*"
     "@allurereport/core-api": "workspace:*"
     "@allurereport/plugin-api": "workspace:*"
-    "@preact/signals": "npm:^2.6.1"
-    "@preact/signals-core": "npm:^1.12.2"
+    "@preact/signals": "npm:^2.11.4"
+    "@preact/signals-core": "npm:^1.14.5"
     "@types/d3-interpolate": "npm:^3.0.4"
     "@types/d3-scale": "npm:^4.0.9"
     "@types/d3-shape": "npm:^3.1.8"
@@ -1025,9 +1025,9 @@ __metadata:
     "@nivo/theming": "npm:^0.99.0"
     "@nivo/tooltip": "npm:^0.99.0"
     "@nivo/treemap": "npm:^0.99.0"
-    "@preact/compat": "npm:^18.3.1"
+    "@preact/compat": "npm:^18.3.2"
     "@preact/preset-vite": "npm:^2.10.4"
-    "@preact/signals": "npm:^2.6.1"
+    "@preact/signals": "npm:^2.11.4"
     "@react-spring/web": "npm:^10.0.3"
     "@rollup/plugin-alias": "npm:^6.1.0"
     "@rollup/plugin-babel": "npm:^7.2.0"
@@ -1090,7 +1090,7 @@ __metadata:
     npm-run-all2: "npm:^9.0.4"
     postcss: "npm:^8.5.25"
     postcss-import: "npm:^17.0.1"
-    preact: "npm:^10.29.8"
+    preact: "npm:^11.3.0"
     prismjs: "npm:^1.30.0"
     react: "npm:@preact/compat@*"
     react-dom: "npm:@preact/compat@*"
@@ -1128,8 +1128,8 @@ __metadata:
     "@babel/preset-env": "npm:^8.0.2"
     "@babel/preset-typescript": "npm:^7.27.1"
     "@floating-ui/dom": "npm:^1.8.0"
-    "@preact/compat": "npm:^18.3.1"
-    "@preact/signals": "npm:^2.6.1"
+    "@preact/compat": "npm:^18.3.2"
+    "@preact/signals": "npm:^2.11.4"
     "@testing-library/preact": "npm:^3.2.4"
     "@types/babel__core": "npm:^7.20.5"
     "@types/d3-shape": "npm:^3.1.8"
@@ -1152,7 +1152,7 @@ __metadata:
     jsdom: "npm:^26.1.0"
     npm-run-all2: "npm:^9.0.4"
     postcss: "npm:^8.5.25"
-    preact: "npm:^10.29.8"
+    preact: "npm:^11.3.0"
     rimraf: "npm:^6.1.3"
     sass: "npm:^1.108.2"
     sass-loader: "npm:^17.1.1"
@@ -1182,8 +1182,8 @@ __metadata:
     "@babel/preset-env": "npm:^8.0.2"
     "@babel/preset-typescript": "npm:^7.27.1"
     "@floating-ui/dom": "npm:^1.8.0"
-    "@preact/compat": "npm:^18.3.1"
-    "@preact/signals": "npm:^2.6.1"
+    "@preact/compat": "npm:^18.3.2"
+    "@preact/signals": "npm:^2.11.4"
     "@types/babel__core": "npm:^7.20.5"
     "@types/md5": "npm:^2.3.6"
     "@types/node": "npm:^20.19.43"
@@ -1197,7 +1197,7 @@ __metadata:
     i18next: "npm:^26.7.2"
     npm-run-all2: "npm:^9.0.4"
     postcss: "npm:^8.5.25"
-    preact: "npm:^10.29.8"
+    preact: "npm:^11.3.0"
     rimraf: "npm:^6.1.3"
     sass: "npm:^1.108.2"
     sass-loader: "npm:^17.1.1"
@@ -5556,12 +5556,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@preact/compat@npm:^18.3.1, react-dom@npm:@preact/compat@*, react@npm:@preact/compat@*":
-  version: 18.3.1
-  resolution: "@preact/compat@npm:18.3.1"
+"@preact/compat@npm:^18.3.2":
+  version: 18.3.2
+  resolution: "@preact/compat@npm:18.3.2"
   peerDependencies:
     preact: "*"
-  checksum: 10c0/7997c4b761098c9ff6ca3850362784982a4e0b3fee847eda7c1f2e5e8211cc55a1fa1ed4e91711ac8c197a1096335b0f019fa8eeb86a9ed738c0bf6e7647ceb2
+  checksum: 10c0/2e8a5d849b921cb6ff86207110411530ee3c9ad978f923702085de3539a562e3cb52fe03844908c1c2c8fc27cdf6b36778de213d2596de4089ee01e0845a9555
   languageName: node
   linkType: hard
 
@@ -5586,21 +5586,21 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@preact/signals-core@npm:^1.12.2":
-  version: 1.12.2
-  resolution: "@preact/signals-core@npm:1.12.2"
-  checksum: 10c0/25ccf7639522179452ee4636290cd70573048c613bc1fffaa5f5deecd0a750611c170c954769ba3c71fca97aa4b951edcdd3a2b2c96b172c87e4ba3bc81ddccd
+"@preact/signals-core@npm:^1.14.5":
+  version: 1.14.5
+  resolution: "@preact/signals-core@npm:1.14.5"
+  checksum: 10c0/44ec9338275092e4dfee5f534f1cef54132c024395e73a7ec33239dac87d91bd6920f9c53c53409331c8a55386e98dd68b2ec87e72dac35c1d5486dbe228a501
   languageName: node
   linkType: hard
 
-"@preact/signals@npm:^2.6.1":
-  version: 2.6.1
-  resolution: "@preact/signals@npm:2.6.1"
+"@preact/signals@npm:^2.11.4":
+  version: 2.11.4
+  resolution: "@preact/signals@npm:2.11.4"
   dependencies:
-    "@preact/signals-core": "npm:^1.12.2"
+    "@preact/signals-core": "npm:^1.14.5"
   peerDependencies:
     preact: ">= 10.25.0 || >=11.0.0-0"
-  checksum: 10c0/8ec79acd3441523783dc5cd1b41052fb3cefd960e4bb4e0a5c82ce2f282ad22adaf1578114b6c49a8c0515941a085f380132b67cfe63f8dbbb193385ece43878
+  checksum: 10c0/f3226e6a26d9bcc97dfd4bba96a58068073edb90e2b5a34b970c4cbe77142a3bfc654e71ef7f33425b66b4075d99db6b182975db6fdc4cbfa63cd5aeb41484c6
   languageName: node
   linkType: hard
 
@@ -15700,6 +15700,15 @@ __metadata:
     iconv-lite: "npm:~0.7.0"
     unpipe: "npm:~1.0.0"
   checksum: 10c0/d266678d08e1e7abea62c0ce5864344e980fa81c64f6b481e9842c5beaed2cdcf975f658a3ccd67ad35fc919c1f6664ccc106067801850286a6cbe101de89f29
+  languageName: node
+  linkType: hard
+
+"react-dom@npm:@preact/compat@*, react@npm:@preact/compat@*":
+  version: 18.3.1
+  resolution: "@preact/compat@npm:18.3.1"
+  peerDependencies:
+    preact: "*"
+  checksum: 10c0/7997c4b761098c9ff6ca3850362784982a4e0b3fee847eda7c1f2e5e8211cc55a1fa1ed4e91711ac8c197a1096335b0f019fa8eeb86a9ed738c0bf6e7647ceb2
   languageName: node
   linkType: hard
 
