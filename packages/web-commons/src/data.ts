@@ -20,7 +20,7 @@ export const ensureReportDataReady = () =>
     waitForReady();
   });
 
-export const loadReportData = async (name: string): Promise<string> => {
+const readEmbeddedEntry = async (name: string): Promise<string> => {
   await ensureReportDataReady();
 
   return new Promise((resolve, reject) => {
@@ -48,6 +48,12 @@ export const loadReportData = async (name: string): Promise<string> => {
 
 type ReportDataSource = { url: string; compressed?: boolean };
 
+const embeddedDataSource = (value: string, contentType: string): ReportDataSource => {
+  const compressed = value.startsWith(gzipReportDataPrefix);
+  const base64 = compressed ? value.slice(gzipReportDataPrefix.length) : value;
+  return { url: `data:${contentType};base64,${base64}`, compressed };
+};
+
 const resolveReportData = async (
   path: string,
   contentType: string = "application/octet-stream",
@@ -55,11 +61,7 @@ const resolveReportData = async (
 ): Promise<ReportDataSource> => {
   if (globalThis.allureReportData) {
     const [dataKey] = path.split("?");
-    const value = await loadReportData(dataKey);
-    const compressed = value.startsWith(gzipReportDataPrefix);
-    const base64 = compressed ? value.slice(gzipReportDataPrefix.length) : value;
-
-    return { url: `data:${contentType};base64,${base64}`, compressed };
+    return embeddedDataSource(await readEmbeddedEntry(dataKey), contentType);
   }
 
   const baseEl = globalThis.document.head.querySelector("base")?.href ?? "https://localhost";
@@ -88,8 +90,7 @@ const fetchReportData = async ({ url, compressed }: ReportDataSource) => {
   return new Response(stream, { headers: response.headers });
 };
 
-export const reportDataUrl = async (path: string, contentType?: string, params?: { bustCache: boolean }) => {
-  const source = await resolveReportData(path, contentType, params);
+const toReportDataUrl = async (source: ReportDataSource) => {
   if (!source.compressed) {
     return source.url;
   }
@@ -102,6 +103,19 @@ export const reportDataUrl = async (path: string, contentType?: string, params?:
     reader.readAsDataURL(blob);
   });
 };
+
+export const loadReportData = async (name: string): Promise<string> => {
+  const value = await readEmbeddedEntry(name);
+  if (!value.startsWith(gzipReportDataPrefix)) {
+    return value;
+  }
+
+  const url = await toReportDataUrl(embeddedDataSource(value, "application/octet-stream"));
+  return url.slice(url.indexOf(",") + 1);
+};
+
+export const reportDataUrl = async (path: string, contentType?: string, params?: { bustCache: boolean }) =>
+  toReportDataUrl(await resolveReportData(path, contentType, params));
 
 export class ReportFetchError extends Error {
   constructor(
@@ -120,7 +134,7 @@ export const fetchReportJsonData = async <T>(path: string, params?: { bustCache:
   try {
     source = await resolveReportData(path, undefined, params);
   } catch {
-    // In single-file mode loadReportData throws a plain Error when a key is absent.
+    // In single-file mode readEmbeddedEntry throws a plain Error when a key is absent.
     // Convert to ReportFetchError(404) so callers behave the same as in multi-file mode.
     throw new ReportFetchError(
       `Failed to fetch ${path}: data not found`,

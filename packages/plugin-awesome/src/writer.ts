@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { gzipSync } from "node:zlib";
+import { promisify } from "node:util";
+import { gzip } from "node:zlib";
 
 import { gzipReportDataPrefix, joinPosixPath } from "@allurereport/core-api";
 import type { ReportTestResult, ReportFiles, ResultFile } from "@allurereport/plugin-api";
@@ -62,7 +63,21 @@ export class FileSystemReportDataWriter implements AwesomeDataWriter {
   }
 }
 
+const gzipAsync = promisify(gzip);
+const gzipConcurrency = 4;
+
 const base64Length = (byteLength: number) => 4 * Math.ceil(byteLength / 3);
+
+const encodeReportFile = async (name: string, content: Buffer): Promise<ReportFile> => {
+  if (/\.(json|log|txt)$/i.test(name)) {
+    const compressed = await gzipAsync(content, { level: 1 });
+    if (base64Length(compressed.length) + gzipReportDataPrefix.length < base64Length(content.length)) {
+      return { name, value: gzipReportDataPrefix + compressed.toString("base64") };
+    }
+  }
+
+  return { name, value: content.toString("base64") };
+};
 
 export class InMemoryReportDataWriter implements AwesomeDataWriter {
   #data: Record<string, Buffer> = {};
@@ -94,17 +109,19 @@ export class InMemoryReportDataWriter implements AwesomeDataWriter {
     }
   }
 
-  reportFiles(): ReportFile[] {
-    return Object.entries(this.#data).map(([name, content]) => {
-      if (/\.(json|log|txt)$/i.test(name)) {
-        const compressed = gzipSync(content, { level: 1 });
-        if (base64Length(compressed.length) + gzipReportDataPrefix.length < base64Length(content.length)) {
-          return { name, value: gzipReportDataPrefix + compressed.toString("base64") };
-        }
-      }
+  async reportFiles(): Promise<ReportFile[]> {
+    const entries = Object.entries(this.#data);
+    const pending = entries.entries();
+    const files: ReportFile[] = [];
 
-      return { name, value: content.toString("base64") };
-    });
+    const encodePending = async () => {
+      for (const [index, [name, content]] of pending) {
+        files[index] = await encodeReportFile(name, content);
+      }
+    };
+
+    await Promise.all(Array.from({ length: Math.min(entries.length, gzipConcurrency) }, encodePending));
+    return files;
   }
 }
 
