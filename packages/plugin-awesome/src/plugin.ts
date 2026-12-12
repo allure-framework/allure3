@@ -384,13 +384,9 @@ export class AwesomePlugin implements Plugin {
       }),
     );
 
-    const reportDataFiles = !singleFile
-      ? []
-      : perf
-        ? await perf.measure("singleFileReportFiles", async () =>
-            (this.#writer as InMemoryReportDataWriter).reportFiles(),
-          )
-        : (this.#writer as InMemoryReportDataWriter).reportFiles();
+    const reportDataFiles = singleFile
+      ? await measure("singleFileReportFiles", () => (this.#writer as InMemoryReportDataWriter).reportFiles())
+      : [];
 
     const configuredSections = this.options.sections ?? ["charts", "timeline"];
     const sections = hasMetrics

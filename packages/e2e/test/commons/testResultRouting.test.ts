@@ -1,6 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { gunzipSync } from "node:zlib";
 
+import { gzipReportDataPrefix } from "@allurereport/core-api";
 import type { ReportTestResult, TestResultRegistry } from "@allurereport/plugin-api";
 import AwesomePlugin from "@allurereport/plugin-awesome";
 import ClassicPlugin from "@allurereport/plugin-classic";
@@ -64,11 +66,12 @@ for (const singleFile of [false, true]) {
       let resultJson: string;
       if (singleFile) {
         const html = await readFile(join(report.reportDir, "awesome/index.html"), "utf8");
-        const encoded = [...html.matchAll(/d\("([^"]+)","([A-Za-z0-9+/=]+)"\)/g)].find(
-          ([, name]) => name === resultPath,
-        )?.[2];
+        const encoded = [...html.matchAll(/d\("([^"]+)","([^"]+)"\)/g)].find(([, name]) => name === resultPath)?.[2];
         expect(encoded).toBeDefined();
-        resultJson = Buffer.from(encoded!, "base64").toString("utf8");
+        const value = encoded!;
+        const compressed = value.startsWith(gzipReportDataPrefix);
+        const bytes = Buffer.from(compressed ? value.slice(gzipReportDataPrefix.length) : value, "base64");
+        resultJson = (compressed ? gunzipSync(bytes) : bytes).toString("utf8");
       } else {
         resultJson = await readFile(join(report.reportDir, "awesome", resultPath), "utf8");
       }

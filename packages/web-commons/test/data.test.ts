@@ -1,3 +1,5 @@
+import { gzipSync } from "node:zlib";
+
 import { epic, feature, label, story } from "allure-js-commons";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -23,6 +25,18 @@ describe("loadReportData", () => {
     };
 
     await expect(loadReportData("widgets/default/tree.json")).resolves.toBe("dHJlZQ==");
+  });
+
+  it("should return the original file bytes as base64 for a gzip entry", async () => {
+    const name = "data/attachments/output.log";
+    const bytes = Buffer.from("résultat ✓\r\n".repeat(32));
+
+    Object.assign(globalThis, {
+      allureReportDataReady: true,
+      allureReportData: { [name]: `gzip:${gzipSync(bytes).toString("base64")}` },
+    });
+
+    expect(atob(await loadReportData(name))).toBe(bytes.toString("latin1"));
   });
 
   it("should prefer posix key when both posix and windows forms exist", async () => {

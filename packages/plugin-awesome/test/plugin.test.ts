@@ -7,6 +7,7 @@ import type {
   TestEnvGroup,
   TestResult,
 } from "@allurereport/core-api";
+import { gzipReportDataPrefix } from "@allurereport/core-api";
 import { collectGitHead } from "@allurereport/git";
 import type { AllureStore, PluginContext, ReportFiles } from "@allurereport/plugin-api";
 import { readReportStaticAssets } from "@allurereport/plugin-api/static-assets";
@@ -1054,7 +1055,7 @@ describe("plugin", () => {
       expect(file && JSON.parse(file.toString("utf8"))).toEqual(group);
     });
 
-    /** Extract the allureReportData key→base64-value map embedded in index.html */
+    /** Extract the allureReportData entries embedded in index.html. */
     const extractEmbeddedData = (html: string): Record<string, string> => {
       const data: Record<string, string> = {};
       const pattern = /d\(("(?:[^"\\]|\\.)*"),("(?:[^"\\]|\\.)*")\)/g;
@@ -1065,6 +1066,12 @@ describe("plugin", () => {
       }
 
       return data;
+    };
+
+    const decodeEmbeddedJson = (value: string) => {
+      const compressed = value.startsWith(gzipReportDataPrefix);
+      const bytes = Buffer.from(compressed ? value.slice(gzipReportDataPrefix.length) : value, "base64");
+      return JSON.parse((compressed ? gunzipSync(bytes) : bytes).toString("utf8"));
     };
 
     const extractReportOptions = (html: string) => {
@@ -1241,24 +1248,19 @@ describe("plugin", () => {
 
       // Every value must decode to valid JSON
       for (const [key, value] of Object.entries(embeddedData)) {
-        const decoded = Buffer.from(value, "base64").toString("utf-8");
-
-        expect(() => JSON.parse(decoded), `"${key}" value must be valid JSON`).not.toThrow();
+        expect(() => decodeEmbeddedJson(value), `"${key}" value must be valid JSON`).not.toThrow();
       }
 
       // widgets/environments.json must include the default environment identity
-      const envsRaw = embeddedData["widgets/environments.json"];
-      const envs = JSON.parse(Buffer.from(envsRaw, "base64").toString("utf-8")) as EnvironmentIdentity[];
+      const envs = decodeEmbeddedJson(embeddedData["widgets/environments.json"]) as EnvironmentIdentity[];
 
       expect(envs).toContainEqual({ id: "default", name: "default" });
 
-      const envMetaRaw = embeddedData["widgets/allure_environment.json"];
-      const envMeta = JSON.parse(Buffer.from(envMetaRaw, "base64").toString("utf-8"));
+      const envMeta = decodeEmbeddedJson(embeddedData["widgets/allure_environment.json"]);
 
       expect(envMeta).toEqual([]);
 
-      const treeFiltersRaw = embeddedData["widgets/tree-filters.json"];
-      const treeFilters = JSON.parse(Buffer.from(treeFiltersRaw, "base64").toString("utf-8")) as {
+      const treeFilters = decodeEmbeddedJson(embeddedData["widgets/tree-filters.json"]) as {
         tags: string[];
         categories: string[];
       };
@@ -1526,7 +1528,7 @@ describe("plugin", () => {
       await plugin.done(makeSingleFileContext(reportFiles), store);
 
       const embeddedData = extractEmbeddedData(addedFiles.get("index.html")?.toString("utf-8") ?? "");
-      const decode = (path: string) => JSON.parse(Buffer.from(embeddedData[path], "base64").toString("utf-8"));
+      const decode = (path: string) => decodeEmbeddedJson(embeddedData[path]);
 
       expect(decode("widgets/statistic.json")).toMatchObject({ retries: 2, retriesStatusChange: 1 });
       expect(decode("widgets/staging/statistic.json")).toMatchObject({
