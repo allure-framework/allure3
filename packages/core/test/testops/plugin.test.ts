@@ -8,7 +8,7 @@ import type { AllureStore, PluginContext } from "@allurereport/plugin-api";
 import type { TestOpsClient } from "@allurereport/service/testops";
 import { epic, feature, label, story } from "allure-js-commons";
 import type { Mock } from "vite-plus/test";
-import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { Logger } from "../../src/testops/logger.js";
 import type { TestOpsPluginOptions } from "../../src/testops/model.js";
@@ -108,6 +108,14 @@ const fixtures = {
   },
 };
 
+const uploadOptions = {
+  accessToken: fixtures.accessToken,
+  endpoint: fixtures.endpoint,
+  projectId: fixtures.projectId,
+  launchName: "Allure Report",
+  launchTags: fixtures.launchTags,
+} satisfies TestOpsPluginOptions;
+
 function assertDefined<T>(value: T): asserts value is NonNullable<T> {
   expect(value).toBeDefined();
 }
@@ -120,12 +128,18 @@ beforeEach(async () => {
 
   vi.stubEnv("ALLURE_LOG_LEVEL", "silent");
   vi.stubEnv("ALLURE_TESTOPS_ENABLED", "true");
+  vi.stubEnv("ALLURE_CI_ENV", undefined);
+  vi.stubEnv("ALLURE_JOB_RUN_ID", undefined);
   vi.clearAllMocks();
   (detect as unknown as Mock).mockReturnValue({ type: "github" } as CiDescriptor);
   AllureStoreMock.prototype.allEnvironmentIdentities.mockResolvedValue([]);
   AllureStoreMock.prototype.environmentIdByTrId.mockResolvedValue(undefined);
   AllureStoreMock.prototype.allGlobalErrors.mockResolvedValue([]);
   AllureStoreMock.prototype.allGlobalAttachments.mockResolvedValue([]);
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 describe("testops plugin", () => {
@@ -219,9 +233,34 @@ describe("testops plugin", () => {
     });
   });
 
+  describe("upload activation", () => {
+    it.each([
+      { type: "github", ci: undefined, jobRunId: undefined, launchId: undefined },
+      { type: "local", ci: undefined, jobRunId: "42", launchId: undefined },
+      { type: "local", ci: "true", jobRunId: undefined, launchId: 42 },
+    ])(
+      "honors the environment opt-out with $type, job $jobRunId, launch $launchId",
+      ({ type, ci, jobRunId, launchId }) => {
+        vi.stubEnv("ALLURE_TESTOPS_ENABLED", "false");
+        vi.stubEnv("ALLURE_JOB_RUN_ID", jobRunId);
+        vi.stubEnv("CI", ci);
+        vi.mocked(detect).mockReturnValue({ type } as CiDescriptor);
+        const options = { ...uploadOptions, ...(launchId === undefined ? {} : { launchId }) };
+        vi.mocked(resolvePluginOptions).mockClear().mockReturnValue(options);
+
+        const disabled = new TestOpsPlugin(options);
+
+        expect(disabled.enabled).toBe(false);
+        expect(resolvePluginOptions).not.toHaveBeenCalled();
+      },
+    );
+  });
+
   describe("start", () => {
     describe("ci mode", () => {
-      it("should return true from enabled getter when ci is detected and not local", () => {
+      it("should enable uploads on detected CI without an explicit setting", () => {
+        vi.stubEnv("ALLURE_TESTOPS_ENABLED", undefined);
+        vi.stubEnv("CI", undefined);
         (detect as unknown as Mock).mockReturnValue({ type: "github" } as CiDescriptor);
         (resolvePluginOptions as Mock).mockReturnValue({
           accessToken: fixtures.accessToken,
@@ -335,35 +374,31 @@ describe("testops plugin", () => {
         vi.unstubAllEnvs();
       });
 
-      it("should return true from enabled getter when enabled in config and ci is local", () => {
+      it.each([
+        { flag: "false", enabled: true },
+        { flag: "true", enabled: undefined },
+        { flag: "1", enabled: undefined },
+      ])("enables local uploads with config $enabled and flag $flag", ({ flag, enabled }) => {
+        vi.stubEnv("ALLURE_TESTOPS_ENABLED", flag);
         (detect as unknown as Mock).mockReturnValue({ type: "local" } as CiDescriptor);
-        (resolvePluginOptions as Mock).mockReturnValue({
-          accessToken: fixtures.accessToken,
-          endpoint: fixtures.endpoint,
-          projectId: fixtures.projectId,
-          launchName: "Allure Report",
-          launchTags: fixtures.launchTags,
-        });
+        vi.mocked(resolvePluginOptions).mockClear().mockReturnValue(uploadOptions);
 
-        plugin = new TestOpsPlugin({} as TestOpsPluginOptions, { enabled: true });
+        plugin = new TestOpsPlugin(uploadOptions, enabled === undefined ? {} : { enabled });
 
+        expect(resolvePluginOptions).toHaveBeenCalledTimes(1);
         expect(plugin.enabled).toBe(true);
       });
 
-      it("should return false from enabled getter when disabled in config and ci is detected", () => {
+      it("disables uploads when config is false even with an explicit environment opt-in on CI", () => {
+        vi.stubEnv("ALLURE_TESTOPS_ENABLED", "true");
         (detect as unknown as Mock).mockReturnValue({ type: "github" } as CiDescriptor);
-        (resolvePluginOptions as Mock).mockReturnValue({
-          accessToken: fixtures.accessToken,
-          endpoint: fixtures.endpoint,
-          projectId: fixtures.projectId,
-          launchName: "Allure Report",
-          launchTags: fixtures.launchTags,
-        });
         TestOpsClientMock.mockClear();
+        vi.mocked(resolvePluginOptions).mockClear().mockReturnValue(uploadOptions);
 
-        plugin = new TestOpsPlugin({} as TestOpsPluginOptions, { enabled: false });
+        plugin = new TestOpsPlugin(uploadOptions, { enabled: false });
 
         expect(plugin.enabled).toBe(false);
+        expect(resolvePluginOptions).not.toHaveBeenCalled();
         expect(TestOpsClientMock).not.toHaveBeenCalled();
       });
 
