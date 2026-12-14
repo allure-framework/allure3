@@ -80,7 +80,7 @@ const startPlugin = async (pluginOptions: TestOpsPluginOptions) => {
   AllureStoreMock.prototype.attachmentContentById.mockResolvedValue(fixtures.attachmentContent);
   AllureStoreMock.prototype.fixturesByTrId.mockResolvedValue([]);
 
-  const plugin = new TestOpsPlugin(pluginOptions);
+  const plugin = new TestOpsPlugin(pluginOptions, { enabled: true });
   await plugin.start({ reportUuid: "test-uuid" } as PluginContext, store);
 
   return plugin;
