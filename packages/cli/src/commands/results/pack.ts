@@ -1,12 +1,12 @@
 import * as console from "node:console";
 import * as fs from "node:fs/promises";
 import { realpath } from "node:fs/promises";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { exit } from "node:process";
 
 import { readRawConfig } from "@allurereport/core";
-import AdmZip from "adm-zip";
 import { Command, Option } from "clipanion";
+import { zipSync } from "fflate";
 import { green, red } from "yoctocolors";
 
 import { resolveAndFindResultsDirs } from "../../utils/resultsPatterns.js";
@@ -69,7 +69,11 @@ export class ResultsPackCommand extends Command {
     const cwd = await realpath(this.cwd ?? process.cwd());
     const rawConfig = await readRawConfig(cwd, this.config);
     const cliPatterns = this.resultsDir ? [this.resultsDir] : [];
-    const { resultDirectories, patterns } = await resolveAndFindResultsDirs(cwd, cliPatterns, rawConfig.resultsDir);
+    const { resultDirectories, patterns } = await resolveAndFindResultsDirs(
+      cwd,
+      cliPatterns,
+      (rawConfig as { resultsDir?: string | string[] }).resultsDir,
+    );
     const archiveName = this.name ?? "allure-results.zip";
     const resultsFiles = new Set<string>();
 
@@ -93,22 +97,34 @@ export class ResultsPackCommand extends Command {
     }
 
     const outputPath = join(cwd, archiveName);
-    const zip = new AdmZip();
+    const entries: Record<string, Uint8Array> = {};
 
     for (const file of resultsFiles) {
       try {
         const stats = await fs.stat(file);
 
         if (stats.isFile()) {
-          zip.addLocalFile(file, "", basename(file));
+          const content = await fs.readFile(file);
+          entries[basename(file)] = new Uint8Array(content);
         }
       } catch (error) {
         console.log(red(`Error adding file ${file} to archive: ${(error as Error).message}`));
       }
     }
 
+    const entryCount = Object.keys(entries).length;
+    if (entryCount >= 65535) {
+      console.log(
+        red(
+          `Cannot create archive: ${entryCount} files exceeds the 65534-entry limit of the ZIP format used. No archive was written.`,
+        ),
+      );
+      return;
+    }
+
     try {
-      zip.writeZip(outputPath);
+      await fs.mkdir(dirname(outputPath), { recursive: true });
+      await fs.writeFile(outputPath, zipSync(entries));
 
       const stats = await fs.stat(outputPath);
 
