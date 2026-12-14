@@ -142,16 +142,7 @@ test.afterAll(async () => {
 });
 
 test.describe("environments", () => {
-  // FIXME: the test works locally, but fails on CI; need to find a better way to test the functionality
-  test.skip("should render all environment tree sections by default and allow to toggle them", async ({
-    page,
-    browserName,
-  }) => {
-    // flaky test, but the feature works as expected
-    if (browserName !== "chromium") {
-      test.skip();
-    }
-
+  test("should render all environment tree sections by default and allow to toggle them", async ({ page }) => {
     const envPicker = page.getByTestId("environment-picker-button");
     const envButtons = page.getByTestId("tree-section-env-button");
     const envButtonsLocators = await envButtons.all();
