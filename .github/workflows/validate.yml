@@ -31,15 +31,21 @@ jobs:
         with:
           save-cache: "true"
       - parallel:
-        - name: Run version consistency check
-          run: yarn check:dependencies
-        - name: Check formatting, typed lint and production types
-          run: yarn verify
+          - name: Run version consistency check
+            run: yarn check:dependencies
+          - name: Check formatting, typed lint and production types
+            run: yarn verify
 
   test-packages:
     needs: lint
     name: Package tests on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    env: &test-env
+      ALLURE_TESTOPS_ENABLED: "false"
+      ALLURE_SKIP_MUTED_TESTS: "true"
+      ALLURE_TOKEN: ${{ secrets.ALLURE_TOKEN }}
+      ALLURE_PROJECT_ID: ${{ secrets.ALLURE_PROJECT_ID }}
+      ALLURE_ENDPOINT: ${{ secrets.ALLURE_ENDPOINT }}
     strategy:
       fail-fast: false
       matrix:
@@ -94,8 +100,9 @@ jobs:
 
   test-e2e:
     needs: lint
-    name: E2E tests on ${{ matrix.shard }}/${{ matrix.shardTotal }}
+    name: E2E tests ${{ matrix.shard }}/${{ matrix.shardTotal }}
     runs-on: ubuntu-latest
+    env: *test-env
     strategy:
       fail-fast: false
       matrix:

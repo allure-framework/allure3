@@ -27,15 +27,17 @@ const maxBuffer = 10 * 1024 * 1024;
 
 type RunCommandOptions = ExecFileOptionsWithStringEncoding;
 
+const childEnvironment = (overrides?: NodeJS.ProcessEnv): NodeJS.ProcessEnv => ({
+  ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.toUpperCase().startsWith("ALLURE_"))),
+  ...overrides,
+});
+
 const runCommand = async (command: string, args: string[], options: RunCommandOptions = {}) => {
   const { env: customEnv, ...restOptions } = options;
-  const env = { ...process.env, ...customEnv };
-
-  delete env.ALLURE_CLI_ACTIVE_COMMAND;
 
   return await execFileAsync(command, args, {
     cwd: repoRoot,
-    env,
+    env: childEnvironment(customEnv),
     maxBuffer,
     ...restOptions,
     encoding: "utf8",
@@ -1197,7 +1199,6 @@ console.log("emitted simple result");
         ],
         {
           env: {
-            ...process.env,
             HOME: homeDir,
           },
         },
@@ -1208,7 +1209,6 @@ console.log("emitted simple result");
 
       const latestResult = await runCommand(process.execPath, [cliPath, "agent", "latest", "--cwd", fixtureDir], {
         env: {
-          ...process.env,
           HOME: homeDir,
         },
       });
@@ -1218,7 +1218,6 @@ console.log("emitted simple result");
 
       const stateDirResult = await runCommand(process.execPath, [cliPath, "agent", "state-dir", "--cwd", fixtureDir], {
         env: {
-          ...process.env,
           HOME: homeDir,
         },
       });
@@ -1402,7 +1401,6 @@ console.error("emitted newly added test diagnostic");
         ],
         {
           env: {
-            ...process.env,
             HOME: homeDir,
           },
         },
@@ -1713,7 +1711,6 @@ console.log(\`selected selectors: \${Array.from(selectors).join(",")}\`);
         [cliPath, "agent", "select", "--from", previousOutputDir],
         {
           env: {
-            ...process.env,
             HOME: homeDir,
           },
         },
@@ -1727,7 +1724,6 @@ console.log(\`selected selectors: \${Array.from(selectors).join(",")}\`);
         [cliPath, "agent", "select", "--from", previousOutputDir, "--output", selectedTestPlanPath],
         {
           env: {
-            ...process.env,
             HOME: homeDir,
           },
         },
@@ -1756,7 +1752,6 @@ console.log(\`selected selectors: \${Array.from(selectors).join(",")}\`);
         ],
         {
           env: {
-            ...process.env,
             HOME: homeDir,
           },
         },
@@ -2411,14 +2406,9 @@ describe("serve command integration", () => {
       "utf-8",
     );
 
-    const env = { ...process.env };
-
-    // other suites in the same worker may have left it behind, and the CLI refuses nested commands
-    delete env.ALLURE_CLI_ACTIVE_COMMAND;
-
     const child = spawn(process.execPath, [cliPath, "serve", "allure-results"], {
       cwd: workspace,
-      env,
+      env: childEnvironment(),
       stdio: ["ignore", "pipe", "pipe"],
     });
 
