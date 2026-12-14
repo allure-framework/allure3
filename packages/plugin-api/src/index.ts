@@ -3,7 +3,7 @@ export * from "./errors.js";
 export type * from "./plugin.js";
 export type * from "./qualityGate.js";
 export type * from "./config/qualityGate.js";
-export type * from "./report.js";
+export * from "./report.js";
 export * from "./store.js";
 export type * from "./resultFile.js";
 export * from "./utils/misc.js";

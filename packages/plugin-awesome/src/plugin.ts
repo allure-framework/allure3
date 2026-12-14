@@ -18,6 +18,7 @@ import {
   type PluginExpressionFields,
   type PluginContext,
   type PluginSummary,
+  REPORT_ROOT_TAB,
   createPluginSummary,
   generateTimeline,
   getRunSummary,
@@ -125,6 +126,12 @@ export class AwesomePlugin implements Plugin {
   #writer: AwesomeDataWriter | undefined;
 
   constructor(readonly options: AwesomePluginOptions = {}) {
+    const tabs = Object.values(REPORT_ROOT_TAB);
+
+    if (options.defaultTab !== undefined && !tabs.includes(options.defaultTab)) {
+      throw new Error(`Invalid defaultTab: expected one of ${tabs.join(", ")}`);
+    }
+
     validateChartsOptions(options.charts ?? []);
   }
 

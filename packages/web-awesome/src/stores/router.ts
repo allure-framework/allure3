@@ -1,16 +1,8 @@
+import { REPORT_ROOT_TAB, type ReportRootTabId } from "@allurereport/plugin-api/report";
 import { createRoute, navigateTo as routerNavigateTo } from "@allurereport/web-commons";
 import { computed } from "@preact/signals";
 
-export const REPORT_ROOT_TAB = {
-  Results: "results",
-  Categories: "categories",
-  QualityGate: "qualityGate",
-  GlobalAttachments: "globalAttachments",
-  GlobalErrors: "globalErrors",
-  ResolutionCategories: "resolutionCategories",
-} as const;
-
-export type ReportRootTabId = (typeof REPORT_ROOT_TAB)[keyof typeof REPORT_ROOT_TAB];
+export { REPORT_ROOT_TAB, type ReportRootTabId };
 
 const directTestResultRoute = computed(() =>
   createRoute<{ testResultId: string; tab?: string }>("/testresult/:testResultId/:tab?"),

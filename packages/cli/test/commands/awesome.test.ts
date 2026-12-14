@@ -30,10 +30,11 @@ vi.mock("node:process", async (importOriginal) => ({
   ...(await importOriginal()),
   exit: vi.fn(),
 }));
-vi.mock("@allurereport/core", async () => {
+vi.mock("@allurereport/core", async (importOriginal) => {
   const { AllureReportMock } = await import("../utils.js");
 
   return {
+    ...(await importOriginal<typeof import("@allurereport/core")>()),
     readConfig: vi.fn(),
     AllureReport: AllureReportMock,
   };
@@ -89,20 +90,20 @@ describe("awesome command", () => {
     });
   });
 
-  it("should initialize allure report with default plugin options even when config exists", async () => {
+  it("forwards the first Awesome plugin's default tab when generating a standalone report", async () => {
     (readConfig as Mock).mockResolvedValueOnce({
       plugins: [
         {
           id: "my-awesome-plugin1",
           enabled: true,
-          options: {},
-          plugin: new AwesomePlugin({}),
+          options: { defaultTab: "qualityGate" },
+          plugin: new AwesomePlugin({ defaultTab: "qualityGate" }),
         },
         {
           id: "my-awesome-plugin2",
           enabled: true,
-          options: {},
-          plugin: new AwesomePlugin({}),
+          options: { defaultTab: "results" },
+          plugin: new AwesomePlugin({ defaultTab: "results" }),
         },
       ],
     });
@@ -116,7 +117,8 @@ describe("awesome command", () => {
         plugins: expect.arrayContaining([
           expect.objectContaining({
             id: "awesome",
-            plugin: expect.any(AwesomePlugin),
+            options: expect.objectContaining({ defaultTab: "qualityGate" }),
+            plugin: expect.objectContaining({ options: expect.objectContaining({ defaultTab: "qualityGate" }) }),
           }),
         ]),
       }),

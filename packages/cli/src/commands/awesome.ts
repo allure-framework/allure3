@@ -2,7 +2,7 @@ import * as console from "node:console";
 import { realpath } from "node:fs/promises";
 import process, { exit } from "node:process";
 
-import { AllureReport, readConfig } from "@allurereport/core";
+import { AllureReport, getPluginInstance, readConfig } from "@allurereport/core";
 import { default as AwesomePlugin, type AwesomePluginOptions } from "@allurereport/plugin-awesome";
 import { Command, Option } from "clipanion";
 import { red } from "yoctocolors";
@@ -109,7 +109,9 @@ export class AwesomeCommand extends Command {
       return;
     }
 
+    const configuredAwesome = getPluginInstance(config, ({ plugin }) => plugin instanceof AwesomePlugin);
     const defaultAwesomeOptions = {
+      defaultTab: configuredAwesome?.options.defaultTab,
       singleFile: this.singleFile ?? false,
       logo: this.logo,
       theme: this.theme,

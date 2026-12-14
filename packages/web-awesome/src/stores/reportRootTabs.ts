@@ -1,3 +1,6 @@
+import { getReportOptions } from "@allurereport/web-commons";
+import type { ReportOptions } from "types";
+
 import { reportCategories } from "@/stores/categories";
 import { globalsStore } from "@/stores/globals";
 import { showQualityGateTab } from "@/stores/qualityGate";
@@ -11,30 +14,18 @@ import {
 } from "@/stores/router";
 import { currentTrId, trCurrentTab } from "@/stores/testResult";
 
+export const defaultTab = getReportOptions<ReportOptions>()?.defaultTab;
+
 export const getAvailableReportRootTabs = (): ReportRootTabId[] => {
-  const tabs: ReportRootTabId[] = [REPORT_ROOT_TAB.Results];
-
-  if (showQualityGateTab.value) {
-    tabs.unshift(REPORT_ROOT_TAB.QualityGate);
-  }
-
-  if (reportCategories.value?.roots?.length) {
-    tabs.push(REPORT_ROOT_TAB.Categories);
-  }
-
-  if (reportResolutionCategories.value?.groups.length) {
-    tabs.push(REPORT_ROOT_TAB.ResolutionCategories);
-  }
-
-  if (globalsStore.value.data?.attachments?.length) {
-    tabs.push(REPORT_ROOT_TAB.GlobalAttachments);
-  }
-
-  if (globalsStore.value.data?.errors?.length) {
-    tabs.push(REPORT_ROOT_TAB.GlobalErrors);
-  }
-
-  return tabs;
+  const visible = {
+    [REPORT_ROOT_TAB.QualityGate]: showQualityGateTab.value,
+    [REPORT_ROOT_TAB.Results]: true,
+    [REPORT_ROOT_TAB.Categories]: reportCategories.value?.roots?.length,
+    [REPORT_ROOT_TAB.ResolutionCategories]: reportResolutionCategories.value?.groups.length,
+    [REPORT_ROOT_TAB.GlobalAttachments]: globalsStore.value.data?.attachments?.length,
+    [REPORT_ROOT_TAB.GlobalErrors]: globalsStore.value.data?.errors?.length,
+  };
+  return Object.values(REPORT_ROOT_TAB).filter((tab) => tab === defaultTab || visible[tab]);
 };
 
 export const navigateToReportRootTab = (tab: ReportRootTabId) => {

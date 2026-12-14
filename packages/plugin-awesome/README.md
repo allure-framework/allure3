@@ -58,8 +58,27 @@ The plugin accepts the following options:
 | `groupBy`      | Grouping tests by labels or combining labels. By default, tests are grouped using the `titlePath` provided by the test framework. | `string`                                                      | `[]`(Grouping by `titlepath`) |
 | `appendTitlePath`| Special marker for `groupBy`. Forces a final grouping by `titlePath` after all label-based groups.                                                          | `boolean`                                                    | `false`                       |
 | `stepTreeExpansion` | Default expansion policy for step trees in test details. | `"collapsed" \| "expand_failed_only" \| "expanded"` | `"expand_failed_only"` |
+| `defaultTab` | Tab to open in the Report section, including when that tab is empty. | `"results" \| "qualityGate" \| "categories" \| "resolutionCategories" \| "globalAttachments" \| "globalErrors"` | Automatic |
 | `defaultSortBy` | Default sort order for the test tree. Accepted values: `order,asc`, `order,desc`, `duration,asc`, `duration,desc`, `name,asc`, `name,desc`, `status,asc`, `status,desc`. User's manual selection is preserved in `localStorage` and takes priority over this value. | `string` | `order,asc` |
 | `ideaLinks` | Adds an "Open in IDEA" link to tests that have a `testClass` label, pointing to the IntelliJ IDEA built-in server (`http://localhost:<port>/api/file?file=<path>`). Pass `true` for defaults or `{ port, fileExtension, sourceRoot }` (defaults: `63342`, `java`, none; `sourceRoot` is e.g. `src/test/java`). The link is added only when `testClass` looks like a class name (dot-separated identifiers). | `boolean \| { port?: number; fileExtension?: string; sourceRoot?: string }` | `false` |
+
+### Default tab
+
+Set `defaultTab` to `"results"` to open Results even when the report contains quality gate outcomes.
+
+```ts
+import { defineConfig } from "allure";
+
+export default defineConfig({
+  plugins: {
+    awesome: { options: { defaultTab: "results" } },
+  },
+});
+```
+
+The configured tab also opens when a reader selects Report in the section picker. Choosing `"qualityGate"` keeps Quality Gates visible even in a report with no gate outcomes. With `defaultTab` omitted, Quality Gates opens when there are gate outcomes for the selected environment or the gate widget reports an error. Otherwise, Results opens.
+
+Direct links open their specified tab or test. Links with tree filters and no tab open Results. If `defaultSection` opens another section such as Timeline, `defaultTab` applies when the reader enters Report.
 
 ### Default sort order
 

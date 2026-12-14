@@ -17,6 +17,17 @@ import type {
 
 export type Layout = "base" | "split";
 
+export const REPORT_ROOT_TAB = {
+  QualityGate: "qualityGate",
+  Results: "results",
+  Categories: "categories",
+  ResolutionCategories: "resolutionCategories",
+  GlobalAttachments: "globalAttachments",
+  GlobalErrors: "globalErrors",
+} as const;
+
+export type ReportRootTabId = (typeof REPORT_ROOT_TAB)[keyof typeof REPORT_ROOT_TAB];
+
 export type StepTreeExpansion = "collapsed" | "expand_failed_only" | "expanded";
 
 export type ReportRunSummary = {
@@ -53,6 +64,7 @@ export type ReportOptions = {
   reportUuid: string;
   layout?: Layout;
   defaultSection?: string;
+  defaultTab?: ReportRootTabId;
   sections?: string[];
   cacheKey?: string;
   ci?: CiDescriptor;

@@ -67,6 +67,39 @@ test.describe("quality gates", () => {
     await expect(resultsTab).toHaveAttribute("aria-current", "true");
   });
 
+  test("opens configured Results when gates are reported and respects a later tab selection", async ({ page }) => {
+    bootstrap = await bootstrapReport(
+      {
+        reportConfig: makeReportConfig({ name: "Configured Results" }),
+        testResults: [makeTestResult({ name: "Checkout", status: Status.PASSED })],
+        qualityGateResults: [qualityGateResult("failed", "lint", "Lint failed", 1, 0)],
+      },
+      { defaultTab: "results" },
+    );
+
+    await page.goto(bootstrap.url);
+    await expect(page).toHaveURL(/#results$/);
+    await expect(page.getByTestId("nav-tab-results")).toHaveAttribute("aria-current", "true");
+    await expect(page.getByTestId("tree-leaf")).toContainText("Checkout");
+
+    await qualityGatesPage.qualityGatesTabLocator.click();
+    await page.reload();
+    await expect(page).toHaveURL(/#qualityGate$/);
+    await expect(qualityGatesPage.qualityGatesResultLocator).toContainText("lint");
+  });
+
+  test("opens configured Quality Gates in a single-file report without gate outcomes", async ({ page }) => {
+    bootstrap = await bootstrapReport(
+      { reportConfig: makeReportConfig({ name: "Empty gates" }), qualityGateResults: [] },
+      { singleFile: true, defaultTab: "qualityGate" },
+    );
+
+    await page.goto(bootstrap.url);
+    await expect(page).toHaveURL(/#qualityGate$/);
+    await expect(qualityGatesPage.qualityGatesTabLocator).toHaveAttribute("aria-current", "true");
+    await expect(page.getByText("No quality gate results available", { exact: true })).toBeVisible();
+  });
+
   test("opens passing gates first and keeps explicit tab choices across refresh and Back", async ({ page }) => {
     bootstrap = await bootstrapReport({
       reportConfig: makeReportConfig({ name: "Passing checks" }),
@@ -151,11 +184,17 @@ test.describe("quality gates", () => {
         ],
         qualityGateResults: [qualityGateResult("failed", "maxFailures", "One failure", 1, 0)],
       },
-      { sections: ["timeline"], defaultSection: "timeline" },
+      { sections: ["timeline"], defaultSection: "timeline", defaultTab: "globalErrors" },
     );
 
     await page.goto(bootstrap.url);
     await expect(page).toHaveURL(/#timeline$/);
+    await page.getByRole("button", { name: "Timeline", exact: true }).click();
+    await page.getByRole("button", { name: "Report", exact: true }).click();
+    await expect(page).toHaveURL(/#globalErrors$/);
+    await expect(page.getByTestId("nav-tab-globalErrors")).toHaveAttribute("aria-current", "true");
+    await expect(page.getByText("No global errors information available", { exact: true })).toBeVisible();
+
     await page.goto(`${bootstrap.url}?status=failed`);
     const results = page.getByTestId("nav-tab-results");
     const tests = page.getByTestId("tree-leaf");
