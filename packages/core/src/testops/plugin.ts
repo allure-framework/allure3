@@ -59,7 +59,7 @@ export class TestOpsPlugin implements Plugin {
     this.#ci = applyCiOverrides(detect());
     this.#enabledByConfig = context.enabled === true;
 
-    if (context.enabled === false) {
+    if (context.enabled === false || (context.enabled === undefined && env.ALLURE_TESTOPS_ENABLED === "false")) {
       return;
     }
 
