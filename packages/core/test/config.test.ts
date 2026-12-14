@@ -1,7 +1,13 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
-import { MAX_ENVIRONMENT_ID_LENGTH, MAX_ENVIRONMENT_NAME_LENGTH } from "@allurereport/core-api";
+import {
+  MAX_ENVIRONMENT_ID_LENGTH,
+  MAX_ENVIRONMENT_NAME_LENGTH,
+  matchCategory,
+  normalizeCategoriesConfig,
+  shouldHideLabel,
+} from "@allurereport/core-api";
 import type { Config, PluginConstructorContext } from "@allurereport/plugin-api";
 import { epic, feature, label, story } from "allure-js-commons";
 import type { MockInstance } from "vite-plus/test";
@@ -27,6 +33,8 @@ import { isWindows } from "../src/utils/windows.js";
 class PluginFixture {}
 
 vi.mock("../src/utils/module.js", () => ({
+  resolveModulePath: (specifier: string) => specifier,
+  isPackageEntry: () => false,
   importWrapper: vi.fn(),
 }));
 beforeEach(async () => {
@@ -38,7 +46,141 @@ beforeEach(async () => {
   (importWrapper as unknown as MockInstance).mockResolvedValue({ default: PluginFixture });
 });
 
+describe("plugin descriptor expression warnings", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("inspects descriptors before their import without changing constructor context", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const enabled = "${{ env.ENABLED }}";
+
+    const input = {
+      plugins: {
+        custom: { import: "${{ env.IMPORT }}", enabled: enabled as unknown as boolean },
+      },
+    };
+
+    const config = await resolveConfig(input);
+    await resolveConfig(input);
+
+    expect(importWrapper).toHaveBeenCalledWith("@allurereport/plugin-${{ env.IMPORT }}");
+    expect(warn.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(importWrapper).mock.invocationCallOrder[0]);
+    expect(config.plugins?.find(({ id }) => id === "custom")?.enabled).toBe(enabled);
+    expect(warn.mock.calls).toEqual([
+      ["Dynamic expressions are not supported at config.plugins.custom.import; the value will not be evaluated."],
+      ["Dynamic expressions are not supported at config.plugins.custom.enabled; the value will not be evaluated."],
+    ]);
+  });
+});
+
+describe("unsupported core expressions", () => {
+  let resolveConfig: typeof import("../src/config.js").resolveConfig;
+
+  beforeEach(async () => {
+    vi.resetModules();
+    ({ resolveConfig } = await import("../src/config.js"));
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("does not read config getters discarded by overrides", async () => {
+    const discarded = vi.fn((): never => {
+      throw new Error("discarded config value was read");
+    });
+    const input: Config = {};
+    for (const key of ["output", "name", "plugins"]) {
+      Object.defineProperty(input, key, { enumerable: true, get: discarded });
+    }
+
+    const config = await resolveConfig(input, { output: "safe", name: "Safe", plugins: {} });
+
+    expect(config.name).toBe("Safe");
+    expect(config.output).toBe(resolve("safe"));
+    expect(config.plugins).toEqual([]);
+    expect(discarded).not.toHaveBeenCalled();
+  });
+
+  it("warns once without leaking values or changing output normalization", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const output = "${{ env.SECRET }}";
+
+    const config = await resolveConfig({ output }, { plugins: {} });
+    await resolveConfig({ output: "${{ env.OTHER }}" }, { plugins: {} });
+
+    expect(config.output).toBe(resolve(output));
+    expect(warn.mock.calls).toEqual([
+      ["Dynamic expressions are not supported at config.output; the value will not be evaluated."],
+    ]);
+  });
+
+  it("only inspects selected nullish override values", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const input = { output: "${{ env.IGNORED }}", historyBaseUrl: "${{ env.IGNORED }}" };
+
+    await resolveConfig(input, { output: "safe", historyBaseUrl: "safe", plugins: {} });
+    expect(warn).not.toHaveBeenCalled();
+    await resolveConfig(input, { output: "${{ env.SELECTED }}", historyBaseUrl: undefined, plugins: {} });
+
+    expect(warn.mock.calls).toEqual([
+      ["Dynamic expressions are not supported at config.output; the value will not be evaluated."],
+      ["Dynamic expressions are not supported at config.historyBaseUrl; the value will not be evaluated."],
+    ]);
+  });
+
+  it("preserves evaluated names and hidden labels but treats name overrides as literals", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const input = { name: "${{ 'Report' }}" };
+
+    const evaluated = await resolveConfig(input, { hideLabels: ["${{ name == 'owner' }}"], plugins: {} });
+    await resolveConfig(input, { name: "Safe", plugins: {} });
+    expect(warn).not.toHaveBeenCalled();
+    const literal = await resolveConfig(input, { name: "${{ 'Override' }}", plugins: {} });
+
+    expect(evaluated.name).toBe("Report");
+    expect(shouldHideLabel("owner", evaluated.hideLabels)).toBe(true);
+    expect(literal.name).toBe("${{ 'Override' }}");
+    expect(warn.mock.calls).toEqual([
+      ["Dynamic expressions are not supported at config.name (report-name override); the value will not be evaluated."],
+    ]);
+  });
+
+  it("classifies disabled sections by capability, not execution", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    await resolveConfig(
+      {
+        qualityGate: {
+          enabled: false,
+          use: [{ rule: "custom", message: "${{ env.MESSAGE }}" }],
+          rules: [{ id: "${{ env.ID }}", custom: "${{ env.EXPECTED }}" }],
+        },
+      } as Config,
+      { plugins: {} },
+    );
+
+    expect(warn.mock.calls).toEqual([
+      ["Dynamic expressions are not supported at config.qualityGate.rules[0].id; the value will not be evaluated."],
+    ]);
+  });
+});
+
 describe("flaky detection configuration", () => {
+  it.each([
+    ["algorithm", "failure-rate"],
+    ["retryFailureThreshold", -0.1],
+    ["retryFailureThreshold", 1.1],
+    ["retryFailureThreshold", Number.POSITIVE_INFINITY],
+    ["retryFailureThreshold", "0.1"],
+  ])("rejects invalid classifier setting %s=%s", async (field, value) => {
+    const input = { flakyDetection: { [field]: value } } as Config;
+
+    await expect(resolveConfig(input, { plugins: {} })).rejects.toThrow(`flakyDetection.${field}`);
+  });
+  it.each([0, 0.1, 1])("accepts retry failure rate with threshold %s", async (retryFailureThreshold) => {
+    const input: Config = { flakyDetection: { algorithm: "retry-failure-rate", retryFailureThreshold } };
+
+    const config = await resolveConfig(input, { plugins: {} });
+
+    expect(config.flakyDetection).toEqual(input.flakyDetection);
+  });
   it.each([1, 5])("preserves stabilizationPeriod=%s", async (stabilizationPeriod) => {
     const input = { flakyDetection: { stabilizationPeriod } };
 
@@ -62,6 +204,26 @@ describe("flaky detection configuration", () => {
     const resolution = resolveConfig(input, { plugins: {} });
 
     await expect(resolution).rejects.toThrow("flakyDetection.historyDepth");
+  });
+  it.each([
+    { historyDepth: 5 },
+    { historyDepth: 3, stabilizationPeriod: 3 },
+    { historyDepth: 3, stabilizationPeriod: 4 },
+  ])("rejects stabilization periods that cannot fit below bounded history $historyDepth", async (flakyDetection) => {
+    const resolution = resolveConfig({ flakyDetection }, { plugins: {} });
+
+    await expect(resolution).rejects.toThrow("flakyDetection.stabilizationPeriod");
+  });
+  it.each([
+    { historyDepth: 6 },
+    { historyDepth: 3, stabilizationPeriod: 2 },
+    { historyDepth: 0, stabilizationPeriod: 100 },
+    { historyDepth: -1, stabilizationPeriod: 100 },
+    { stabilizationPeriod: 100 },
+  ])("accepts compatible bounded, unlimited and disabled history $historyDepth", async (flakyDetection) => {
+    const config = await resolveConfig({ flakyDetection }, { plugins: {} });
+
+    expect(config.flakyDetection).toEqual(flakyDetection);
   });
   it("rejects a non-boolean includePassedTests", async () => {
     const input = { flakyDetection: { includePassedTests: "true" } } as unknown as Config;
@@ -273,6 +435,13 @@ describe("validateConfig", () => {
     });
   });
 
+  it("should allow dynamicEnvironments", () => {
+    expect(validateConfig({ dynamicEnvironments: () => "alpha" })).toEqual({
+      valid: true,
+      fields: [],
+    });
+  });
+
   it("should allow historyBaseUrl", () => {
     expect(validateConfig({ historyBaseUrl: "https://bucket.example/runs/42" })).toEqual({
       valid: true,
@@ -474,6 +643,26 @@ describe("resolveConfig", () => {
     expect(resolved.hideLabels).toEqual(["owner", /^tag/]);
   });
 
+  it("compiles hidden-label expressions from the selected override", async () => {
+    const input = { hideLabels: ["${{ name. }}"] };
+
+    const resolved = await resolveConfig(input, {
+      plugins: {},
+      hideLabels: ["${{ name.startsWith('internal_') }}"],
+    });
+
+    expect(shouldHideLabel("internal_id", resolved.hideLabels)).toBe(true);
+    expect(shouldHideLabel("public", resolved.hideLabels)).toBe(false);
+  });
+
+  it("allows an empty hidden-label override", async () => {
+    const input = { hideLabels: ["${{ name. }}"] };
+
+    const resolved = await resolveConfig(input, { plugins: {}, hideLabels: [] });
+
+    expect(resolved.hideLabels).toEqual([]);
+  });
+
   it("normalizes resultsDir string and array; omits empty values", async () => {
     expect((await resolveConfig({ resultsDir: "./a" })).resultsDir).toEqual(["./a"]);
     expect((await resolveConfig({ resultsDir: [" ./a ", "./b"] })).resultsDir).toEqual([" ./a ", "./b"]);
@@ -512,7 +701,7 @@ describe("resolveConfig", () => {
     });
   });
 
-  it("fills default allureService upload options", async () => {
+  it("resolves allureService with optional upload settings", async () => {
     const resolved = await resolveConfig({
       allureService: {
         accessToken: "token",
@@ -521,8 +710,8 @@ describe("resolveConfig", () => {
 
     expect(resolved.allureService).toEqual({
       accessToken: "token",
-      uploadMaxAttempts: 5,
-      uploadMaxSimultaneousFailures: 5,
+      uploadMaxAttempts: undefined,
+      uploadMaxSimultaneousFailures: undefined,
     });
   });
 
@@ -538,8 +727,8 @@ describe("resolveConfig", () => {
 
     expect(resolved.allureService).toEqual({
       accessToken: "token",
-      uploadMaxAttempts: 5,
-      uploadMaxSimultaneousFailures: 5,
+      uploadMaxAttempts: undefined,
+      uploadMaxSimultaneousFailures: undefined,
     });
   });
 
@@ -786,7 +975,7 @@ describe("resolveConfig", () => {
       },
     });
 
-    expect(resolved.plugins.map(({ id }) => id)).toEqual(["awesome", "agent"]);
+    expect(resolved.plugins?.map(({ id }) => id)).toEqual(["awesome", "agent"]);
   });
 
   it("should not duplicate agent when explicitly configured", async () => {
@@ -803,7 +992,7 @@ describe("resolveConfig", () => {
       },
     });
 
-    expect(resolved.plugins.filter(({ id }) => id === "agent")).toHaveLength(1);
+    expect(resolved.plugins?.filter(({ id }) => id === "agent")).toHaveLength(1);
   });
 
   it("should honor disabled agent config", async () => {
@@ -913,6 +1102,25 @@ describe("resolveConfig", () => {
     );
   });
 
+  it("should pass dynamicEnvironments through to the resolved config", async () => {
+    const dynamicEnvironments = () => "alpha";
+    const resolved = await resolveConfig({ dynamicEnvironments });
+
+    expect(resolved.dynamicEnvironments).toBe(dynamicEnvironments);
+  });
+
+  it("should turn the declarative dynamicEnvironments form into a resolver", async () => {
+    const resolved = await resolveConfig({ dynamicEnvironments: { label: "host", pattern: /^[\w-]+/ } });
+
+    expect(resolved.dynamicEnvironments?.({ labels: [{ name: "host", value: "srv1.example.com" }] })).toBe("srv1");
+  });
+
+  it("should reject an invalid declarative dynamicEnvironments", async () => {
+    await expect(resolveConfig({ dynamicEnvironments: { label: "" } })).rejects.toThrow(
+      /invalid dynamicEnvironments: label must be a non-empty string/,
+    );
+  });
+
   it("should reject environment ids with unsupported characters", async () => {
     await expect(
       resolveConfig({
@@ -938,7 +1146,7 @@ describe("resolveConfig", () => {
     });
 
     expect(resolved.environment).toBe("default");
-    expect(Object.keys(resolved.environments)).toEqual(["foo"]);
+    expect(Object.keys(resolved.environments ?? {})).toEqual(["foo"]);
   });
 
   it("should accept environment ID in the public environment field", async () => {
@@ -953,7 +1161,7 @@ describe("resolveConfig", () => {
     });
 
     expect(resolved.environment).toBe("qa_env");
-    expect(Object.keys(resolved.environments)).toEqual(["qa_env"]);
+    expect(Object.keys(resolved.environments ?? {})).toEqual(["qa_env"]);
     expect(resolved.environments?.qa_env?.name).toBe("QA Env");
   });
 
@@ -981,7 +1189,7 @@ describe("resolveConfig", () => {
       },
     });
 
-    expect(Object.keys(resolved.environments)).toEqual(["compat_env"]);
+    expect(Object.keys(resolved.environments ?? {})).toEqual(["compat_env"]);
   });
 
   it("should reject duplicate display names across explicit environment ids", async () => {
@@ -1012,8 +1220,8 @@ describe("resolveConfig", () => {
       },
     });
 
-    expect(Object.keys(resolved.environments)).toEqual(["QA"]);
-    expect(resolved.environments.QA?.name).toBe("QA");
+    expect(Object.keys(resolved.environments ?? {})).toEqual(["QA"]);
+    expect(resolved.environments?.QA?.name).toBe("QA");
   });
 
   it("should reject duplicate ids after trimming surrounding spaces", async () => {
@@ -1382,9 +1590,84 @@ describe("readConfig", () => {
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     try {
       await rm(fixturesDir, { recursive: true });
     } catch {}
+  });
+
+  const yamlConfig = `
+hideLabels:
+  - owner
+  - "\${{ name.matches('^internal_[0-9]+$') }}"
+categories:
+  - name: Timeout
+    matchers:
+      - message: unrelated
+      - "\${{ has(data.message) && data.message.matches('timeout') && data.labels.exists(l, l.name == 'owner' && l.value == 'alice') }}"
+`;
+
+  it("loads expressions from YAML through runtime matching", async () => {
+    const filename = "allurerc.yaml";
+    await writeFile(join(fixturesDir, filename), yamlConfig, "utf-8");
+
+    const config = await readConfig(fixturesDir, filename, { plugins: {} });
+    const categories = normalizeCategoriesConfig(config.categories);
+    const hidden = ["owner", "OWNER", "internal_42", "internal_id", "public", "_private"].map((name) =>
+      shouldHideLabel(name, config.hideLabels),
+    );
+    const matched = matchCategory(categories, {
+      status: "failed",
+      flaky: false,
+      labels: [{ name: "owner", value: "alice" }],
+      message: "request failed: timeout",
+    });
+
+    expect(hidden).toEqual([true, false, true, false, false, true]);
+    expect(matched?.name).toBe("Timeout");
+  });
+
+  it("loads JSON expressions with regex escaping and object-form categories", async () => {
+    const content = JSON.stringify({
+      hideLabels: ["${{ name.matches('^internal_\\\\d+$') }}"],
+      categories: { rules: [{ name: "Slow", matchers: "${{ data.duration > 42 }}" }] },
+    });
+    await writeFile(join(fixturesDir, "allurerc.json"), content, "utf-8");
+
+    const config = await readConfig(fixturesDir, undefined, { plugins: {} });
+    const hidden = ["internal_42", "internal_id"].map((name) => shouldHideLabel(name, config.hideLabels));
+    const matched = matchCategory(normalizeCategoriesConfig(config.categories), {
+      status: "passed",
+      flaky: false,
+      labels: [],
+      duration: 100,
+    });
+
+    expect(hidden).toEqual([true, false]);
+    expect(matched?.name).toBe("Slow");
+  });
+
+  it.each([
+    [
+      `hideLabels:
+  - owner
+  - "\${{ name. }}"
+`,
+      "hideLabels[1]",
+    ],
+    [
+      `categories:
+  - name: Malformed
+    matchers: "\${{ data. }}"
+`,
+      "categories[0].matchers",
+    ],
+  ])("rejects malformed YAML expressions with their configuration path: %s", async (content, path) => {
+    await writeFile(join(fixturesDir, "allurerc.yaml"), content, "utf-8");
+
+    const resolution = readConfig(fixturesDir, undefined, { plugins: {} });
+
+    await expect(resolution).rejects.toThrow(`Invalid expression at ${path}:`);
   });
 
   it("should preserve the requested working directory", async () => {

@@ -16,7 +16,7 @@ import { getCategoriesBreadcrumbs, revealCategoryNode } from "@/stores/categorie
 import { revealTreeNode } from "@/stores/keyboard";
 import { isSplitMode } from "@/stores/layout";
 import { useI18n } from "@/stores/locale";
-import { categoriesRoute, navigateToCategoriesRoot, navigateToRoot } from "@/stores/router";
+import { categoriesRoute, navigateToCategoriesRoot, navigateToResultsRoot } from "@/stores/router";
 import { getTreeBreadcrumbs } from "@/stores/tree";
 
 import * as styles from "@/components/TestResult/TrHeader/styles.scss";
@@ -133,9 +133,10 @@ export const TrBreadcrumbs = ({ testResult }: TrBreadcrumbs) => {
   useEffect(() => clearCloseTimer, []);
   const { breadcrumbs, name, id } = testResult || {};
   const inCategories = categoriesRoute.value.matches;
-  const treeBreadcrumbs = inCategories ? getCategoriesBreadcrumbs(id) : getTreeBreadcrumbs(id);
+  const resultBreadcrumbs = inCategories ? [] : getTreeBreadcrumbs(id);
+  const treeBreadcrumbs = inCategories ? getCategoriesBreadcrumbs(id) : resultBreadcrumbs;
   const fallbackBreadcrumbs = treeBreadcrumbs.length ? [] : (breadcrumbs?.[0] ?? []);
-  const navigateToTreeRoot = inCategories ? navigateToCategoriesRoot : navigateToRoot;
+  const navigateToTreeRoot = inCategories ? navigateToCategoriesRoot : navigateToResultsRoot;
 
   const indexedBreadcrumbs = treeBreadcrumbs.map((breadcrumb, index) => ({ ...breadcrumb, index }));
   const groupsCount = indexedBreadcrumbs.length;
@@ -154,9 +155,10 @@ export const TrBreadcrumbs = ({ testResult }: TrBreadcrumbs) => {
 
   const navigateToGroup = (index: number) => {
     if (inCategories) {
-      revealCategoryNode(treeBreadcrumbs.slice(0, index + 1).map((breadcrumb) => breadcrumb.nodeId));
+      revealCategoryNode(treeBreadcrumbs.slice(0, index + 1).map(({ nodeId }) => nodeId));
     } else {
-      revealTreeNode(treeBreadcrumbs[index].nodeId);
+      const { nodeId, environmentId } = resultBreadcrumbs[index];
+      revealTreeNode(nodeId, environmentId);
     }
 
     if (!isSplitMode.value) {
@@ -241,7 +243,7 @@ export const TrBreadcrumbs = ({ testResult }: TrBreadcrumbs) => {
       {fallbackBreadcrumbs.map((item, key) => (
         <div className={styles["test-result-breadcrumb"]} key={key}>
           {breadcrumbArrow}
-          <BreadcrumbTitle text={item} />
+          <BreadcrumbTitle text={Array.isArray(item) ? item.join("") : item} />
         </div>
       ))}
       <div className={clsx(styles["test-result-breadcrumb"], styles["test-result-breadcrumb-name"])}>

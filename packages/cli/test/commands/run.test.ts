@@ -1,18 +1,49 @@
 import * as console from "node:console";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
+import { Logger } from "@allurereport/cli-commons";
 import { readConfig } from "@allurereport/core";
+import { type AllureQualityGateResult, ExpressionError } from "@allurereport/core-api";
 import AwesomePlugin from "@allurereport/plugin-awesome";
-import { epic, feature, label, story } from "allure-js-commons";
-import { run, UsageError } from "clipanion";
+import { KnownError } from "@allurereport/service";
+import { serve } from "@allurereport/static-server";
+import { allureId, epic, feature, label, story } from "allure-js-commons";
+import { Cli, run, UsageError } from "clipanion";
 import { type Mock, afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { executeAllureRun } from "../../src/commands/commons/run.js";
+import { executeAllureRun, runTests } from "../../src/commands/commons/run.js";
 import { RunCommand } from "../../src/commands/run.js";
 import { ALLURE_CLI_ACTIVE_COMMAND_ENV } from "../../src/utils/execution-context.js";
 import { applyVerbosity } from "../../src/utils/verbosity.js";
 
-const { exitMock, processStream, nameWatcherMock, globWatcherMock } = vi.hoisted(() => {
+const qualityGateResult = (
+  status: AllureQualityGateResult["status"],
+  key: string,
+  expected: number,
+  actual: number,
+  message: string,
+  testResults: string[],
+): AllureQualityGateResult => ({
+  status,
+  key,
+  source: { type: "rule" },
+  details: { expected, actual, message, testResults },
+});
+
+const {
+  exitMock,
+  processStream,
+  nameWatcherMock,
+  globWatcherMock,
+  supervisorConstructorMock,
+  supervisorStartMock,
+  supervisorStopMock,
+  supervisorExitCodeMock,
+  supervisorInterruptedMock,
+  supervisorStdoutMock,
+  supervisorStderrMock,
+} = vi.hoisted(() => {
   const exitMock = vi.fn();
   const processStream = {
     setEncoding: vi.fn().mockReturnThis(),
@@ -28,11 +59,18 @@ const { exitMock, processStream, nameWatcherMock, globWatcherMock } = vi.hoisted
     processStream,
     nameWatcherMock: vi.fn(() => watcher()),
     globWatcherMock: vi.fn(() => watcher()),
+    supervisorConstructorMock: vi.fn(),
+    supervisorStartMock: vi.fn(),
+    supervisorStopMock: vi.fn().mockResolvedValue(undefined),
+    supervisorExitCodeMock: vi.fn(),
+    supervisorInterruptedMock: vi.fn(),
+    supervisorStdoutMock: vi.fn(),
+    supervisorStderrMock: vi.fn(),
   };
 });
 
 vi.mock("node:console", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("node:console")>();
+  const actual = await importOriginal<typeof import("node:console") & { default: typeof import("node:console") }>();
   const methods = {
     log: vi.fn(),
     debug: vi.fn(),
@@ -61,6 +99,23 @@ vi.mock("node:fs/promises", async (importOriginal) => ({
   mkdtemp: vi.fn().mockResolvedValue("/tmp/run"),
   writeFile: vi.fn().mockResolvedValue(undefined),
 }));
+const { mutedGetMock, testOpsConstructorMock } = vi.hoisted(() => ({
+  mutedGetMock: vi.fn(),
+  testOpsConstructorMock: vi.fn(),
+}));
+vi.mock("@allurereport/service", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@allurereport/service")>();
+  return {
+    ...actual,
+    AllureTestOpsClient: class extends actual.AllureTestOpsClient {
+      constructor(...args: ConstructorParameters<typeof actual.AllureTestOpsClient>) {
+        super(...args);
+        testOpsConstructorMock(...args);
+      }
+      getMutedTests = mutedGetMock;
+    },
+  };
+});
 vi.mock("@allurereport/core", async () => {
   const { AllureReportMock } = await import("../utils.js");
 
@@ -75,8 +130,8 @@ vi.mock("@allurereport/core", async () => {
     },
     readConfig: vi.fn(),
     stringifyQualityGateResults: vi.fn(),
-    filterFailedQualityGateResults: vi.fn((results: { success: boolean }[]) =>
-      results.filter(({ success }) => !success),
+    filterFailedQualityGateResults: vi.fn((results: { status: string }[]) =>
+      results.filter(({ status }) => status === "failed"),
     ),
     isFileNotFoundError: vi.fn().mockReturnValue(false),
   };
@@ -109,6 +164,33 @@ vi.mock("../../src/utils/index.js", async (importOriginal) => ({
   })),
   terminationOf: vi.fn().mockResolvedValue(0),
 }));
+vi.mock("../../src/utils/supervisor/index.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../src/utils/supervisor/index.js")>()),
+  ProcessSupervisor: class {
+    constructor(command: string, options: unknown) {
+      supervisorConstructorMock(command, options);
+    }
+
+    get exitCode(): Promise<number | null> {
+      return supervisorExitCodeMock();
+    }
+
+    get interrupted(): "stopped" | "terminated" | undefined {
+      return supervisorInterruptedMock();
+    }
+
+    get stdout(): Promise<string> {
+      return supervisorStdoutMock();
+    }
+
+    get stderr(): Promise<string> {
+      return supervisorStderrMock();
+    }
+
+    start = supervisorStartMock;
+    stop = supervisorStopMock;
+  },
+}));
 vi.mock("../../src/utils/logs.js", () => ({
   logError: vi.fn(),
 }));
@@ -125,12 +207,21 @@ beforeEach(async () => {
   await story("run");
   await label("coverage", "cli-run");
   vi.clearAllMocks();
+  supervisorConstructorMock.mockReset();
+  supervisorStartMock.mockReset().mockResolvedValue(undefined);
+  supervisorStopMock.mockReset().mockResolvedValue(undefined);
+  supervisorExitCodeMock.mockReset().mockResolvedValue(0);
+  supervisorInterruptedMock.mockReset().mockReturnValue(undefined);
+  supervisorStdoutMock.mockReset().mockResolvedValue("");
+  supervisorStderrMock.mockReset().mockResolvedValue("");
   delete process.env[ALLURE_CLI_ACTIVE_COMMAND_ENV];
 
   const { AllureReportMock } = await import("../utils.js");
   const { terminationOf } = await import("../../src/utils/index.js");
 
+  AllureReportMock.prototype.readResult.mockReset().mockResolvedValue(undefined);
   AllureReportMock.prototype.store = {
+    allAttachments: vi.fn().mockResolvedValue([]),
     blockingFailedTestResults: vi.fn().mockResolvedValue([]),
     failedTestResults: vi.fn().mockResolvedValue([]),
     allTestResults: vi.fn().mockResolvedValue([]),
@@ -155,6 +246,52 @@ beforeEach(async () => {
 });
 
 describe("run command", () => {
+  it.each(["live ingestion", "final flush"])(
+    "fails and cleans up after an environment error during %s",
+    async (phase) => {
+      const { AllureReportMock } = await import("../utils.js");
+      const { delayedFileProcessingWatcher } = await import("@allurereport/directory-watcher");
+      const error = new ExpressionError('Invalid expression at environments["firefox"].matcher');
+      AllureReportMock.prototype.readResult.mockRejectedValueOnce(error);
+      let processFile!: (path: string) => Promise<void>;
+      const abort = vi.fn(async () => {
+        if (phase === "final flush") await processFile("test-result.json");
+      });
+      vi.mocked(delayedFileProcessingWatcher).mockImplementationOnce((callback) => {
+        processFile = callback;
+        return {
+          addFile: vi.fn().mockResolvedValue(undefined),
+          initialScan: vi.fn().mockResolvedValue(undefined),
+          watchEnd: vi.fn().mockResolvedValue(undefined),
+          abort,
+        };
+      });
+      if (phase === "live ingestion") {
+        supervisorExitCodeMock.mockReturnValueOnce(new Promise<number>(() => {}));
+        supervisorStartMock.mockImplementationOnce(async () => {
+          await processFile("test-result.json");
+        });
+      }
+      const report = new AllureReportMock() as unknown as import("@allurereport/core").AllureReport;
+
+      const result = await runTests({
+        allureReport: report,
+        cwd: "/cwd",
+        command: "test",
+        commandArgs: [],
+        environmentVariables: {},
+        withQualityGate: false,
+      }).catch((cause) => cause);
+
+      expect(result).toBe(error);
+      expect(abort).toHaveBeenCalledOnce();
+      expect(AllureReportMock.prototype.readResult).toHaveBeenCalledOnce();
+      expect(supervisorStopMock).toHaveBeenCalledTimes(phase === "live ingestion" ? 1 : 0);
+      if (phase === "live ingestion") {
+        expect(supervisorStopMock).toHaveBeenCalledWith({ escalate: true });
+      }
+    },
+  );
   it("should fail with usage error when command to run is missing", async () => {
     const command = new RunCommand();
 
@@ -165,8 +302,6 @@ describe("run command", () => {
   });
 
   it("should treat a path-like executable as the nested command", async () => {
-    const { runProcess } = await import("../../src/utils/index.js");
-
     (readConfig as Mock).mockResolvedValueOnce({
       output: "./allure-report",
       open: false,
@@ -180,17 +315,15 @@ describe("run command", () => {
 
     await command.execute();
 
-    expect(runProcess).toHaveBeenCalledWith(
+    expect(supervisorConstructorMock).toHaveBeenCalledWith(
+      "./script.sh",
       expect.objectContaining({
-        command: "./script.sh",
-        commandArgs: ["--flag"],
+        arguments: ["--flag"],
       }),
     );
   });
 
   it("should accept --results-dir and still run the nested command", async () => {
-    const { runProcess } = await import("../../src/utils/index.js");
-
     (readConfig as Mock).mockResolvedValueOnce({
       output: "./allure-report",
       open: false,
@@ -201,10 +334,10 @@ describe("run command", () => {
     await run(RunCommand, ["run", "--results-dir", "./custom/**/allure-results", "--", "npm", "test"]);
 
     expect(readConfig).toHaveBeenCalled();
-    expect(runProcess).toHaveBeenCalledWith(
+    expect(supervisorConstructorMock).toHaveBeenCalledWith(
+      "npm",
       expect.objectContaining({
-        command: "npm",
-        commandArgs: ["test"],
+        arguments: ["test"],
       }),
     );
     expect(globWatcherMock).toHaveBeenCalledWith(
@@ -282,8 +415,8 @@ describe("run command", () => {
 
   it("should pass hideLabels override to readConfig and apply normalized value to default awesome plugin", async () => {
     const { AllureReportMock } = await import("../utils.js");
-    const { runProcess } = await import("../../src/utils/index.js");
 
+    supervisorExitCodeMock.mockResolvedValueOnce(0);
     (readConfig as Mock).mockResolvedValueOnce({
       output: "./allure-report",
       open: false,
@@ -291,7 +424,7 @@ describe("run command", () => {
       plugins: [],
     });
 
-    await run(RunCommand, ["run", "--hide-labels", "owner", "--", "npm", "test"]);
+    const exitCode = await run(RunCommand, ["run", "--hide-labels", "owner", "--", "npm", "test"]);
 
     expect(readConfig).toHaveBeenCalledWith(expect.any(String), undefined, {
       output: undefined,
@@ -313,20 +446,22 @@ describe("run command", () => {
         ]),
       }),
     );
-    expect(runProcess).toHaveBeenCalledWith(
+    expect(supervisorConstructorMock).toHaveBeenCalledWith(
+      "npm",
       expect.objectContaining({
         environmentVariables: {
           ALLURE_CLI_ACTIVE_COMMAND: "run",
         },
       }),
     );
-    expect(exitMock).toHaveBeenCalledWith(0);
+    expect(exitCode).toEqual(0);
   });
 
   it("should pass hideLabels override to readConfig and keep normalized value on report config", async () => {
     const { AllureReportMock } = await import("../utils.js");
     const awesomePlugin = new AwesomePlugin({});
 
+    supervisorExitCodeMock.mockResolvedValueOnce(0);
     (readConfig as Mock).mockResolvedValueOnce({
       output: "./allure-report",
       open: false,
@@ -341,7 +476,16 @@ describe("run command", () => {
       ],
     });
 
-    await run(RunCommand, ["run", "--hide-labels", "owner", "--hide-labels", "tag", "--", "npm", "test"]);
+    const exitCode = await run(RunCommand, [
+      "run",
+      "--hide-labels",
+      "owner",
+      "--hide-labels",
+      "tag",
+      "--",
+      "npm",
+      "test",
+    ]);
 
     expect(readConfig).toHaveBeenCalledWith(expect.any(String), undefined, {
       output: undefined,
@@ -363,12 +507,13 @@ describe("run command", () => {
         ]),
       }),
     );
-    expect(exitMock).toHaveBeenCalledWith(0);
+    expect(exitCode).toEqual(0);
   });
 
   it("should keep config dump when run --dump is omitted", async () => {
     const { AllureReportMock } = await import("../utils.js");
 
+    supervisorExitCodeMock.mockResolvedValueOnce(0);
     (readConfig as Mock).mockResolvedValueOnce({
       output: "./allure-report",
       open: false,
@@ -376,18 +521,19 @@ describe("run command", () => {
       plugins: [],
     });
 
-    await run(RunCommand, ["run", "--", "npm", "test"]);
+    const exitCode = await run(RunCommand, ["run", "--", "npm", "test"]);
 
     expect(AllureReportMock).toHaveBeenCalledWith(
       expect.objectContaining({
         dump: "./snapshots/stage_1",
       }),
     );
-    expect(exitMock).toHaveBeenCalledWith(0);
+    expect(exitCode).toEqual(0);
   });
 
   it("should prefer run --dump over config dump", async () => {
     const { AllureReportMock } = await import("../utils.js");
+    supervisorExitCodeMock.mockResolvedValueOnce(0);
 
     (readConfig as Mock).mockResolvedValueOnce({
       output: "./allure-report",
@@ -396,14 +542,14 @@ describe("run command", () => {
       plugins: [],
     });
 
-    await run(RunCommand, ["run", "--dump", "./snapshots/from-cli", "--", "npm", "test"]);
+    const exitCode = await run(RunCommand, ["run", "--dump", "./snapshots/from-cli", "--", "npm", "test"]);
 
     expect(AllureReportMock).toHaveBeenCalledWith(
       expect.objectContaining({
         dump: "./snapshots/from-cli",
       }),
     );
-    expect(exitMock).toHaveBeenCalledWith(0);
+    expect(exitCode).toEqual(0);
   });
 
   it("should evaluate a configured quality gate when writing a dump", async () => {
@@ -415,6 +561,7 @@ describe("run command", () => {
         },
       ],
     };
+    supervisorExitCodeMock.mockResolvedValueOnce(0);
 
     (readConfig as Mock).mockResolvedValueOnce({
       output: "./allure-report",
@@ -424,16 +571,7 @@ describe("run command", () => {
       plugins: [],
     });
     AllureReportMock.prototype.validate.mockResolvedValueOnce({
-      results: [
-        {
-          success: true,
-          expected: 0,
-          actual: 0,
-          rule: "maxFailures",
-          message: "No failed tests",
-          testResults: [],
-        },
-      ],
+      results: [qualityGateResult("passed", "maxFailures", 0, 0, "No failed tests", [])],
     });
 
     await run(RunCommand, ["run", "--", "npm", "test"]);
@@ -449,9 +587,30 @@ describe("run command", () => {
     expect(AllureReportMock.prototype.done).toHaveBeenCalled();
   });
 
+  it("should not evaluate an explicitly disabled quality gate", async () => {
+    const { AllureReportMock } = await import("../utils.js");
+
+    (readConfig as Mock).mockResolvedValueOnce({
+      output: "./allure-report",
+      open: false,
+      qualityGate: { enabled: false },
+      plugins: [],
+    });
+
+    const exitCode = await run(RunCommand, ["run", "--", "npm", "test"]);
+
+    expect(AllureReportMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        qualityGate: undefined,
+      }),
+    );
+    expect(AllureReportMock.prototype.realtimeSubscriber.onTestResults).not.toHaveBeenCalled();
+    expect(AllureReportMock.prototype.validate).not.toHaveBeenCalled();
+    expect(exitCode).toBe(0);
+  });
+
   it("should keep configured quality gate when rerun is enabled", async () => {
     const { AllureReportMock } = await import("../utils.js");
-    const { runProcess } = await import("../../src/utils/index.js");
     const qualityGate = {
       rules: [],
     };
@@ -463,7 +622,7 @@ describe("run command", () => {
       plugins: [],
     });
 
-    await run(RunCommand, ["run", "--rerun", "2", "--", "npm", "test"]);
+    const exitCode = await run(RunCommand, ["run", "--rerun", "2", "--", "npm", "test"]);
 
     expect(console.warn).not.toHaveBeenCalled();
     expect(AllureReportMock).toHaveBeenCalledWith(
@@ -473,25 +632,25 @@ describe("run command", () => {
     );
     expect(AllureReportMock.prototype.realtimeSubscriber.onTestResults).toHaveBeenCalled();
     expect(AllureReportMock.prototype.validate).toHaveBeenCalled();
-    expect(runProcess).toHaveBeenCalledWith(
+    expect(supervisorConstructorMock).toHaveBeenCalledWith(
+      "npm",
       expect.objectContaining({
-        command: "npm",
-        commandArgs: ["test"],
+        arguments: ["test"],
       }),
     );
-    expect(exitMock).toHaveBeenCalledWith(0);
-    expect(exitMock).not.toHaveBeenCalledWith(-1);
+
     expect(console.info).toHaveBeenCalledWith(expect.stringMatching(/\[AllureRun\]:.*Completed with exit code 0/u));
     expect(console.info).toHaveBeenCalledWith(
       expect.stringMatching(
         /\[AllureRerun\]:.*No blocking failures or failed Quality Gate-related tests remain; no further reruns are needed/u,
       ),
     );
+    expect(supervisorStartMock).toHaveBeenCalledOnce();
+    expect(exitCode).toEqual(0);
   });
 
   it("should reset process globals before a rerun", async () => {
     const { AllureReportMock } = await import("../utils.js");
-    const { runProcess, terminationOf } = await import("../../src/utils/index.js");
     const failed = {
       id: "failed-result",
       name: "failed test",
@@ -501,6 +660,7 @@ describe("run command", () => {
     };
 
     AllureReportMock.prototype.store = {
+      allAttachments: vi.fn().mockResolvedValue([]),
       blockingFailedTestResults: vi
         .fn()
         .mockResolvedValue([])
@@ -509,24 +669,12 @@ describe("run command", () => {
       failedTestResults: vi.fn().mockResolvedValue([]).mockResolvedValueOnce([failed]),
       allTestResults: vi.fn().mockResolvedValue([]),
     };
-    processStream.on
-      .mockImplementationOnce((_event, listener) => {
-        listener("first stdout");
-        return processStream;
-      })
-      .mockImplementationOnce((_event, listener) => {
-        listener("first stderr");
-        return processStream;
-      })
-      .mockImplementationOnce((_event, listener) => {
-        listener("second stdout");
-        return processStream;
-      })
-      .mockImplementationOnce((_event, listener) => {
-        listener("");
-        return processStream;
-      });
-    vi.mocked(terminationOf).mockResolvedValueOnce(1).mockResolvedValueOnce(0);
+    supervisorStdoutMock.mockReturnValueOnce("first stdout");
+    supervisorStdoutMock.mockReturnValueOnce("second stdout");
+    supervisorStderrMock.mockReturnValueOnce("first stderr");
+    supervisorStderrMock.mockReturnValueOnce("");
+    supervisorExitCodeMock.mockReturnValueOnce(1);
+    supervisorExitCodeMock.mockReturnValueOnce(0);
 
     await executeAllureRun({
       allureReport: new AllureReportMock() as never,
@@ -539,7 +687,7 @@ describe("run command", () => {
       maxRerun: 1,
     });
 
-    expect(runProcess).toHaveBeenCalledTimes(2);
+    expect(supervisorConstructorMock).toHaveBeenCalledTimes(2);
     expect(AllureReportMock.prototype.realtimeDispatcher.sendProcessGlobalAttachment).toHaveBeenCalledTimes(3);
     expect(AllureReportMock.prototype.realtimeDispatcher.sendProcessGlobalError).toHaveBeenCalledTimes(1);
     expect(AllureReportMock.prototype.realtimeDispatcher.sendProcessGlobalsReset).toHaveBeenCalledTimes(1);
@@ -557,7 +705,6 @@ describe("run command", () => {
 
   it("should remove the temporary test plan when a rerun process fails unexpectedly", async () => {
     const { AllureReportMock } = await import("../utils.js");
-    const { terminationOf } = await import("../../src/utils/index.js");
     const { rm } = await import("node:fs/promises");
     const failed = {
       id: "failed-result",
@@ -568,11 +715,13 @@ describe("run command", () => {
     };
 
     AllureReportMock.prototype.store = {
+      allAttachments: vi.fn().mockResolvedValue([]),
       blockingFailedTestResults: vi.fn().mockResolvedValue([failed]),
       failedTestResults: vi.fn().mockResolvedValue([failed]),
       allTestResults: vi.fn().mockResolvedValue([]),
     };
-    vi.mocked(terminationOf)
+
+    supervisorExitCodeMock
       .mockResolvedValueOnce(1)
       .mockRejectedValueOnce(new Error("rerun process failed unexpectedly"));
 
@@ -588,9 +737,43 @@ describe("run command", () => {
     expect(rm).toHaveBeenCalledWith("/tmp/run", { recursive: true, force: true });
   });
 
+  it.each([
+    {
+      name: "known internal run failures",
+      error: new KnownError("Configured results directory is invalid"),
+    },
+    {
+      name: "unexpected internal run failures",
+      error: new Error("orchestration crashed"),
+    },
+  ])("should record $name as global errors", async ({ error }) => {
+    await allureId("304052");
+    await story("global-errors");
+    await label("coverage", "global-errors");
+
+    const { AllureReportMock } = await import("../utils.js");
+    const dispatcher = AllureReportMock.prototype.realtimeDispatcher;
+
+    supervisorStartMock.mockRejectedValueOnce(error);
+
+    const failureResult = await executeAllureRun({
+      allureReport: new AllureReportMock() as never,
+      cwd: "/cwd",
+      command: "npm",
+      commandArgs: ["test"],
+      withQualityGate: false,
+    });
+
+    expect(failureResult.globalExitCode.actual).toBe(1);
+    expect(dispatcher.sendGlobalError).toHaveBeenCalledTimes(1);
+    expect(dispatcher.sendGlobalError).toHaveBeenCalledWith(
+      error instanceof KnownError ? { message: error.message } : { message: error.message, trace: error.stack },
+    );
+    expect(dispatcher.sendGlobalExitCode).toHaveBeenCalledWith(expect.objectContaining({ actual: 1 }));
+  });
+
   it("should publish captured process logs as process globals", async () => {
     const { AllureReportMock } = await import("../utils.js");
-    const { terminationOf } = await import("../../src/utils/index.js");
 
     processStream.on
       .mockImplementationOnce((_event, listener) => {
@@ -601,7 +784,9 @@ describe("run command", () => {
         listener("stderr");
         return processStream;
       });
-    vi.mocked(terminationOf).mockResolvedValueOnce(1);
+    supervisorExitCodeMock.mockResolvedValueOnce(1);
+    supervisorStdoutMock.mockResolvedValue("stdout");
+    supervisorStderrMock.mockResolvedValue("stderr");
 
     await executeAllureRun({
       allureReport: new AllureReportMock() as never,
@@ -614,6 +799,21 @@ describe("run command", () => {
     });
 
     expect(AllureReportMock.prototype.realtimeDispatcher.sendProcessGlobalAttachment).toHaveBeenCalledTimes(2);
+    expect(AllureReportMock.prototype.realtimeDispatcher.sendProcessGlobalAttachment).toHaveBeenCalledWith(
+      expect.objectContaining({
+        buffer: Buffer.from("stderr", "utf-8"),
+        contentType: "text/plain",
+      }),
+      expect.stringMatching(/\.stderr\.txt$/),
+    );
+    expect(AllureReportMock.prototype.realtimeDispatcher.sendProcessGlobalAttachment).toHaveBeenCalledWith(
+      expect.objectContaining({
+        buffer: Buffer.from("stdout", "utf-8"),
+        contentType: "text/plain",
+      }),
+      expect.stringMatching(/\.stdout\.txt$/),
+    );
+    expect(AllureReportMock.prototype.realtimeDispatcher.sendProcessGlobalError).toHaveBeenCalledOnce();
     expect(AllureReportMock.prototype.realtimeDispatcher.sendProcessGlobalError).toHaveBeenCalledWith({
       message: "Test process has failed",
       trace: "stderr",
@@ -670,7 +870,7 @@ describe("run command", () => {
       plugins: [],
     });
 
-    await run(RunCommand, ["run", "--rerun", "0", "--", "npm", "test"]);
+    const exitCode = await run(RunCommand, ["run", "--rerun", "0", "--", "npm", "test"]);
 
     expect(console.warn).not.toHaveBeenCalledWith(
       "Quality gate doesn't work with rerun; skipping quality gate validation.",
@@ -682,12 +882,11 @@ describe("run command", () => {
     );
     expect(AllureReportMock.prototype.realtimeSubscriber.onTestResults).toHaveBeenCalled();
     expect(AllureReportMock.prototype.validate).toHaveBeenCalled();
-    expect(exitMock).toHaveBeenCalledWith(0);
+    expect(exitCode).toEqual(0);
   });
 
   it("should rerun blocking failures and tests related to failed Quality Gate rules after a completed run", async () => {
     const { AllureReportMock } = await import("../utils.js");
-    const { runProcess } = await import("../../src/utils/index.js");
     const { writeFile } = await import("node:fs/promises");
     const blockingFailure = {
       id: "blocking-failure",
@@ -703,17 +902,14 @@ describe("run command", () => {
       status: "passed",
       labels: [],
     };
-    const failedQualityGateResult = {
-      success: false,
-      expected: 100,
-      actual: 200,
-      rule: "maxDuration",
-      message: "Some tests are too slow",
-      testResults: [blockingFailure.id, relatedPassedTest.id],
-    };
+    const failedQualityGateResult = qualityGateResult("failed", "maxDuration", 100, 200, "Some tests are too slow", [
+      blockingFailure.id,
+      relatedPassedTest.id,
+    ]);
     const testPlanPath = resolve("/tmp/run", "0-testplan.json");
 
     AllureReportMock.prototype.store = {
+      allAttachments: vi.fn().mockResolvedValue([]),
       blockingFailedTestResults: vi.fn().mockResolvedValue([blockingFailure]),
       failedTestResults: vi.fn().mockResolvedValue([blockingFailure]),
       allTestResults: vi.fn().mockResolvedValue([blockingFailure, relatedPassedTest]),
@@ -739,9 +935,10 @@ describe("run command", () => {
       maxRerun: 1,
     });
 
-    expect(runProcess).toHaveBeenCalledTimes(2);
-    expect(runProcess).toHaveBeenNthCalledWith(
+    expect(supervisorConstructorMock).toHaveBeenCalledTimes(2);
+    expect(supervisorConstructorMock).toHaveBeenNthCalledWith(
       2,
+      "npm",
       expect.objectContaining({
         environmentVariables: {
           ALLURE_RERUN: "0",
@@ -749,6 +946,7 @@ describe("run command", () => {
         },
       }),
     );
+
     expect(writeFile).toHaveBeenCalledWith(
       testPlanPath,
       JSON.stringify({
@@ -757,15 +955,36 @@ describe("run command", () => {
           { selector: blockingFailure.fullName, id: undefined },
           { selector: relatedPassedTest.fullName, id: undefined },
         ],
+        excludedTests: [],
       }),
     );
     expect(AllureReportMock.prototype.store.testResultById).toHaveBeenCalledTimes(2);
   });
 
+  it("removes preserved attachment files when report finalization fails", async () => {
+    const { AllureReportMock } = await import("../utils.js");
+    const { rm } = await import("node:fs/promises");
+    const failure = { fullName: "suite.failed", status: "failed", labels: [] };
+    const finalizationError = new Error("report finalization failed");
+    AllureReportMock.prototype.store.blockingFailedTestResults.mockResolvedValue([failure]);
+    AllureReportMock.prototype.done.mockRejectedValueOnce(finalizationError);
+
+    await expect(
+      executeAllureRun({
+        allureReport: new AllureReportMock() as never,
+        cwd: "/cwd",
+        command: "npm",
+        commandArgs: ["test"],
+        withQualityGate: false,
+        maxRerun: 1,
+      }),
+    ).rejects.toBe(finalizationError);
+
+    expect(rm).toHaveBeenCalledWith("/tmp/run", { recursive: true, force: true });
+  });
+
   it("should restart the full process after Quality Gate fast-fail even when related tests exist", async () => {
     const { AllureReportMock } = await import("../utils.js");
-    const { runProcess, terminationOf } = await import("../../src/utils/index.js");
-    const { stopProcessTree } = await import("../../src/utils/process.js");
     const { mkdtemp, writeFile } = await import("node:fs/promises");
     const unsubscribe = vi.fn();
     let resolveOnTestResults!: (callback: (ids: string[]) => Promise<void>) => void;
@@ -776,25 +995,17 @@ describe("run command", () => {
     const testProcessTermination = new Promise<number | null>((resolve) => {
       finishTestProcess = resolve;
     });
-    const firstResult = {
-      success: false,
-      expected: 0,
-      actual: 1,
-      rule: "maxFailures",
-      message: "Too many failures",
-      testResults: ["tr-1", "tr-1"],
-    };
+    const firstResult = qualityGateResult("failed", "maxFailures", 0, 1, "Too many failures", ["tr-1", "tr-1"]);
     const passedResult = {
       ...firstResult,
-      success: true,
-      rule: "maxDuration",
-      testResults: ["tr-passed"],
+      status: "passed" as const,
+      key: "maxDuration",
+      details: { ...firstResult.details, testResults: ["tr-passed"] },
     };
     const recoveredResult = {
       ...firstResult,
-      success: true,
-      actual: 0,
-      testResults: [],
+      status: "passed" as const,
+      details: { ...firstResult.details, actual: 0, testResults: [] },
     };
     const relatedTestResult = {
       id: "tr-1",
@@ -811,6 +1022,7 @@ describe("run command", () => {
       }),
     };
     AllureReportMock.prototype.store = {
+      allAttachments: vi.fn().mockResolvedValue([]),
       blockingFailedTestResults: vi.fn().mockResolvedValue([]),
       failedTestResults: vi.fn().mockResolvedValue([]),
       allTestResults: vi.fn().mockResolvedValue([]),
@@ -820,7 +1032,7 @@ describe("run command", () => {
       .fn()
       .mockResolvedValueOnce({ results: [passedResult, firstResult], fastFailed: true })
       .mockResolvedValueOnce({ results: [recoveredResult], fastFailed: false });
-    vi.mocked(terminationOf).mockReturnValueOnce(testProcessTermination).mockResolvedValueOnce(0);
+    vi.mocked(supervisorExitCodeMock).mockReturnValueOnce(testProcessTermination).mockResolvedValueOnce(0);
 
     const commandPromise = executeAllureRun({
       allureReport: new AllureReportMock() as never,
@@ -830,6 +1042,7 @@ describe("run command", () => {
       withQualityGate: true,
       maxRerun: 1,
     });
+
     const onTestResults = await onTestResultsReady;
 
     await onTestResults(["tr-1"]);
@@ -837,16 +1050,18 @@ describe("run command", () => {
     await commandPromise;
 
     expect(AllureReportMock.prototype.validate).toHaveBeenCalledTimes(2);
-    expect(runProcess).toHaveBeenCalledTimes(2);
-    expect(runProcess).toHaveBeenNthCalledWith(
+    expect(supervisorConstructorMock).toHaveBeenCalledTimes(2);
+    expect(supervisorConstructorMock).toHaveBeenNthCalledWith(
       2,
+      "npm",
       expect.objectContaining({
         environmentVariables: {
           ALLURE_RERUN: "0",
         },
       }),
     );
-    expect(mkdtemp).not.toHaveBeenCalled();
+    expect(mkdtemp).toHaveBeenCalledTimes(1);
+    expect(mkdtemp).toHaveBeenCalledWith(expect.stringMatching(/allure-run-attachments-$/u));
     expect(writeFile).not.toHaveBeenCalled();
     expect(AllureReportMock.prototype.store.testResultById).not.toHaveBeenCalledWith("tr-passed");
     expect(console.info).toHaveBeenCalledWith(
@@ -858,7 +1073,7 @@ describe("run command", () => {
       ),
     );
     expect(unsubscribe).toHaveBeenCalledTimes(2);
-    expect(stopProcessTree).toHaveBeenCalledTimes(1);
+    expect(supervisorStopMock).toHaveBeenCalledTimes(1);
     expect(AllureReportMock.prototype.realtimeDispatcher.sendQualityGateResults).toHaveBeenCalledTimes(1);
     expect(AllureReportMock.prototype.realtimeDispatcher.sendQualityGateResults).toHaveBeenCalledWith([
       recoveredResult,
@@ -867,7 +1082,6 @@ describe("run command", () => {
 
   it("should restart the full test process when a fast-failing Quality Gate has no related tests", async () => {
     const { AllureReportMock } = await import("../utils.js");
-    const { runProcess, terminationOf } = await import("../../src/utils/index.js");
     const { mkdtemp, writeFile } = await import("node:fs/promises");
     let resolveOnTestResults!: (callback: (ids: string[]) => Promise<void>) => void;
     const onTestResultsReady = new Promise<(ids: string[]) => Promise<void>>((resolve) => {
@@ -877,14 +1091,7 @@ describe("run command", () => {
     const testProcessTermination = new Promise<number | null>((resolve) => {
       finishTestProcess = resolve;
     });
-    const fastFailResult = {
-      success: false,
-      expected: 10,
-      actual: 1,
-      rule: "minTestsCount",
-      message: "Not enough tests",
-      testResults: [],
-    };
+    const fastFailResult = qualityGateResult("failed", "minTestsCount", 10, 1, "Not enough tests", []);
 
     AllureReportMock.prototype.realtimeSubscriber = {
       onTestResults: vi.fn((callback: (ids: string[]) => Promise<void>) => {
@@ -893,6 +1100,7 @@ describe("run command", () => {
       }),
     };
     AllureReportMock.prototype.store = {
+      allAttachments: vi.fn().mockResolvedValue([]),
       blockingFailedTestResults: vi.fn().mockResolvedValue([]),
       failedTestResults: vi.fn().mockResolvedValue([]),
       allTestResults: vi.fn().mockResolvedValue([]),
@@ -902,7 +1110,7 @@ describe("run command", () => {
       .fn()
       .mockResolvedValueOnce({ results: [fastFailResult], fastFailed: true })
       .mockResolvedValueOnce({ results: [fastFailResult], fastFailed: false });
-    vi.mocked(terminationOf).mockReturnValueOnce(testProcessTermination).mockResolvedValueOnce(0);
+    vi.mocked(supervisorExitCodeMock).mockReturnValueOnce(testProcessTermination).mockResolvedValueOnce(0);
 
     const commandPromise = executeAllureRun({
       allureReport: new AllureReportMock() as never,
@@ -918,16 +1126,18 @@ describe("run command", () => {
     finishTestProcess(1);
     await commandPromise;
 
-    expect(runProcess).toHaveBeenCalledTimes(2);
-    expect(runProcess).toHaveBeenNthCalledWith(
+    expect(supervisorConstructorMock).toHaveBeenCalledTimes(2);
+    expect(supervisorConstructorMock).toHaveBeenNthCalledWith(
       2,
+      "npm",
       expect.objectContaining({
         environmentVariables: {
           ALLURE_RERUN: "0",
         },
       }),
     );
-    expect(mkdtemp).not.toHaveBeenCalled();
+    expect(mkdtemp).toHaveBeenCalledTimes(1);
+    expect(mkdtemp).toHaveBeenCalledWith(expect.stringMatching(/allure-run-attachments-$/u));
     expect(writeFile).not.toHaveBeenCalled();
     expect(console.info).toHaveBeenCalledWith(
       expect.stringMatching(/\[QualityGate\]:.*Fast-fail triggered: minTestsCount; stopping attempt 1\/2/u),
@@ -941,7 +1151,6 @@ describe("run command", () => {
 
   it("should use the shared rerun budget for repeated full Quality Gate restarts", async () => {
     const { AllureReportMock } = await import("../utils.js");
-    const { runProcess, terminationOf } = await import("../../src/utils/index.js");
     type TestResultsCallback = (ids: string[]) => Promise<void>;
     type ProcessFinisher = (code: number | null) => void;
     const callbacks: TestResultsCallback[] = [];
@@ -968,14 +1177,7 @@ describe("run command", () => {
           processFinisherWaiters.push(resolve);
         }
       });
-    const fastFailResult = {
-      success: false,
-      expected: 10,
-      actual: 1,
-      rule: "minTestsCount",
-      message: "Not enough tests",
-      testResults: [],
-    };
+    const fastFailResult = qualityGateResult("failed", "minTestsCount", 10, 1, "Not enough tests", []);
 
     AllureReportMock.prototype.realtimeSubscriber = {
       onTestResults: vi.fn((callback: TestResultsCallback) => {
@@ -991,6 +1193,7 @@ describe("run command", () => {
       }),
     };
     AllureReportMock.prototype.store = {
+      allAttachments: vi.fn().mockResolvedValue([]),
       blockingFailedTestResults: vi.fn().mockResolvedValue([]),
       failedTestResults: vi.fn().mockResolvedValue([]),
       allTestResults: vi.fn().mockResolvedValue([]),
@@ -1000,7 +1203,7 @@ describe("run command", () => {
       results: [fastFailResult],
       fastFailed: true,
     });
-    vi.mocked(terminationOf).mockImplementation(
+    vi.mocked(supervisorExitCodeMock).mockImplementation(
       () =>
         new Promise<number | null>((resolve) => {
           const waiter = processFinisherWaiters.shift();
@@ -1031,17 +1234,19 @@ describe("run command", () => {
 
     await commandPromise;
 
-    expect(runProcess).toHaveBeenCalledTimes(3);
-    expect(runProcess).toHaveBeenNthCalledWith(
+    expect(supervisorConstructorMock).toHaveBeenCalledTimes(3);
+    expect(supervisorConstructorMock).toHaveBeenNthCalledWith(
       2,
+      "npm",
       expect.objectContaining({
         environmentVariables: {
           ALLURE_RERUN: "0",
         },
       }),
     );
-    expect(runProcess).toHaveBeenNthCalledWith(
+    expect(supervisorConstructorMock).toHaveBeenNthCalledWith(
       3,
+      "npm",
       expect.objectContaining({
         environmentVariables: {
           ALLURE_RERUN: "1",
@@ -1053,7 +1258,6 @@ describe("run command", () => {
 
   it("should not restart after Quality Gate fast-fail when the rerun budget is zero", async () => {
     const { AllureReportMock } = await import("../utils.js");
-    const { runProcess, terminationOf } = await import("../../src/utils/index.js");
     let resolveOnTestResults!: (callback: (ids: string[]) => Promise<void>) => void;
     const onTestResultsReady = new Promise<(ids: string[]) => Promise<void>>((resolve) => {
       resolveOnTestResults = resolve;
@@ -1062,14 +1266,7 @@ describe("run command", () => {
     const testProcessTermination = new Promise<number | null>((resolve) => {
       finishTestProcess = resolve;
     });
-    const fastFailResult = {
-      success: false,
-      expected: 0,
-      actual: 1,
-      rule: "maxFailures",
-      message: "Too many failures",
-      testResults: ["tr-1"],
-    };
+    const fastFailResult = qualityGateResult("failed", "maxFailures", 0, 1, "Too many failures", ["tr-1"]);
 
     AllureReportMock.prototype.realtimeSubscriber = {
       onTestResults: vi.fn((callback: (ids: string[]) => Promise<void>) => {
@@ -1078,6 +1275,7 @@ describe("run command", () => {
       }),
     };
     AllureReportMock.prototype.store = {
+      allAttachments: vi.fn().mockResolvedValue([]),
       blockingFailedTestResults: vi.fn().mockResolvedValue([]),
       failedTestResults: vi.fn().mockResolvedValue([]),
       allTestResults: vi.fn().mockResolvedValue([]),
@@ -1087,7 +1285,7 @@ describe("run command", () => {
       results: [fastFailResult],
       fastFailed: true,
     });
-    vi.mocked(terminationOf).mockReturnValueOnce(testProcessTermination);
+    vi.mocked(supervisorExitCodeMock).mockReturnValueOnce(testProcessTermination);
 
     const commandPromise = executeAllureRun({
       allureReport: new AllureReportMock() as never,
@@ -1103,7 +1301,7 @@ describe("run command", () => {
     finishTestProcess(1);
     await commandPromise;
 
-    expect(runProcess).toHaveBeenCalledTimes(1);
+    expect(supervisorConstructorMock).toHaveBeenCalledTimes(1);
     expect(AllureReportMock.prototype.realtimeDispatcher.sendQualityGateResults).toHaveBeenCalledWith([fastFailResult]);
     expect(console.info).toHaveBeenCalledWith(expect.stringMatching(/\[AllureRun\]:.*Running: npm test/u));
     expect(console.info).toHaveBeenCalledWith(
@@ -1112,16 +1310,65 @@ describe("run command", () => {
     expect(console.info).not.toHaveBeenCalledWith(expect.stringMatching(/\bAttempt \d/u));
   });
 
-  it("should preserve raw child exit code when only muted failures remain", async () => {
-    const { runProcess, terminationOf } = await import("../../src/utils/index.js");
+  it.each(
+    ["stopped", "terminated"].flatMap((interrupted) =>
+      [20, 0, null].flatMap((code) =>
+        [
+          { withQualityGate: true, muted: false },
+          { withQualityGate: false, muted: true },
+          { withQualityGate: true, muted: true },
+        ].map((scenario) => ({ interrupted, code, ...scenario })),
+      ),
+    ),
+  )(
+    "should prioritize interruption over quality gate ($interrupted, code=$code, qualityGate=$withQualityGate, muted=$muted)",
+    async ({ interrupted, code, withQualityGate, muted }) => {
+      const { AllureReportMock } = await import("../utils.js");
+      const passingRule = qualityGateResult("passed", "maxFailures", 0, 0, "No blocking failures", []);
 
+      (readConfig as Mock).mockResolvedValueOnce({
+        output: "./allure-report",
+        open: false,
+        plugins: [],
+        ...(withQualityGate ? { qualityGate: { rules: [{ maxFailures: 0 }] } } : {}),
+      });
+      supervisorExitCodeMock.mockResolvedValueOnce(code);
+      supervisorInterruptedMock.mockReturnValue(interrupted);
+      AllureReportMock.prototype.validate.mockResolvedValue({ results: [passingRule] });
+      if (muted) {
+        AllureReportMock.prototype.store.failedTestResults.mockResolvedValue([
+          { fullName: "muted failure", status: "failed", resolution: "muted" },
+        ]);
+      }
+
+      const exitCode = await run(RunCommand, ["run", "--", "npm", "test"]);
+      const expectedCode = code === 20 ? 20 : 1;
+
+      expect(exitCode).toBe(expectedCode);
+      expect(AllureReportMock.prototype.realtimeDispatcher.sendGlobalExitCode).toHaveBeenCalledWith({
+        original: code ?? -1,
+        actual: expectedCode,
+      });
+      expect(AllureReportMock.prototype.realtimeDispatcher.sendGlobalError).toHaveBeenCalledWith({
+        environment: undefined,
+        message: expect.stringContaining(interrupted === "stopped" ? "interrupted" : "forcibly terminated"),
+      });
+      if (withQualityGate) {
+        expect(AllureReportMock.prototype.realtimeDispatcher.sendQualityGateResults).toHaveBeenCalledWith([
+          passingRule,
+        ]);
+      }
+      expect(AllureReportMock.prototype.done).toHaveBeenCalled();
+    },
+  );
+
+  it("should preserve raw child exit code when only muted failures remain", async () => {
     (readConfig as Mock).mockResolvedValueOnce({
       output: "./allure-report",
       open: false,
       plugins: [],
     });
-    vi.mocked(runProcess).mockClear();
-    vi.mocked(terminationOf).mockResolvedValueOnce(7);
+    supervisorExitCodeMock.mockResolvedValueOnce(7);
 
     const { AllureReportMock } = await import("../utils.js");
     const mutedFailure = {
@@ -1133,19 +1380,69 @@ describe("run command", () => {
     };
 
     AllureReportMock.prototype.store = {
+      allAttachments: vi.fn().mockResolvedValue([]),
       blockingFailedTestResults: vi.fn().mockResolvedValue([]),
       failedTestResults: vi.fn().mockResolvedValue([mutedFailure]),
       allTestResults: vi.fn().mockResolvedValue([]),
     };
 
-    await run(RunCommand, ["run", "--", "npm", "test"]);
+    const exitCode = await run(RunCommand, ["run", "--", "npm", "test"]);
 
-    expect(runProcess).toHaveBeenCalledTimes(1);
+    expect(supervisorConstructorMock).toHaveBeenCalledTimes(1);
     expect(AllureReportMock.prototype.realtimeDispatcher.sendGlobalExitCode).toHaveBeenCalledWith({
       original: 7,
       actual: 0,
     });
-    expect(exitMock).toHaveBeenCalledWith(0);
+    expect(exitCode).toEqual(0);
+  });
+
+  it("should exit with 1 when a plugin fails the report generation after a passed test run", async () => {
+    (readConfig as Mock).mockResolvedValueOnce({
+      output: "./allure-report",
+      open: false,
+      plugins: [],
+    });
+
+    const { AllureReportMock } = await import("../utils.js");
+    const message = 'Plugin "metrics" failed the report generation: Failed to push metrics to http://pg:9091';
+
+    AllureReportMock.prototype.store = {
+      blockingFailedTestResults: vi.fn().mockResolvedValue([]),
+      failedTestResults: vi.fn().mockResolvedValue([]),
+      allTestResults: vi.fn().mockResolvedValue([]),
+    };
+    (AllureReportMock.prototype.done as Mock).mockRejectedValueOnce(new KnownError(message));
+
+    const exitCode = await run(RunCommand, ["run", "--", "npm", "test"]);
+
+    expect(AllureReportMock.prototype.done).toHaveBeenCalledTimes(1);
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining(message));
+    expect(exitCode).toEqual(1);
+  });
+
+  it("should keep the interruption exit code when a plugin also fails the report generation", async () => {
+    (readConfig as Mock).mockResolvedValueOnce({
+      output: "./allure-report",
+      open: false,
+      plugins: [],
+    });
+    supervisorExitCodeMock.mockResolvedValueOnce(130);
+    supervisorInterruptedMock.mockReturnValue("stopped");
+
+    const { AllureReportMock } = await import("../utils.js");
+
+    (AllureReportMock.prototype.done as Mock).mockRejectedValueOnce(
+      new KnownError('Plugin "metrics" failed the report generation: Failed to push metrics to http://pg:9091'),
+    );
+
+    const exitCode = await run(RunCommand, ["run", "--", "npm", "test"]);
+
+    // the store keeps a non-zero code too, so the report and the command show the same 130
+    expect(AllureReportMock.prototype.realtimeDispatcher.sendGlobalExitCode).toHaveBeenCalledWith({
+      original: 130,
+      actual: 130,
+    });
+    expect(exitCode).toBe(130);
   });
 
   it("should bypass nested allure wrappers and execute the child command directly", async () => {
@@ -1154,7 +1451,7 @@ describe("run command", () => {
 
     process.env[ALLURE_CLI_ACTIVE_COMMAND_ENV] = "agent";
 
-    await run(RunCommand, ["run", "--silent", "--", "npm", "test"]);
+    const exitCode = await run(RunCommand, ["run", "--silent", "--", "npm", "test"]);
 
     expect(runProcess).toHaveBeenCalledWith({
       command: "npm",
@@ -1164,8 +1461,8 @@ describe("run command", () => {
     });
     expect(readConfig).not.toHaveBeenCalled();
     expect(AllureReportMock).not.toHaveBeenCalled();
-    expect(exitMock).toHaveBeenCalledWith(0);
     expect(console.info).not.toHaveBeenCalledWith(expect.stringMatching(/Completed with exit code/u));
+    expect(exitCode).toEqual(0);
 
     delete process.env[ALLURE_CLI_ACTIVE_COMMAND_ENV];
   });
@@ -1224,5 +1521,339 @@ describe("run command", () => {
 
       expect(createCommand(false, true).silentOutput).toBe(true);
     });
+  });
+});
+
+describe("with skipping muted tests", () => {
+  const accessToken = `ato1.${Buffer.from(JSON.stringify({ accessToken: "api-token", url: "https://testops.example.com", projectId: 42 })).toString("base64url")}.signature`;
+  const ownedDir = resolve("/tmp/run-muted");
+  const attachmentsDir = resolve("/tmp/run-attachments");
+  const planPath = resolve(ownedDir, "testplan.json");
+  const execute = (options: string[] = ["--skip-muted-tests"]) =>
+    Cli.from([RunCommand])
+      .process(["run", ...options, "--", "npm", "test"])
+      .execute();
+  const childEnvironment = (attempt = 0) => supervisorConstructorMock.mock.calls[attempt]?.[1].environmentVariables;
+
+  beforeEach(async () => {
+    for (const key of [
+      "ALLURE_ENDPOINT",
+      "ALLURE_TOKEN",
+      "ALLURE_PROJECT_ID",
+      "ALLURE_CI_ENV",
+      "ALLURE_TESTPLAN_PATH",
+    ]) {
+      vi.stubEnv(key, undefined);
+    }
+    vi.stubEnv("ALLURE_TOKEN", accessToken);
+    vi.mocked(readConfig)
+      .mockReset()
+      .mockResolvedValue({
+        output: "./allure-report",
+        open: false,
+        plugins: [],
+      } as never);
+    vi.mocked(mkdtemp).mockReset().mockResolvedValue(ownedDir);
+    vi.mocked(writeFile).mockReset().mockResolvedValue(undefined);
+    vi.mocked(rm).mockReset().mockResolvedValue(undefined);
+    vi.mocked(serve).mockReset();
+    mutedGetMock.mockReset().mockResolvedValue([{ id: "123", selector: "suite.spec.ts#test" }]);
+    const { AllureReportMock } = await import("../utils.js");
+    AllureReportMock.prototype.done.mockReset().mockResolvedValue(undefined);
+  });
+
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    vi.mocked(mkdtemp).mockReset().mockResolvedValue("/tmp/run");
+    vi.mocked(writeFile).mockReset().mockResolvedValue(undefined);
+    vi.mocked(rm).mockReset().mockResolvedValue(undefined);
+    const { AllureReportMock } = await import("../utils.js");
+    AllureReportMock.prototype.done.mockReset().mockResolvedValue(undefined);
+  });
+
+  it("does not prepare a muted plan by default", async () => {
+    await execute([]);
+
+    expect(testOpsConstructorMock).not.toHaveBeenCalled();
+    expect(mkdtemp).not.toHaveBeenCalled();
+    expect(writeFile).not.toHaveBeenCalled();
+    expect(childEnvironment()).toEqual({ ALLURE_CLI_ACTIVE_COMMAND: "run" });
+  });
+
+  it("preserves explicitly set host testplan before client setup", async () => {
+    const path = "/caller/testplan.json";
+
+    vi.stubEnv("ALLURE_TESTPLAN_PATH", path);
+    vi.stubEnv(
+      "ALLURE_CI_ENV",
+      Buffer.from(
+        JSON.stringify({
+          ALLURE_TOKEN: "changed-token",
+          ALLURE_TESTPLAN_PATH: "/ci/testplan.json",
+        }),
+      ).toString("base64"),
+    );
+
+    await execute();
+
+    expect(testOpsConstructorMock).not.toHaveBeenCalled();
+    expect(mkdtemp).not.toHaveBeenCalled();
+    expect(writeFile).not.toHaveBeenCalled();
+    expect(process.env.ALLURE_TOKEN).toBe(accessToken);
+    expect(process.env.ALLURE_TESTPLAN_PATH).toBe(path);
+    expect(childEnvironment()).toEqual({ ALLURE_CLI_ACTIVE_COMMAND: "run" });
+  });
+
+  it("preserves a CI-decoded testplan", async () => {
+    vi.stubEnv(
+      "ALLURE_CI_ENV",
+      Buffer.from(
+        JSON.stringify({
+          ALLURE_TESTPLAN_PATH: "/ci/testplan.json",
+          ALLURE_TOKEN: accessToken,
+        }),
+      ).toString("base64"),
+    );
+
+    await execute();
+
+    expect(mutedGetMock).not.toHaveBeenCalled();
+    expect(writeFile).not.toHaveBeenCalled();
+    expect(process.env.ALLURE_TESTPLAN_PATH).toBe("/ci/testplan.json");
+    expect(childEnvironment()).toEqual({ ALLURE_CLI_ACTIVE_COMMAND: "run" });
+  });
+
+  it("warns and skips when no TestOps token is configured", async () => {
+    vi.stubEnv("ALLURE_TOKEN", undefined);
+
+    const exitCode = await execute();
+
+    expect(exitCode).toBe(0);
+    expect(mutedGetMock).not.toHaveBeenCalled();
+    expect(mkdtemp).not.toHaveBeenCalled();
+    expect(childEnvironment()).toEqual({ ALLURE_CLI_ACTIVE_COMMAND: "run" });
+    expect(console.warn).toHaveBeenCalledWith(
+      expect.stringContaining(
+        "--skip-muted-tests requires a functional Allure TestOps instance: set ALLURE_TOKEN and, for a user token, ALLURE_ENDPOINT and ALLURE_PROJECT_ID. Continuing without a muted test plan.",
+      ),
+    );
+  });
+
+  it("uses user-token connection settings from the environment", async () => {
+    vi.stubEnv("ALLURE_TOKEN", "environment-token");
+    vi.stubEnv("ALLURE_ENDPOINT", "https://environment.example.com");
+    vi.stubEnv("ALLURE_PROJECT_ID", "456");
+
+    await execute();
+
+    expect(testOpsConstructorMock).toHaveBeenCalledWith(
+      { accessToken: "environment-token", url: "https://environment.example.com", projectId: "456" },
+      expect.any(Logger),
+    );
+    expect(childEnvironment().ALLURE_TESTPLAN_PATH).toBe(planPath);
+  });
+
+  it("uses the token decoded from the CI environment", async () => {
+    vi.stubEnv("ALLURE_TOKEN", undefined);
+    vi.stubEnv("ALLURE_CI_ENV", Buffer.from(JSON.stringify({ ALLURE_TOKEN: accessToken })).toString("base64"));
+
+    await execute();
+
+    expect(testOpsConstructorMock).toHaveBeenCalledWith(expect.objectContaining({ accessToken }), expect.any(Logger));
+    expect(childEnvironment().ALLURE_TESTPLAN_PATH).toBe(planPath);
+  });
+
+  it("writes and injects a muted-only plan", async () => {
+    const mutedTests = [{ id: "123", selector: "suite.spec.ts#test" }];
+
+    mutedGetMock.mockResolvedValueOnce(mutedTests);
+
+    await execute();
+
+    expect(mutedGetMock).toHaveBeenCalledExactlyOnceWith();
+    expect(testOpsConstructorMock).toHaveBeenCalledWith(expect.objectContaining({ accessToken }), expect.any(Logger));
+    expect(writeFile).toHaveBeenCalledWith(
+      planPath,
+      JSON.stringify({
+        version: "1.0",
+        tests: [],
+        excludedTests: mutedTests,
+      }),
+      "utf-8",
+    );
+    expect(childEnvironment()).toEqual({ ALLURE_CLI_ACTIVE_COMMAND: "run", ALLURE_TESTPLAN_PATH: planPath });
+    expect(process.env.ALLURE_TESTPLAN_PATH).toBeUndefined();
+  });
+
+  it("does not create or inject a test plan when no muted tests are returned", async () => {
+    mutedGetMock.mockResolvedValueOnce([]);
+
+    const exitCode = await execute();
+
+    expect(exitCode).toBe(0);
+    expect(mutedGetMock).toHaveBeenCalledExactlyOnceWith();
+    expect(mkdtemp).not.toHaveBeenCalled();
+    expect(writeFile).not.toHaveBeenCalled();
+    expect(childEnvironment()).toEqual({ ALLURE_CLI_ACTIVE_COMMAND: "run" });
+  });
+
+  it("keeps nested commands as pass-through", async () => {
+    vi.stubEnv(ALLURE_CLI_ACTIVE_COMMAND_ENV, "run");
+
+    const exitCode = await execute();
+
+    expect(exitCode).toBe(0);
+    expect(mutedGetMock).not.toHaveBeenCalled();
+    expect(mkdtemp).not.toHaveBeenCalled();
+  });
+
+  it.each(["request", "directory", "write"])("warns and continues after a muted %s failure", async (phase) => {
+    if (phase === "request") mutedGetMock.mockRejectedValueOnce(new Error("404 Not Found"));
+    if (phase === "directory") vi.mocked(mkdtemp).mockRejectedValueOnce(new Error("mkdir failed"));
+    if (phase === "write") vi.mocked(writeFile).mockRejectedValueOnce(new Error("write failed"));
+    supervisorExitCodeMock.mockResolvedValueOnce(7);
+
+    const exitCode = await execute();
+
+    expect(exitCode).toBe(7);
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("muted"));
+    expect(childEnvironment()).toEqual({ ALLURE_CLI_ACTIVE_COMMAND: "run" });
+    if (phase === "write") expect(rm).toHaveBeenCalledWith(ownedDir, { recursive: true, force: true });
+    else expect(writeFile).not.toHaveBeenCalled();
+  });
+
+  it("keeps the plan until report finalization", async () => {
+    const { AllureReportMock } = await import("../utils.js");
+    AllureReportMock.prototype.done.mockImplementationOnce(async () => {
+      expect(rm).not.toHaveBeenCalledWith(ownedDir, expect.anything());
+    });
+
+    await execute();
+
+    expect(AllureReportMock.prototype.done).toHaveBeenCalledOnce();
+    expect(rm).toHaveBeenCalledWith(ownedDir, { recursive: true, force: true });
+  });
+
+  it("cleans up when report finalization rejects", async () => {
+    const { AllureReportMock } = await import("../utils.js");
+    const error = new Error("finalization failed");
+    AllureReportMock.prototype.done.mockRejectedValueOnce(error);
+
+    await expect(execute()).rejects.toBe(error);
+
+    expect(rm).toHaveBeenCalledWith(ownedDir, { recursive: true, force: true });
+  });
+
+  it("warns on cleanup failure without changing the child exit code", async () => {
+    vi.mocked(rm).mockImplementation(async (path) => {
+      if (path === ownedDir) throw new Error("cleanup failed");
+    });
+    supervisorExitCodeMock.mockResolvedValueOnce(7);
+
+    const exitCode = await execute();
+
+    expect(exitCode).toBe(7);
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("cleanup failed"));
+  });
+
+  it("cleans the plan before starting the report server", async () => {
+    vi.mocked(readConfig).mockResolvedValueOnce({
+      output: "./allure-report",
+      open: true,
+      plugins: [],
+    } as never);
+    vi.mocked(serve).mockImplementationOnce(async () => {
+      expect(rm).toHaveBeenCalledWith(ownedDir, { recursive: true, force: true });
+      return { url: "http://localhost:8080", port: 8080, stop: vi.fn(), reload: vi.fn(), open: vi.fn() };
+    });
+
+    await execute();
+
+    expect(serve).toHaveBeenCalledOnce();
+  });
+
+  it("uses the positive plan for a targeted rerun with one muted fetch", async () => {
+    const { AllureReportMock } = await import("../utils.js");
+    const failedTest = { id: "failed", fullName: "suite#failed", status: "failed", labels: [] };
+    AllureReportMock.prototype.store.blockingFailedTestResults.mockResolvedValue([failedTest]);
+    vi.mocked(mkdtemp)
+      .mockResolvedValueOnce(ownedDir)
+      .mockResolvedValueOnce(attachmentsDir)
+      .mockResolvedValueOnce("/tmp/rerun");
+
+    await execute(["--skip-muted-tests", "--rerun", "1"]);
+
+    expect(childEnvironment()).toEqual({ ALLURE_CLI_ACTIVE_COMMAND: "run", ALLURE_TESTPLAN_PATH: planPath });
+    expect(childEnvironment(1)).toEqual({
+      ALLURE_CLI_ACTIVE_COMMAND: "run",
+      ALLURE_TESTPLAN_PATH: resolve("/tmp/rerun", "0-testplan.json"),
+      ALLURE_RERUN: "0",
+    });
+    expect(writeFile).toHaveBeenCalledWith(
+      resolve("/tmp/rerun", "0-testplan.json"),
+      JSON.stringify({
+        version: "1.0",
+        tests: [{ selector: "suite#failed" }],
+        excludedTests: [],
+      }),
+    );
+    expect(mutedGetMock).toHaveBeenCalledTimes(1);
+    expect(rm).toHaveBeenCalledWith(ownedDir, { recursive: true, force: true });
+  });
+
+  it("retains the initial plan across a full fast-fail restart with one muted fetch", async () => {
+    const { AllureReportMock } = await import("../utils.js");
+    vi.mocked(readConfig).mockResolvedValueOnce({
+      output: "./allure-report",
+      qualityGate: { rules: [] },
+      plugins: [],
+    } as never);
+    let notify!: (callback: (ids: string[]) => Promise<void>) => void;
+    const callbackReady = new Promise<(ids: string[]) => Promise<void>>((resolve) => {
+      notify = resolve;
+    });
+    let finish!: (code: number) => void;
+    const processDone = new Promise<number>((resolve) => {
+      finish = resolve;
+    });
+    AllureReportMock.prototype.store = {
+      ...AllureReportMock.prototype.store,
+      testResultById: vi
+        .fn()
+        .mockResolvedValue({ id: "failed", fullName: "suite#failed", status: "failed", labels: [] }),
+    };
+    AllureReportMock.prototype.realtimeSubscriber.onTestResults.mockImplementation(
+      (callback: (ids: string[]) => Promise<void>) => {
+        notify(callback);
+        return vi.fn();
+      },
+    );
+    AllureReportMock.prototype.validate
+      .mockResolvedValueOnce({
+        results: [{ success: false, rule: "maxFailures", expected: 0, actual: 1, testResults: [] }],
+        fastFailed: true,
+      })
+      .mockResolvedValue({ results: [], fastFailed: false });
+    supervisorExitCodeMock.mockReturnValueOnce(processDone).mockResolvedValueOnce(0);
+    vi.mocked(mkdtemp).mockResolvedValueOnce(ownedDir).mockResolvedValueOnce(attachmentsDir);
+
+    const completion = execute(["--skip-muted-tests", "--rerun", "1"]);
+    const callback = await callbackReady;
+    await callback(["failed"]);
+    finish(1);
+    await completion;
+
+    expect(supervisorConstructorMock).toHaveBeenCalledTimes(2);
+    expect(childEnvironment()).toEqual({ ALLURE_CLI_ACTIVE_COMMAND: "run", ALLURE_TESTPLAN_PATH: planPath });
+    expect(childEnvironment(1)).toEqual({
+      ALLURE_CLI_ACTIVE_COMMAND: "run",
+      ALLURE_TESTPLAN_PATH: planPath,
+      ALLURE_RERUN: "0",
+    });
+    expect(mutedGetMock).toHaveBeenCalledTimes(1);
+    expect(mkdtemp).toHaveBeenCalledTimes(2);
+    expect(mkdtemp).toHaveBeenCalledWith(expect.stringMatching(/allure-run-attachments-$/u));
+    expect(rm).toHaveBeenCalledWith(attachmentsDir, { recursive: true, force: true });
+    expect(rm).toHaveBeenCalledWith(ownedDir, { recursive: true, force: true });
   });
 });

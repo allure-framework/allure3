@@ -12,9 +12,8 @@ import { reportStatsStore, statsByEnvStore, useI18n } from "@/stores";
 import { currentEnvironment } from "@/stores/env";
 import { envInfoStore } from "@/stores/envInfo";
 import { getReportEnvSectionId } from "@/stores/reportEnvSections";
-import { collapsedTrees, toggleTree, treeStore } from "@/stores/tree";
+import { collapsedTrees, currentResultSummary, toggleTree } from "@/stores/tree";
 import { fetchVariables, variables } from "@/stores/variables";
-import { getUnresolvedStatusCounts } from "@/utils/statuses";
 
 import * as styles from "./styles.scss";
 
@@ -79,7 +78,7 @@ const MetadataVariables: FunctionalComponent<MetadataVariablesProps> = (props) =
   const showAllId = `${sectionId}-showAll`;
   const isOpened = !collapsedTrees.value.has(sectionId);
   const showAll = collapsedTrees.value.has(showAllId);
-  const fullList = Object.entries(props.variables).map(([key, value]) => ({
+  const fullList = Object.entries(props.variables ?? {}).map(([key, value]) => ({
     name: key,
     value,
   })) as MetadataItem[];
@@ -93,7 +92,7 @@ const MetadataVariables: FunctionalComponent<MetadataVariablesProps> = (props) =
         isOpened={isOpened}
         setIsOpen={() => toggleTree(sectionId)}
         title={t("variables")}
-        counter={Object.keys(props.variables).length}
+        counter={Object.keys(props.variables ?? {}).length}
         data-testid={"report-variables-button"}
       />
       {isOpened && (
@@ -140,7 +139,7 @@ export const ReportMetadata = () => {
   const { executor } = getReportOptions<ReportOptions>();
   const executorMetadata = getExecutorMetadata(executor);
   const stats = envId ? statsByEnvStore.value.data[envId] : reportStatsStore.value.data;
-  const statusCounts = stats && getUnresolvedStatusCounts(stats, treeStore.value.data, envId);
+  const statusCounts = stats && currentResultSummary.value?.statusCounts;
 
   useEffect(() => {
     fetchVariables(envId);
@@ -156,11 +155,11 @@ export const ReportMetadata = () => {
       />
       <Loadable
         source={envInfoStore}
-        renderError={() => Boolean(executorMetadata.length) && <Metadata envInfo={executorMetadata} />}
+        renderError={() => !!executorMetadata.length && <Metadata envInfo={executorMetadata} />}
         renderData={(data) => {
           const metadata = [...executorMetadata, ...(data ?? [])];
 
-          return Boolean(metadata.length) && <Metadata envInfo={metadata} />;
+          return !!metadata.length && <Metadata envInfo={metadata} />;
         }}
       />
     </div>

@@ -9,15 +9,22 @@ import { promisify } from "node:util";
 
 import { createReportCiContext, detect } from "@allurereport/ci";
 /* eslint max-lines: 0 */
-import { createProgressLogger } from "@allurereport/cli-commons";
+import { Logger, createProgressLogger } from "@allurereport/cli-commons";
 import type {
   AllureHistory,
   CategoryDefinition,
   CiDescriptor,
   HistoryDataPoint,
+  MetricHierarchyNode,
   TestResult,
 } from "@allurereport/core-api";
-import { normalizeCategoriesConfig, parseIntegerConfigValue } from "@allurereport/core-api";
+import {
+  ExpressionError,
+  buildMetricHierarchy,
+  normalizeCategoriesConfig,
+  normalizeQualityGateResults,
+  parseIntegerConfigValue,
+} from "@allurereport/core-api";
 import {
   type AllureStoreDump,
   AllureStoreDumpFiles,
@@ -29,6 +36,7 @@ import {
   type ReportFiles,
   type ResultFile,
   createTestResultRegistry,
+  isPluginFatalError,
 } from "@allurereport/plugin-api";
 import {
   allure1,
@@ -72,16 +80,11 @@ import {
 import { environmentIdentityById, environmentIdentityByName } from "./utils/environment.js";
 import { RealtimeEventsDispatcher, RealtimeSubscriber } from "./utils/event.js";
 import {
-  getPerfMetricsResults,
-  incrementPerfCounter,
   isPerfMetricsEnabled,
-  measurePerfAggregate,
   measurePerf,
   PERF_METRIC_NAMES,
   PERF_METRIC_PREFIXES,
-  perfMetricsFileName,
   startPerfSpan,
-  writePerfMetrics,
 } from "./utils/perf.js";
 import { RealtimeChannel } from "./utils/realtimeChannel.js";
 import { RealtimeUpdateScheduler } from "./utils/realtimeUpdateScheduler.js";
@@ -91,7 +94,6 @@ const { version } = JSON.parse(readFileSync(new URL("../package.json", import.me
 const INIT_REQUIRED_ERROR_MESSAGE = "report is not initialised. Call the start() method first.";
 const DEFAULT_READ_CONCURRENCY = 64;
 const MAX_READ_CONCURRENCY = 256;
-const DEFAULT_UPLOAD_CONCURRENCY = 10;
 const TEST_RESULTS_REGISTRY_FILENAME = "test-results.json";
 const QUALITY_GATE_RESULTS_FILENAME = "quality-gate.json";
 // directories next to the report ones that are not reports on their own, for example the `export` one with the
@@ -102,15 +104,8 @@ const ROOT_INTEGRATION_FILENAMES = new Set([
   QUALITY_GATE_RESULTS_FILENAME,
   ARTIFACTS_MANIFEST_FILENAME,
 ]);
-const WORKLOAD_PERF_METRIC = {
-  group: "workload",
-  groupTitle: "Workload",
-  better: "neutral",
-} as const;
-
 type PluginPerformance = {
   measure<T>(name: string, fn: () => Promise<T>): Promise<T>;
-  count(name: string, value?: number, metadata?: typeof WORKLOAD_PERF_METRIC & { title: string; unit: string }): void;
 };
 
 type PerfAwarePluginContext = PluginContext & {
@@ -126,6 +121,9 @@ const readConcurrency = () => {
 
   return Math.min(MAX_READ_CONCURRENCY, Math.max(1, parsed));
 };
+
+const fatalPluginErrorMessage = (pluginId: string, error: Error) =>
+  `Plugin "${pluginId}" failed the report generation: ${error.message}`;
 
 const clonePluginSummary = (summary: PluginSummary): PluginSummary => structuredClone(summary);
 
@@ -181,6 +179,8 @@ const closeReadStream = async (stream: ReadStream): Promise<void> => {
   await closed.catch(() => undefined);
 };
 
+const dumpLogger = new Logger("AllureDump");
+
 export class AllureReport {
   readonly #ci: CiDescriptor | undefined;
   readonly #store: DefaultAllureStore;
@@ -191,6 +191,7 @@ export class AllureReport {
   readonly #realtimeUpdateScheduler: RealtimeUpdateScheduler;
   readonly #realTime: any;
   readonly #hideLabels: FullConfig["hideLabels"];
+  readonly #metricHierarchy: MetricHierarchyNode[];
   readonly #output: string;
   readonly #history: AllureHistory | undefined;
   readonly #historyBaseUrl: string | undefined;
@@ -215,6 +216,7 @@ export class AllureReport {
   #artifactFilesByPath: Map<string, ReportArtifact> = new Map();
   #published = false;
   readonly #failedGenerationPlugins = new Set<string>();
+  readonly #fatalPluginErrors: { pluginId: string; error: Error }[] = [];
   #endGeneratePerfSpan?: () => void;
   #resolvedReportUrl?: string;
   #reportUrl?: string;
@@ -240,10 +242,11 @@ export class AllureReport {
       environment,
       allowedEnvironments,
       environments,
+      dynamicEnvironments,
       output,
       hideLabels,
       qualityGate,
-      performance,
+      metrics: metricsConfig = opts.performance,
       dump,
       categories,
       allureService,
@@ -256,7 +259,7 @@ export class AllureReport {
       const allureServiceClientConfig = {
         ...allureService,
         accessToken: allureServiceAccessToken,
-        uploadConcurrency: parseIntegerConfigValue(allureService.uploadConcurrency, 1) ?? DEFAULT_UPLOAD_CONCURRENCY,
+        uploadConcurrency: parseIntegerConfigValue(allureService.uploadConcurrency, 1),
       };
 
       this.#allureServiceClient = allureServiceAccessToken.startsWith("ato1.")
@@ -287,11 +290,12 @@ export class AllureReport {
     this.#appendHistory = appendHistory ?? true;
     this.#knownIssuesPath = resolutions?.knownIssuesPath;
 
-    if (qualityGate) {
+    if (qualityGate && qualityGate.enabled !== false) {
       this.#qualityGate = new QualityGate(qualityGate);
     }
 
     this.#categories = normalizeCategoriesConfig(categories);
+    this.#metricHierarchy = buildMetricHierarchy(metricsConfig);
 
     this.#historyBaseUrl =
       !this.#allureServiceClient && historyPath && historyBaseUrl ? normalizeHistoryBaseUrl(historyBaseUrl) : undefined;
@@ -314,13 +318,14 @@ export class AllureReport {
       realtimeDispatcher: this.#realtimeChannel.dispatcher,
       reportVariables: variables,
       environmentsConfig: environments,
+      dynamicEnvironments,
       history: this.#history,
       flakyDetection,
       resolutionsConfig: resolutions,
       defaultLabels,
       environment,
       allowedEnvironments,
-      performance,
+      metrics: metricsConfig,
     });
     this.#readers = [...readers];
     this.#plugins = [...plugins];
@@ -395,30 +400,9 @@ export class AllureReport {
     );
   };
 
-  #ingestSelfPerfMetrics = async (): Promise<void> => {
-    if (!isPerfMetricsEnabled()) {
-      return;
-    }
-
-    const results = getPerfMetricsResults();
-
-    if (results.length === 0) {
-      return;
-    }
-
-    const originalFileName = perfMetricsFileName(this.reportUuid);
-
-    await this.#store.visitMetrics(results, {
-      readerId: "api",
-      metadata: { originalFileName },
-    });
-  };
-
   #prepareReportFiles = async (): Promise<void> => {
     await this.#writeTestResultRegistry();
-    if (this.#qualityGate) {
-      await this.#writeQualityGateFiles();
-    }
+    await this.#writeQualityGateFiles();
     await this.#writeSummaryFiles();
     await this.#generateRootSummary();
   };
@@ -615,24 +599,24 @@ export class AllureReport {
         );
         const limit = pLimit(readConcurrency());
 
-        incrementPerfCounter(PERF_METRIC_NAMES.generateReadResultsFiles, entries.length, {
-          ...WORKLOAD_PERF_METRIC,
-          title: "Input files",
-          unit: "files",
-        });
-
         await Promise.all(
           entries.map((dirent) =>
             limit(async () => {
               try {
                 await this.readResult(new PathResultFile(join(resultsDirPath, dirent.name), dirent.name));
               } catch (e) {
+                if (e instanceof ExpressionError) {
+                  throw e;
+                }
                 console.error(`can't read result file ${dirent.name}`, e);
               }
             }),
           ),
         );
       } catch (e) {
+        if (e instanceof ExpressionError) {
+          throw e;
+        }
         console.error("can't read directory", e);
       }
 
@@ -659,14 +643,18 @@ export class AllureReport {
           continue;
         }
 
-        const processed = await measurePerfAggregate(PERF_METRIC_NAMES.generateReadResultsReaderRead, () =>
-          reader.read(this.#store, data),
-        );
+        const processed = await reader.read(this.#store, data);
 
         if (processed) {
           return;
         }
-      } catch {}
+      } catch (error) {
+        if (error instanceof ExpressionError) {
+          throw new ExpressionError(`${error.message} (result file ${JSON.stringify(data.getOriginalFileName())})`, {
+            cause: error,
+          });
+        }
+      }
     }
   };
 
@@ -817,7 +805,6 @@ export class AllureReport {
       environments,
       reportVariables,
       metadata = {},
-      checkResults = {},
       globalAttachmentIds = [],
       globalErrors = [],
       indexAttachmentByTestResult = {},
@@ -835,7 +822,6 @@ export class AllureReport {
       [AllureStoreDumpFiles.TestCases, testCases],
       [AllureStoreDumpFiles.Fixtures, fixtures],
       [AllureStoreDumpFiles.Attachments, attachments],
-      [AllureStoreDumpFiles.CheckResults, checkResults],
       [AllureStoreDumpFiles.Environments, environments],
       [AllureStoreDumpFiles.ReportVariables, reportVariables],
       [AllureStoreDumpFiles.Metadata, metadata],
@@ -859,12 +845,15 @@ export class AllureReport {
     try {
       const allAttachments = await this.#store.allAttachments();
 
+      let skippedAttachments = 0;
+
       for (const attachment of allAttachments) {
         const skipAttachment = (message: string) => {
           const originalFileName = attachment.originalFileName ? ` (${attachment.originalFileName})` : "";
 
           this.#store.markAttachmentMissed(attachment.id);
-          console.warn(`Skipping attachment while writing dump: ${attachment.id}${originalFileName}. ${message}`);
+          skippedAttachments++;
+          dumpLogger.debug(`Skipping attachment while writing dump: ${attachment.id}${originalFileName}. ${message}`);
         };
 
         try {
@@ -902,6 +891,12 @@ export class AllureReport {
         } catch (err) {
           skipAttachment(errMessage(err));
         }
+      }
+
+      if (skippedAttachments > 0) {
+        dumpLogger.warn(
+          `Skipped ${skippedAttachments} attachment${skippedAttachments === 1 ? "" : "s"} while writing dump. Run with --verbose for details.`,
+        );
       }
 
       for (const [entryName, value] of dumpJsonEntries(this.#store.dumpState())) {
@@ -1082,7 +1077,6 @@ export class AllureReport {
                 testCases: JSON.parse(testCasesEntry.toString("utf8")),
                 fixtures: JSON.parse(fixturesEntry.toString("utf8")),
                 attachments: attachmentsLinks,
-                checkResults: checkResultsEntry ? JSON.parse(checkResultsEntry.toString("utf8")) : [],
                 environments: JSON.parse(environmentsEntry.toString("utf8")),
                 reportVariables: JSON.parse(reportVariablesEntry.toString("utf8")),
                 metadata: metadataEntry ? JSON.parse(metadataEntry.toString("utf8")) : {},
@@ -1097,7 +1091,12 @@ export class AllureReport {
                 indexAttachmentByFixture: JSON.parse(indexAttachmentsByFixtureEntry.toString("utf8")),
                 indexFixturesByTestResult: JSON.parse(indexFixturesByTestResultEntry.toString("utf8")),
                 resolutionIssues: resolutionIssuesEntry ? JSON.parse(resolutionIssuesEntry.toString("utf8")) : {},
-                qualityGateResults: JSON.parse(qualityGateResultsEntry.toString("utf8")),
+                qualityGateResults: [
+                  ...normalizeQualityGateResults(JSON.parse(qualityGateResultsEntry.toString("utf8"))),
+                  ...normalizeQualityGateResults(
+                    checkResultsEntry ? JSON.parse(checkResultsEntry.toString("utf8")) : undefined,
+                  ),
+                ],
                 testResultIdsIngestOrder: testResultIngestOrderEntry
                   ? JSON.parse(testResultIngestOrderEntry.toString("utf8"))
                   : [],
@@ -1158,6 +1157,9 @@ export class AllureReport {
               }
             }
           } catch (err) {
+            if (err instanceof ExpressionError) {
+              throw new ExpressionError(`${err.message} (state dump ${JSON.stringify(dump)})`, { cause: err });
+            }
             console.error(`Failed to restore state from "${dump}", continuing without it`);
             console.error(errorDetails(err));
           }
@@ -1276,6 +1278,10 @@ export class AllureReport {
   #writeQualityGateFiles = async (): Promise<void> => {
     const qualityGateResults = await this.#store.qualityGateResults();
 
+    if (!this.#qualityGate && qualityGateResults.length === 0) {
+      return;
+    }
+
     await this.#reportFiles.addFile(QUALITY_GATE_RESULTS_FILENAME, Buffer.from(JSON.stringify(qualityGateResults)));
   };
 
@@ -1306,6 +1312,25 @@ export class AllureReport {
   };
 
   done = async (): Promise<void> => {
+    await this.#finish();
+
+    // the report is finished anyway, then a fatal plugin error makes the caller fail (e.g. the CLI exits with 1)
+    this.#throwFatalPluginErrors();
+  };
+
+  #throwFatalPluginErrors = (): void => {
+    if (this.#fatalPluginErrors.length === 0) {
+      return;
+    }
+
+    const message = this.#fatalPluginErrors
+      .map(({ pluginId, error }) => fatalPluginErrorMessage(pluginId, error))
+      .join("\n");
+
+    throw new KnownError(message, undefined, { cause: this.#fatalPluginErrors[0].error });
+  };
+
+  #finish = async (): Promise<void> => {
     const summaries: PluginSummary[] = [];
 
     if (this.#executionStage !== "running") {
@@ -1335,6 +1360,23 @@ export class AllureReport {
 
       this.#overviewHref = await this.#resolveOverviewHref();
 
+      // fatal plugin errors have to be in the store before any report, summary or history entry is written
+      await this.#eachPlugin(false, async (plugin, context) => {
+        try {
+          await plugin.prepare?.(context, this.#store);
+        } catch (e) {
+          // only `prepare` can fail the generation: a later fatal error could not reach the reports already rendered
+          if (isPluginFatalError(e)) {
+            this.#fatalPluginErrors.push({ pluginId: context.id, error: e });
+          }
+
+          throw e;
+        }
+      });
+      this.#fatalPluginErrors.forEach(({ pluginId, error }) => {
+        this.#store.addFatalError({ message: fatalPluginErrorMessage(pluginId, error) });
+      });
+
       // isolate logs of different reports dumps: done and summary
       const failedPlugins = await measurePerf(PERF_METRIC_NAMES.generatePluginsDone, () =>
         this.#eachPlugin(false, async (plugin, context) => {
@@ -1345,8 +1387,6 @@ export class AllureReport {
       );
       failedPlugins.forEach((id) => this.#failedGenerationPlugins.add(id));
       this.#finishGeneratePerfSpan();
-
-      await this.#ingestSelfPerfMetrics();
 
       const ciContext = createReportCiContext(this.#ci);
 
@@ -1468,23 +1508,13 @@ export class AllureReport {
         });
       }
     } finally {
-      await this.#finishPerfMetrics();
+      this.#finishGeneratePerfSpan();
     }
   };
 
   #finishGeneratePerfSpan = () => {
     this.#endGeneratePerfSpan?.();
     this.#endGeneratePerfSpan = undefined;
-  };
-
-  #finishPerfMetrics = async () => {
-    this.#finishGeneratePerfSpan();
-
-    try {
-      await writePerfMetrics(this.#output, perfMetricsFileName(this.reportUuid));
-    } catch (err) {
-      console.error("Failed to write Allure performance metrics", err);
-    }
   };
 
   #eachPlugin = async (initState: boolean, consumer: (plugin: Plugin, context: PluginContext) => Promise<void>) => {
@@ -1513,12 +1543,6 @@ export class AllureReport {
       }
 
       const pluginFiles = new PluginFiles(this.#reportFiles, id, async (key, filepath) => {
-        incrementPerfCounter(`${PERF_METRIC_PREFIXES.generatePlugin}${id}.generatedFiles`, 1, {
-          ...WORKLOAD_PERF_METRIC,
-          title: `Generated ${id} files`,
-          unit: "files",
-        });
-
         const currentPluginState = this.#getPluginState(false, id);
         const files: Record<string, string> | undefined = await currentPluginState?.get("files");
 
@@ -1535,6 +1559,7 @@ export class AllureReport {
         reportUuid: this.reportUuid,
         reportName: this.reportName,
         hideLabels: this.#hideLabels,
+        metricHierarchy: this.#metricHierarchy,
         state: pluginState,
         reportFiles: pluginFiles,
         ...(isPerfMetricsEnabled()
@@ -1542,11 +1567,6 @@ export class AllureReport {
               perf: {
                 measure: <T>(name: string, fn: () => Promise<T>) =>
                   measurePerf(`${PERF_METRIC_PREFIXES.generatePlugin}${id}.${name}`, fn),
-                count: (
-                  name: string,
-                  value?: number,
-                  metadata?: typeof WORKLOAD_PERF_METRIC & { title: string; unit: string },
-                ) => incrementPerfCounter(`${PERF_METRIC_PREFIXES.generatePlugin}${id}.${name}`, value, metadata),
               },
             }
           : {}),

@@ -4,9 +4,7 @@ import { signal } from "@preact/signals";
 
 import type { StoreSignalState } from "@/stores/types";
 
-import type { ReportTree } from "../../types";
-
-export const reportStatsStore = signal<StoreSignalState<Statistic>>({
+export const reportStatsStore = signal<StoreSignalState<Statistic> & { data: Statistic }>({
   loading: true,
   error: undefined,
   data: {
@@ -14,7 +12,9 @@ export const reportStatsStore = signal<StoreSignalState<Statistic>>({
   },
 });
 
-export const statsByEnvStore = signal<StoreSignalState<Record<string, Statistic>>>({
+export const statsByEnvStore = signal<
+  StoreSignalState<Record<string, Statistic>> & { data: Record<string, Statistic> }
+>({
   loading: true,
   error: undefined,
   data: {},
@@ -60,7 +60,7 @@ export const fetchEnvStats = async (envs: string[]) => {
 
   try {
     const data = await Promise.all(
-      envsToFetch.map((env) => fetchReportJsonData<ReportTree>(`widgets/${env}/statistic.json`, { bustCache: true })),
+      envsToFetch.map((env) => fetchReportJsonData<Statistic>(`widgets/${env}/statistic.json`, { bustCache: true })),
     );
     const previous = statsByEnvStore.peek().data;
 

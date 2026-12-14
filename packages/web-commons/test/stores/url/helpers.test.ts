@@ -1,7 +1,13 @@
 import { epic, feature, label, story } from "allure-js-commons";
-import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { getHistoryUrl, isSameDocumentUrl, toSameDocumentHistoryUrl } from "../../../src/stores/url/helpers.js";
+import {
+  getHistoryUrl,
+  goTo,
+  isSameDocumentUrl,
+  toCredentialedHistoryUrl,
+  toSameDocumentHistoryUrl,
+} from "../../../src/stores/url/helpers.js";
 
 describe("stores > url > helpers", () => {
   beforeEach(async () => {
@@ -16,6 +22,7 @@ describe("stores > url > helpers", () => {
   afterEach(() => {
     document.querySelectorAll("base").forEach((base) => base.remove());
     window.history.replaceState(null, "", "/");
+    vi.restoreAllMocks();
   });
 
   describe("isSameDocumentUrl", () => {
@@ -82,6 +89,58 @@ describe("stores > url > helpers", () => {
       window.history.pushState(null, "", historyUrl);
 
       expect(window.location.href).toBe(`${currentHref}#testresult/1`);
+    });
+  });
+
+  // Browsers drop `user:pass@` from `location.href` and `<base href>`, but keep it in `document.URL`
+  describe("credentialed document URLs", () => {
+    const documentHref = "https://user:pass@host/path/index.html";
+    const currentHref = "https://host/path/index.html";
+
+    it("keeps the credentials of the document URL in a same-document history URL", () => {
+      const nextUrl = new URL("https://host/path/index.html?status=skipped#testresult/1");
+
+      expect(getHistoryUrl(nextUrl, currentHref, documentHref)).toBe(
+        "https://user:pass@host/path/index.html?status=skipped#testresult/1",
+      );
+    });
+
+    it("keeps the credentials for string targets", () => {
+      expect(getHistoryUrl(`${currentHref}?status=skipped`, currentHref, documentHref)).toBe(
+        "https://user:pass@host/path/index.html?status=skipped",
+      );
+      expect(getHistoryUrl("#suites/1", currentHref, documentHref)).toBe(
+        "https://user:pass@host/path/index.html#suites/1",
+      );
+    });
+
+    it("drops the search and hash of the document URL that the target does not have", () => {
+      const nextUrl = new URL("https://host/path/index.html");
+
+      expect(toCredentialedHistoryUrl(nextUrl, `${documentHref}?status=failed#old`)).toBe(documentHref);
+    });
+
+    it("keeps relative history URLs when the document URL has no credentials", () => {
+      const nextUrl = new URL("https://host/path/index.html?status=skipped");
+
+      expect(toCredentialedHistoryUrl(nextUrl, currentHref)).toBeUndefined();
+      expect(getHistoryUrl(nextUrl, currentHref, currentHref)).toBe("index.html?status=skipped");
+    });
+
+    it("passes the credentialed document URL to history.replaceState", () => {
+      window.history.replaceState(null, "", "/path/index.html");
+      vi.spyOn(document, "URL", "get").mockReturnValue(
+        `${window.location.protocol}//user:pass@${window.location.host}/path/index.html`,
+      );
+      const replaceState = vi.spyOn(window.history, "replaceState").mockImplementation(() => undefined);
+
+      goTo(`${window.location.origin}/path/index.html?status=skipped`, { replace: true });
+
+      expect(replaceState).toHaveBeenCalledWith(
+        null,
+        "",
+        `${window.location.protocol}//user:pass@${window.location.host}/path/index.html?status=skipped`,
+      );
     });
   });
 });

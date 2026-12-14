@@ -1,6 +1,28 @@
-import { describe, expect, it } from "vite-plus/test";
+import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { metricHistoryRows, metricSummaryRows, metricRows, type MetricsWidgetData } from "@/stores/metrics";
+const { fetchReportJsonDataMock } = vi.hoisted(() => ({
+  fetchReportJsonDataMock: vi.fn(),
+}));
+
+vi.mock("@allurereport/web-commons", async () => {
+  const actual = await vi.importActual<typeof import("@allurereport/web-commons")>("@allurereport/web-commons");
+
+  return {
+    ...actual,
+    fetchReportJsonData: fetchReportJsonDataMock,
+  };
+});
+
+import { ReportFetchError } from "@allurereport/web-commons";
+
+import {
+  fetchMetricsData,
+  metricHistoryRows,
+  metricSummaryRows,
+  metricRows,
+  metricsStore,
+  type MetricsWidgetData,
+} from "@/stores/metrics";
 
 const data: MetricsWidgetData = {
   current: [
@@ -87,6 +109,11 @@ const data: MetricsWidgetData = {
 };
 
 describe("metrics store helpers", () => {
+  beforeEach(() => {
+    fetchReportJsonDataMock.mockReset();
+    metricsStore.value = { loading: true, error: undefined, data: undefined };
+  });
+
   it("should compute metric rows with nearest available previous value", () => {
     expect(metricRows(data)).toEqual(
       expect.arrayContaining([
@@ -105,7 +132,7 @@ describe("metrics store helpers", () => {
   });
 
   it("should build one compact summary row per metric key", () => {
-    expect(metricSummaryRows(data)).toEqual(
+    expect(metricSummaryRows(metricRows(data))).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           key: "browser.heap.usedMb",
@@ -135,23 +162,25 @@ describe("metrics store helpers", () => {
 
   it("should average repeated current samples for summary deltas and trends", () => {
     expect(
-      metricSummaryRows({
-        current: [
-          { id: "avg-1", key: "generate.total.avgMs", value: 220, start: 0, stop: 220 },
-          { id: "avg-2", key: "generate.total.avgMs", value: 180, start: 250, stop: 430 },
-          { id: "count", key: "generate.total.count", value: 1, start: 0, stop: 430 },
-        ],
-        history: [
-          {
-            uuid: "history-1",
-            name: "Older report",
-            timestamp: 1000,
-            metrics: {
-              "generate.total.avgMs": 200,
+      metricSummaryRows(
+        metricRows({
+          current: [
+            { id: "avg-1", key: "generate.total.avgMs", value: 220, start: 0, stop: 220 },
+            { id: "avg-2", key: "generate.total.avgMs", value: 180, start: 250, stop: 430 },
+            { id: "count", key: "generate.total.count", value: 1, start: 0, stop: 430 },
+          ],
+          history: [
+            {
+              uuid: "history-1",
+              name: "Older report",
+              timestamp: 1000,
+              metrics: {
+                "generate.total.avgMs": 200,
+              },
             },
-          },
-        ],
-      }),
+          ],
+        }),
+      ),
     ).toEqual([
       expect.objectContaining({
         key: "generate.total.avgMs",
@@ -169,21 +198,23 @@ describe("metrics store helpers", () => {
 
   it("should prefer explicit metric group for summary rows", () => {
     expect(
-      metricSummaryRows({
-        current: [
-          {
-            id: "parser-duration",
-            key: "parser.duration.avgMs",
-            value: 20,
-            start: 0,
-            stop: 20,
-            unit: "ms",
-            group: "backend",
-            source: "performance.json",
-          },
-        ],
-        history: [],
-      }),
+      metricSummaryRows(
+        metricRows({
+          current: [
+            {
+              id: "parser-duration",
+              key: "parser.duration.avgMs",
+              value: 20,
+              start: 0,
+              stop: 20,
+              unit: "ms",
+              group: "backend",
+              source: "performance.json",
+            },
+          ],
+          history: [],
+        }),
+      ),
     ).toEqual([
       expect.objectContaining({
         key: "parser.duration.avgMs",
@@ -206,5 +237,40 @@ describe("metrics store helpers", () => {
         delta: -20,
       }),
     ]);
+  });
+
+  it("should expose loading and store fetched metrics", async () => {
+    let resolveFetch: (value: MetricsWidgetData) => void = () => {};
+    fetchReportJsonDataMock.mockReturnValue(
+      new Promise<MetricsWidgetData>((resolve) => {
+        resolveFetch = resolve;
+      }),
+    );
+    metricsStore.value = { loading: false, error: "stale metrics error", data: undefined };
+
+    const pending = fetchMetricsData();
+
+    expect(metricsStore.value).toEqual({ loading: true, error: undefined, data: undefined });
+    resolveFetch(data);
+    await pending;
+    expect(fetchReportJsonDataMock).toHaveBeenCalledWith("widgets/metrics.json", { bustCache: true });
+    expect(metricsStore.value).toEqual({ loading: false, error: undefined, data });
+  });
+
+  it("should treat a missing optional widget as empty and expose other fetch errors", async () => {
+    fetchReportJsonDataMock.mockRejectedValueOnce(
+      new ReportFetchError("missing metrics", new Response(null, { status: 404, statusText: "Not Found" })),
+    );
+
+    await fetchMetricsData();
+    expect(metricsStore.value).toEqual({ loading: false, error: undefined, data: undefined });
+
+    fetchReportJsonDataMock.mockRejectedValueOnce(new Error("metrics service unavailable"));
+    await fetchMetricsData();
+    expect(metricsStore.value).toEqual({
+      loading: false,
+      error: "metrics service unavailable",
+      data: undefined,
+    });
   });
 });

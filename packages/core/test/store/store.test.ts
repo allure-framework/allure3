@@ -1,11 +1,15 @@
 /* eslint-disable max-lines */
 import {
   type AllureHistory,
+  type AllureQualityGateResult,
+  type TestResult,
   type AttachmentLinkLinked,
+  ExpressionError,
   calculateEnvironmentHash,
   calculateParametersHash,
   calculateRetryHash,
   type HistoryDataPoint,
+  type HistoryTestResult,
   fallbackTestCaseIdLabelName,
 } from "@allurereport/core-api";
 import { type AllureStoreDump, md5 } from "@allurereport/plugin-api";
@@ -15,6 +19,7 @@ import { epic, feature, label, story } from "allure-js-commons";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { DefaultAllureStore, mapToObject, updateMapWithRecord } from "../../src/store/store.js";
+import { createDynamicEnvironmentResolver } from "../../src/utils/environment.js";
 import { RealtimeChannel } from "../../src/utils/realtimeChannel.js";
 
 class AllureTestHistory implements AllureHistory {
@@ -32,6 +37,18 @@ class AllureTestHistory implements AllureHistory {
 }
 
 const readerId = "store.test.ts";
+const qualityGateResult = (
+  status: AllureQualityGateResult["status"],
+  key: string,
+  details: NonNullable<AllureQualityGateResult["details"]>,
+  environment?: string,
+): AllureQualityGateResult => ({
+  status,
+  key,
+  source: { type: "rule" },
+  details,
+  ...(environment ? { environment } : {}),
+});
 
 beforeEach(async () => {
   await epic("coverage");
@@ -3480,6 +3497,339 @@ describe("environments", () => {
     expect(result).toEqual(["default", "foo"]);
   });
 
+  describe("dynamicEnvironments", () => {
+    const hostResolver = ({ labels }: { labels: { name: string; value?: string }[] }) =>
+      labels.find(({ name }) => name === "host")?.value;
+    const raw = (fullName: string, host?: string): RawTestResult => ({
+      name: fullName,
+      fullName,
+      labels: host ? [{ name: "host", value: host }] : [],
+    });
+
+    it("should create environments as results with new label values arrive", async () => {
+      const store = new DefaultAllureStore({ dynamicEnvironments: hostResolver });
+
+      expect(await store.allEnvironments()).toEqual(["default"]);
+
+      await store.visitTestResult(raw("a", "alpha"), { readerId });
+      await store.visitTestResult(raw("b", "beta"), { readerId });
+      await store.visitTestResult(raw("c"), { readerId });
+
+      expect(await store.allEnvironments()).toEqual(expect.arrayContaining(["default", "alpha", "beta"]));
+      expect(await store.allEnvironments()).toHaveLength(3);
+      expect((await store.testResultsByEnvironmentId("alpha")).map(({ name }) => name)).toEqual(["a"]);
+      expect((await store.testResultsByEnvironmentId("beta")).map(({ name }) => name)).toEqual(["b"]);
+    });
+
+    it("should use the display name returned by the resolver", async () => {
+      const store = new DefaultAllureStore({
+        dynamicEnvironments: ({ labels }) => {
+          const host = labels.find(({ name }) => name === "host")?.value;
+
+          return host ? { id: host, name: `Host ${host}` } : undefined;
+        },
+      });
+
+      await store.visitTestResult(raw("a", "alpha"), { readerId });
+
+      expect(await store.allEnvironmentIdentities()).toEqual(
+        expect.arrayContaining([{ id: "alpha", name: "Host alpha" }]),
+      );
+    });
+
+    it("should prefer statically configured environments and the forced environment", async () => {
+      const configured = new DefaultAllureStore({
+        environmentsConfig: { static: { matcher: ({ labels }) => labels.some(({ value }) => value === "alpha") } },
+        dynamicEnvironments: hostResolver,
+      });
+      const forced = new DefaultAllureStore({ environment: "forced", dynamicEnvironments: hostResolver });
+
+      await configured.visitTestResult(raw("a", "alpha"), { readerId });
+      await forced.visitTestResult(raw("a", "alpha"), { readerId });
+
+      expect((await configured.allTestResults())[0].environment).toBe("static");
+      expect((await forced.allTestResults())[0].environment).toBe("forced");
+    });
+
+    it("should reject dynamic environments which are not listed in allowedEnvironments", async () => {
+      const store = new DefaultAllureStore({
+        allowedEnvironments: ["alpha"],
+        dynamicEnvironments: hostResolver,
+      });
+
+      await store.visitTestResult(raw("a", "alpha"), { readerId });
+      await expect(store.visitTestResult(raw("g", "gamma"), { readerId })).rejects.toThrow(
+        /environment id "gamma" is not listed in allowedEnvironments/,
+      );
+      expect(await store.allTestResults()).toHaveLength(1);
+    });
+
+    it("rejects expression failures while rebuilding restored dynamic environments", async () => {
+      const source = new DefaultAllureStore({ dynamicEnvironments: hostResolver });
+      const failure = new ExpressionError('Invalid expression at environments["firefox"].matcher');
+      const target = new DefaultAllureStore({
+        dynamicEnvironments: hostResolver,
+        environmentsConfig: {
+          firefox: {
+            matcher: () => {
+              throw failure;
+            },
+          },
+        },
+      });
+      await source.visitTestResult(raw("restored test", "alpha"), { readerId });
+
+      const restoration = target.restoreState(source.dumpState());
+
+      await expect(restoration).rejects.toThrow(failure.message);
+    });
+
+    it("should keep dynamic environments and their names after dump and restore", async () => {
+      const resolver = ({ labels }: { labels: { name: string; value?: string }[] }) => {
+        const host = labels.find(({ name }) => name === "host")?.value;
+
+        return host ? { id: host, name: `Host ${host}` } : undefined;
+      };
+      const source = new DefaultAllureStore({ dynamicEnvironments: resolver });
+      const target = new DefaultAllureStore({ dynamicEnvironments: resolver });
+
+      await source.visitTestResult(raw("a", "alpha"), { readerId });
+      await target.restoreState(source.dumpState());
+
+      expect((await target.allTestResults())[0].environment).toBe("alpha");
+      expect(await target.allEnvironmentIdentities()).toEqual(
+        expect.arrayContaining([{ id: "alpha", name: "Host alpha" }]),
+      );
+    });
+
+    it("should normalize unsupported characters in the id and keep the original value as the name", async () => {
+      const store = new DefaultAllureStore({ dynamicEnvironments: hostResolver });
+
+      await store.visitTestResult(raw("a", "srv1.example.com"), { readerId });
+
+      expect((await store.allTestResults())[0].environment).toBe("srv1_example_com");
+      expect(await store.allEnvironmentIdentities()).toEqual(
+        expect.arrayContaining([{ id: "srv1_example_com", name: "srv1.example.com" }]),
+      );
+    });
+
+    it("should reject different values which are normalized to the same id", async () => {
+      const store = new DefaultAllureStore({ dynamicEnvironments: hostResolver });
+
+      await store.visitTestResult(raw("a", "a.b"), { readerId });
+      await store.visitTestResult(raw("same", "a.b"), { readerId });
+      await expect(store.visitTestResult(raw("c", "a b"), { readerId })).rejects.toThrow(
+        /both normalized to the environment id "a_b"/,
+      );
+    });
+
+    it("should reject colliding values in both directions, including already valid ids", async () => {
+      const valid = new DefaultAllureStore({ dynamicEnvironments: hostResolver });
+      const reversed = new DefaultAllureStore({ dynamicEnvironments: hostResolver });
+
+      await valid.visitTestResult(raw("a", "a_b"), { readerId });
+      await expect(valid.visitTestResult(raw("b", "a.b"), { readerId })).rejects.toThrow(
+        /both normalized to the environment id "a_b"/,
+      );
+
+      await reversed.visitTestResult(raw("a", "a.b"), { readerId });
+      await expect(reversed.visitTestResult(raw("b", "a_b"), { readerId })).rejects.toThrow(
+        /both normalized to the environment id "a_b"/,
+      );
+    });
+
+    it("should reject colliding values for an id which is declared in environments", async () => {
+      const store = new DefaultAllureStore({
+        environmentsConfig: { a_b: { name: "Configured", matcher: () => false } },
+        dynamicEnvironments: hostResolver,
+      });
+
+      await store.visitTestResult(raw("a", "a_b"), { readerId });
+      await expect(store.visitTestResult(raw("b", "a.b"), { readerId })).rejects.toThrow(
+        /both normalized to the environment id "a_b"/,
+      );
+      expect((await store.allTestResults())[0].environment).toBe("a_b");
+    });
+
+    it("should reject colliding values which come from different restored dumps", async () => {
+      const first = new DefaultAllureStore({ dynamicEnvironments: hostResolver });
+      const second = new DefaultAllureStore({ dynamicEnvironments: hostResolver });
+      const target = new DefaultAllureStore({ dynamicEnvironments: hostResolver });
+
+      await first.visitTestResult(raw("a", "a.b"), { readerId });
+      await second.visitTestResult(raw("b", "a b"), { readerId });
+      await target.restoreState(first.dumpState());
+
+      await expect(target.restoreState(second.dumpState())).rejects.toThrow(
+        /both normalized to the environment id "a_b"/,
+      );
+    });
+
+    it("should accept the same value restored from several dumps", async () => {
+      const first = new DefaultAllureStore({ dynamicEnvironments: hostResolver });
+      const second = new DefaultAllureStore({ dynamicEnvironments: hostResolver });
+      const target = new DefaultAllureStore({ dynamicEnvironments: hostResolver });
+
+      await first.visitTestResult(raw("a", "a.b"), { readerId });
+      await second.visitTestResult(raw("b", "a.b"), { readerId });
+      await target.restoreState(first.dumpState());
+      await target.restoreState(second.dumpState());
+
+      expect(await target.allTestResults()).toHaveLength(2);
+    });
+
+    it("should reserve the unresolved id for the dynamic environments fallback", () => {
+      expect(
+        () =>
+          new DefaultAllureStore({
+            environmentsConfig: { unresolved: { matcher: () => false } },
+            dynamicEnvironments: hostResolver,
+          }),
+      ).toThrow(/"unresolved" is reserved/);
+      expect(() => new DefaultAllureStore({ environment: "unresolved", dynamicEnvironments: hostResolver })).toThrow(
+        /"unresolved" is reserved/,
+      );
+      expect(
+        () => new DefaultAllureStore({ environmentsConfig: { unresolved: { matcher: () => false } } }),
+      ).not.toThrow();
+    });
+
+    it("should still check unresolved against allowedEnvironments when it is not the fallback", async () => {
+      const store = new DefaultAllureStore({
+        allowedEnvironments: ["alpha"],
+        environmentsConfig: { alpha: { matcher: () => false } },
+      });
+
+      await expect(
+        store.restoreState({ ...store.dumpState(), environments: [{ id: "unresolved", name: "Unresolved" }] }),
+      ).rejects.toThrow(/not listed in allowedEnvironments/);
+    });
+
+    it("should not merge a later unusable value into an environment explicitly named unresolved", async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const store = new DefaultAllureStore({ dynamicEnvironments: hostResolver });
+
+      try {
+        await expect(store.visitTestResult(raw("a", "unresolved"), { readerId })).rejects.toThrow(
+          /reserved environment id "unresolved"/,
+        );
+        await store.visitTestResult(raw("b", "!!!"), { readerId });
+
+        expect((await store.allTestResults()).map(({ environment }) => environment)).toEqual(["unresolved"]);
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it("should not treat results matched by a static matcher as dynamic after restore", async () => {
+      const config = {
+        environmentsConfig: {
+          a_b: {
+            matcher: ({ labels }: { labels: { name: string; value?: string }[] }) =>
+              labels.some(({ value }) => value === "a_b"),
+          },
+        },
+        dynamicEnvironments: hostResolver,
+      };
+      const source = new DefaultAllureStore(config);
+      const target = new DefaultAllureStore(config);
+
+      await source.visitTestResult(raw("a", "a_b"), { readerId });
+      await target.restoreState(source.dumpState());
+      await target.visitTestResult(raw("b", "a.b"), { readerId });
+
+      const byName = Object.fromEntries((await target.allTestResults()).map((tr) => [tr.name, tr.environment]));
+
+      expect(byName).toEqual({ a: "a_b", b: "a_b" });
+    });
+
+    it("should keep rejecting colliding values after dump and restore", async () => {
+      const source = new DefaultAllureStore({ dynamicEnvironments: hostResolver });
+      const target = new DefaultAllureStore({ dynamicEnvironments: hostResolver });
+
+      await source.visitTestResult(raw("a", "a.b"), { readerId });
+      await target.restoreState(source.dumpState());
+
+      await expect(target.visitTestResult(raw("b", "a b"), { readerId })).rejects.toThrow(
+        /both normalized to the environment id "a_b"/,
+      );
+      await target.visitTestResult(raw("c", "a.b"), { readerId });
+
+      expect(await target.allTestResults()).toHaveLength(2);
+    });
+
+    it("should put a value which can not be turned into an id into unresolved and warn once per value", async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const store = new DefaultAllureStore({ dynamicEnvironments: hostResolver });
+
+      try {
+        await store.visitTestResult(raw("a", "!!!"), { readerId });
+        await store.visitTestResult(raw("b", "!!!"), { readerId });
+        await store.visitTestResult(raw("c", "???"), { readerId });
+
+        const results = await store.allTestResults();
+
+        expect(results.map(({ environment }) => environment)).toEqual(["unresolved", "unresolved", "unresolved"]);
+        expect(warn).toHaveBeenCalledTimes(2);
+        expect(warn.mock.calls[0][0]).toContain('"!!!"');
+        expect(warn.mock.calls[1][0]).toContain('"???"');
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it("should keep results without the label in default and put a label with a non-matching pattern into unresolved", async () => {
+      const store = new DefaultAllureStore({
+        dynamicEnvironments: createDynamicEnvironmentResolver({ label: "host", pattern: /^srv\d+/ }),
+      });
+
+      await store.visitTestResult(raw("a", "srv1.example.com"), { readerId });
+      await store.visitTestResult(raw("b", "db1.example.com"), { readerId });
+      await store.visitTestResult(raw("c"), { readerId });
+
+      const byName = Object.fromEntries((await store.allTestResults()).map((tr) => [tr.name, tr.environment]));
+
+      expect(byName).toEqual({ a: "srv1", b: "unresolved", c: "default" });
+    });
+
+    it("should not require unresolved to be listed in allowedEnvironments", async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const store = new DefaultAllureStore({ allowedEnvironments: ["alpha"], dynamicEnvironments: hostResolver });
+
+      try {
+        await store.visitTestResult(raw("a", "!!!"), { readerId });
+
+        expect((await store.allTestResults())[0].environment).toBe("unresolved");
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it("should reject a resolver which returns a non-string id", async () => {
+      const store = new DefaultAllureStore({ dynamicEnvironments: () => 42 as unknown as string });
+
+      await expect(store.visitTestResult(raw("a"), { readerId })).rejects.toThrow(
+        /dynamic environment resolver returned an invalid environment id/,
+      );
+    });
+
+    it("should warn once when too many dynamic environments are created", async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const store = new DefaultAllureStore({ dynamicEnvironments: hostResolver });
+
+      try {
+        for (let i = 0; i <= 52; i++) {
+          await store.visitTestResult(raw(`t${i}`, `host${i}`), { readerId });
+        }
+
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(warn.mock.calls[0][0]).toContain("more than 50 dynamic environments");
+      } finally {
+        warn.mockRestore();
+      }
+    });
+  });
+
   it("should return test results for given environment", async () => {
     const store = new DefaultAllureStore({
       environmentsConfig: {
@@ -4302,22 +4652,18 @@ describe("dump state", () => {
     const store = new DefaultAllureStore({
       realtimeSubscriber: mockRealtimeSubscriber as any,
     });
-    const qualityGateResult1 = {
-      success: true,
-      expected: 0,
-      actual: 0,
-      rule: "failed",
-      message: "No failed tests",
-      environment: "default",
-    };
-    const qualityGateResult2 = {
-      success: false,
-      expected: 100,
-      actual: 80,
-      rule: "coverage",
-      message: "Coverage is below threshold",
-      environment: "staging",
-    };
+    const qualityGateResult1 = qualityGateResult(
+      "passed",
+      "failed",
+      { expected: 0, actual: 0, message: "No failed tests" },
+      "default",
+    );
+    const qualityGateResult2 = qualityGateResult(
+      "failed",
+      "coverage",
+      { expected: 100, actual: 80, message: "Coverage is below threshold" },
+      "staging",
+    );
 
     const onQualityGateResultsCallback = mockRealtimeSubscriber.onQualityGateResults.mock.calls[0][0];
 
@@ -4401,7 +4747,6 @@ describe("dump state", () => {
       reportVariables: {},
       globalAttachmentIds: [globalAttachment1.id, globalAttachment2.id],
       globalErrors: [globalError1, globalError2],
-      checkResults: {},
       qualityGateResults: [],
       indexAttachmentByTestResult: {},
       indexTestResultByHistoryId: {},
@@ -4475,7 +4820,6 @@ describe("dump state", () => {
       reportVariables: {},
       globalAttachmentIds: [],
       globalErrors: [],
-      checkResults: {},
       qualityGateResults: [],
       indexAttachmentByTestResult: {
         "test-result-id": [attachmentId],
@@ -4565,7 +4909,6 @@ describe("dump state", () => {
       reportVariables: {},
       globalAttachmentIds: [dumpAttachment.id],
       globalErrors: [dumpError],
-      checkResults: {},
       qualityGateResults: [],
       indexAttachmentByTestResult: {},
       indexTestResultByHistoryId: {},
@@ -4606,7 +4949,6 @@ describe("dump state", () => {
       indexTestResultByHistoryId: {},
       environments: ["default"],
       reportVariables: {},
-      checkResults: {},
     };
 
     const store = new DefaultAllureStore();
@@ -4642,7 +4984,6 @@ describe("dump state", () => {
       fixtures: {},
       globalAttachments: [],
       globalErrors: [],
-      checkResults: {},
       indexAttachmentByTestResult: {},
       indexTestResultByHistoryId: {},
       // Missing new index properties to test graceful handling
@@ -4870,7 +5211,6 @@ describe("dump state", () => {
       reportVariables: {},
       globalAttachmentIds: [],
       globalErrors: [],
-      checkResults: {},
       qualityGateResults: [],
       indexAttachmentByTestResult: {},
       indexTestResultByRetryHash: {},
@@ -4902,6 +5242,16 @@ describe("dump state", () => {
   });
 
   it("should preserve continuity for explicit ids after display name rename", async () => {
+    const legacyHistoryResult = {
+      id: "history-result-1",
+      name: "qa history result",
+      historyId: "history-1",
+      status: "passed",
+      environment: "qa",
+      labels: [],
+      reportLinks: [],
+      url: "",
+    } satisfies HistoryTestResult & { historyId: string };
     const history = new AllureTestHistory([
       {
         uuid: "history-point-1",
@@ -4911,16 +5261,7 @@ describe("dump state", () => {
         metrics: {},
         url: "",
         testResults: {
-          "history-1": {
-            id: "history-result-1",
-            name: "qa history result",
-            historyId: "history-1",
-            status: "passed",
-            environment: "qa",
-            labels: [],
-            reportLinks: [],
-            url: "",
-          },
+          "history-1": legacyHistoryResult,
         },
       },
     ]);
@@ -4973,14 +5314,7 @@ describe("dump state", () => {
       reportVariables: {},
       globalAttachmentIds: [],
       globalErrors: [],
-      qualityGateResults: [
-        {
-          rule: "maxFailures",
-          success: false,
-          message: "qa gate failure",
-          environment: "qa",
-        },
-      ],
+      qualityGateResults: [qualityGateResult("failed", "maxFailures", { message: "qa gate failure" }, "qa")],
       indexAttachmentByTestResult: {},
       indexTestResultByRetryHash: {},
       indexTestResultByTestCase: {
@@ -4989,7 +5323,6 @@ describe("dump state", () => {
       indexAttachmentByFixture: {},
       indexFixturesByTestResult: {},
       resolutionIssues: {},
-      checkResults: {},
     };
 
     await store.restoreState(dump as unknown as AllureStoreDump, {});
@@ -5005,7 +5338,7 @@ describe("dump state", () => {
     expect(await store.qualityGateResultsByEnvironmentId()).toEqual({
       qa: [
         expect.objectContaining({
-          message: "qa gate failure",
+          details: expect.objectContaining({ message: "qa gate failure" }),
           environment: "qa",
         }),
       ],
@@ -5013,7 +5346,7 @@ describe("dump state", () => {
     expect(await store.qualityGateResultsByEnv()).toEqual({
       "New QA": [
         expect.objectContaining({
-          message: "qa gate failure",
+          details: expect.objectContaining({ message: "qa gate failure" }),
         }),
       ],
     });
@@ -5054,22 +5387,13 @@ describe("dump state", () => {
       realtimeSubscriber: mockRealtimeSubscriber as any,
     });
     const qualityGateResults = [
-      {
-        success: true,
-        expected: 0,
-        actual: 0,
-        rule: "failed",
-        message: "No failed tests",
-        environment: "default",
-      },
-      {
-        success: false,
-        expected: 100,
-        actual: 80,
-        rule: "coverage",
-        message: "Coverage is below threshold",
-        environment: "staging",
-      },
+      qualityGateResult("passed", "failed", { expected: 0, actual: 0, message: "No failed tests" }, "default"),
+      qualityGateResult(
+        "failed",
+        "coverage",
+        { expected: 100, actual: 80, message: "Coverage is below threshold" },
+        "staging",
+      ),
     ];
 
     const onQualityGateResultsCallback = mockRealtimeSubscriber.onQualityGateResults.mock.calls[0][0];
@@ -5089,6 +5413,97 @@ describe("dump state", () => {
     expect(restoredResults).toEqual(qualityGateResults);
   });
 
+  it("should persist the resolved environment for directly and realtime-ingested quality gate results", async () => {
+    const mockRealtimeSubscriber = {
+      onQualityGateResults: vi.fn(),
+      onGlobalExitCode: vi.fn(),
+      onGlobalError: vi.fn(),
+      onGlobalAttachment: vi.fn(),
+    };
+    const store = new DefaultAllureStore({
+      realtimeSubscriber: mockRealtimeSubscriber as any,
+      environment: "linux",
+      environmentsConfig: {
+        linux: {
+          name: "Linux",
+          matcher: () => false,
+        },
+      },
+    });
+    const directResult: AllureQualityGateResult = {
+      status: "passed",
+      key: "lint",
+      source: { type: "command", command: "npm run lint" },
+    };
+    const realtimeResult: AllureQualityGateResult = {
+      status: "passed",
+      key: "approval",
+      source: { type: "manual" },
+    };
+
+    await store.addQualityGateResult(directResult);
+    await mockRealtimeSubscriber.onQualityGateResults.mock.calls[0][0]([realtimeResult]);
+
+    const dump = store.dumpState();
+
+    expect(dump.qualityGateResults).toEqual([
+      { ...directResult, environment: "Linux" },
+      { ...realtimeResult, environment: "Linux" },
+    ]);
+
+    const restoredStore = new DefaultAllureStore();
+
+    await restoredStore.restoreState(dump, {});
+
+    expect(await restoredStore.qualityGateResultsByEnvironmentId()).toEqual({
+      linux: [
+        { ...directResult, environment: "Linux" },
+        { ...realtimeResult, environment: "Linux" },
+      ],
+    });
+  });
+
+  it("should isolate nested quality gate result values from callers", async () => {
+    const store = new DefaultAllureStore();
+    const result: AllureQualityGateResult = {
+      status: "failed",
+      key: "metricMax",
+      source: { type: "rule" },
+      details: {
+        expected: { value: 100 },
+        actual: [80],
+        testResults: ["test-1"],
+      },
+    };
+
+    await store.addQualityGateResult(result);
+
+    (result.details!.expected as { value: number }).value = 50;
+    (result.details!.actual as number[]).push(90);
+    result.details!.testResults!.push("test-2");
+
+    const [storedResult] = await store.qualityGateResults();
+
+    expect(storedResult.details).toEqual({
+      expected: { value: 100 },
+      actual: [80],
+      testResults: ["test-1"],
+    });
+
+    (storedResult.details!.expected as { value: number }).value = 25;
+    (storedResult.details!.actual as number[]).push(70);
+
+    const byEnvironment = await store.qualityGateResultsByEnvironmentId();
+
+    (byEnvironment.default[0].details!.actual as number[]).push(60);
+
+    expect((await store.qualityGateResults())[0].details).toEqual({
+      expected: { value: 100 },
+      actual: [80],
+      testResults: ["test-1"],
+    });
+  });
+
   it("should append qualityGateResults when restoring to existing store", async () => {
     const mockRealtimeSubscriber = {
       onQualityGateResults: vi.fn(),
@@ -5099,24 +5514,20 @@ describe("dump state", () => {
     const store = new DefaultAllureStore({
       realtimeSubscriber: mockRealtimeSubscriber as any,
     });
-    const initialResult = {
-      success: true,
+    const initialResult = qualityGateResult("passed", "failed", {
       expected: 0,
       actual: 0,
-      rule: "failed",
       message: "No failed tests",
-    };
+    });
     const onQualityGateResultsCallback = mockRealtimeSubscriber.onQualityGateResults.mock.calls[0][0];
 
     await onQualityGateResultsCallback([initialResult]);
 
-    const dumpResult = {
-      success: false,
+    const dumpResult = qualityGateResult("failed", "coverage", {
       expected: 100,
       actual: 80,
-      rule: "coverage",
       message: "Coverage is below threshold",
-    };
+    });
     const dump = {
       testResults: {},
       attachments: {},
@@ -5126,7 +5537,6 @@ describe("dump state", () => {
       reportVariables: {},
       globalAttachmentIds: [],
       globalErrors: [],
-      checkResults: {},
       qualityGateResults: [dumpResult],
       indexAttachmentByTestResult: {},
       indexTestResultByHistoryId: {},
@@ -5143,50 +5553,6 @@ describe("dump state", () => {
     expect(results).toHaveLength(2);
     expect(results).toContainEqual(initialResult);
     expect(results).toContainEqual(dumpResult);
-  });
-
-  it("should add, dump, and restore check results", async () => {
-    const store = new DefaultAllureStore();
-    const checkResult = {
-      id: "check-result-id",
-      name: "Lint",
-      status: "passed" as const,
-      tags: ["ci", "linux"],
-      details: {
-        command: "npm run lint",
-        message: "lint ok",
-      },
-    };
-
-    await store.addCheckResult(checkResult);
-
-    const [initialResult] = await store.allCheckResults();
-
-    expect(initialResult).toEqual(checkResult);
-
-    initialResult.tags?.push("mutated");
-    initialResult.details.message = "changed";
-
-    expect(await store.allCheckResults()).toEqual([checkResult]);
-
-    const dump = store.dumpState();
-
-    expect(dump.checkResults).toEqual({
-      [checkResult.id]: checkResult,
-    });
-
-    const newStore = new DefaultAllureStore();
-
-    await newStore.restoreState(dump, {});
-
-    const [restoredResult] = await newStore.allCheckResults();
-
-    expect(restoredResult).toEqual(checkResult);
-
-    restoredResult.tags?.push("mutated");
-    restoredResult.details.message = "changed";
-
-    expect(await newStore.allCheckResults()).toEqual([checkResult]);
   });
 
   it("should reject restored test results assigned to environments outside allowedEnvironments", async () => {
@@ -5219,7 +5585,6 @@ describe("dump state", () => {
       reportVariables: {},
       globalAttachmentIds: [],
       globalErrors: [],
-      checkResults: {},
       qualityGateResults: [],
       indexAttachmentByTestResult: {},
       indexTestResultByHistoryId: {},
@@ -5257,7 +5622,6 @@ describe("dump state", () => {
       reportVariables: {},
       globalAttachmentIds: [],
       globalErrors: [{ message: "prod global error", environment: "Prod" }],
-      checkResults: {},
       qualityGateResults: [],
       indexAttachmentByTestResult: {},
       indexTestResultByHistoryId: {},
@@ -5295,8 +5659,7 @@ describe("dump state", () => {
       reportVariables: {},
       globalAttachmentIds: [],
       globalErrors: [],
-      checkResults: {},
-      qualityGateResults: [{ rule: "maxFailures", success: false, message: "prod qg", environment: "Prod" }],
+      qualityGateResults: [qualityGateResult("failed", "maxFailures", { message: "prod qg" }, "Prod")],
       indexAttachmentByTestResult: {},
       indexTestResultByHistoryId: {},
       indexTestResultByTestCase: {},
@@ -5323,7 +5686,6 @@ describe("dump state", () => {
       reportVariables: {},
       globalAttachmentIds: [],
       globalErrors: [],
-      checkResults: {},
       qualityGateResults: [],
       indexAttachmentByTestResult: {},
       indexTestResultByHistoryId: {},
@@ -5359,7 +5721,6 @@ describe("dump state", () => {
       reportVariables: {},
       globalAttachmentIds: [],
       globalErrors: [],
-      checkResults: {},
       qualityGateResults: [],
       indexAttachmentByTestResult: {},
       indexTestResultByHistoryId: {},
@@ -5409,18 +5770,16 @@ describe("dump state", () => {
       },
     });
 
-    await store.visitTestResult(
-      {
+    const qaResult = {
+      name: "qa result",
+      fullName: "suite qa result",
+      testCase: {
+        id: "tc-qa",
         name: "qa result",
         fullName: "suite qa result",
-        testCase: {
-          id: "tc-qa",
-          name: "qa result",
-          fullName: "suite qa result",
-        },
       },
-      { readerId },
-    );
+    };
+    await store.visitTestResult(qaResult, { readerId });
 
     const trId = (await store.allTestResults())[0]?.id;
 
@@ -5515,10 +5874,10 @@ describe("dump state", () => {
         },
       },
     });
-    const rawTr: RawTestResult = {
+    const rawTr = {
       name: "restored env test",
       fullName: "suite restored env test",
-      status: "passed",
+      status: "passed" as const,
       testCase: {
         id: "restored-env-test",
         externalId: "restored-env-test",
@@ -5535,7 +5894,7 @@ describe("dump state", () => {
     await targetStore.restoreState(dump);
     await targetStore.restoreState(dump);
 
-    const restoredResults = await targetStore.testResultsByEnvironmentId("qa", { includeHidden: true });
+    const restoredResults = await targetStore.testResultsByEnvironmentId("qa");
 
     expect(restoredResults).toEqual([expect.objectContaining({ name: "restored env test", environment: "qa" })]);
   });
@@ -5631,8 +5990,8 @@ describe("dictionary safety", () => {
 
     expect(Object.getPrototypeOf(byLabel)).toBeNull();
     expect(byLabel.__proto__.map((tr) => tr.name)).toEqual(["proto test"]);
-    expect(byLabel.constructor.map((tr) => tr.name)).toEqual(["constructor test"]);
-    expect(byLabel.toString.map((tr) => tr.name)).toEqual(["toString test"]);
+    expect(byLabel[String("constructor")].map((tr) => tr.name)).toEqual(["constructor test"]);
+    expect(byLabel[String("toString")].map((tr) => tr.name)).toEqual(["toString test"]);
     expect(byLabel._.map((tr) => tr.name)).toEqual(["no suite label"]);
   });
 
@@ -5649,30 +6008,9 @@ describe("dictionary safety", () => {
     const onQualityGateResultsCallback = mockRealtimeSubscriber.onQualityGateResults.mock.calls[0][0];
 
     await onQualityGateResultsCallback([
-      {
-        success: true,
-        expected: 0,
-        actual: 0,
-        rule: "failed",
-        message: "No failed tests",
-        environment: "__proto__",
-      },
-      {
-        success: false,
-        expected: 0,
-        actual: 1,
-        rule: "failed",
-        message: "Failed tests",
-        environment: "constructor",
-      },
-      {
-        success: false,
-        expected: 0,
-        actual: 1,
-        rule: "failed",
-        message: "Failed tests",
-        environment: "toString",
-      },
+      qualityGateResult("passed", "failed", { expected: 0, actual: 0, message: "No failed tests" }, "__proto__"),
+      qualityGateResult("failed", "failed", { expected: 0, actual: 1, message: "Failed tests" }, "constructor"),
+      qualityGateResult("failed", "failed", { expected: 0, actual: 1, message: "Failed tests" }, "toString"),
     ]);
 
     const byEnv = await store.qualityGateResultsByEnv();
@@ -5689,6 +6027,13 @@ describe("relatedByTestResultIds", () => {
     const testHistoryId = `${md5("case-id")}.${md5("")}`;
     const retryResultId = md5("retry-result");
     const latestResultId = md5("latest-result");
+    const legacyHistoryResult = {
+      id: "history-result",
+      name: "historical test",
+      status: "failed",
+      url: "https://example.com/history/history-result",
+      historyId: testHistoryId,
+    } satisfies HistoryTestResult & { historyId: string };
     const store = new DefaultAllureStore({
       history: new AllureTestHistory([
         {
@@ -5699,13 +6044,7 @@ describe("relatedByTestResultIds", () => {
           metrics: {},
           url: "https://example.com/history",
           testResults: {
-            "history-result": {
-              id: "history-result",
-              name: "historical test",
-              status: "failed",
-              url: "https://example.com/history/history-result",
-              historyId: testHistoryId,
-            },
+            "history-result": legacyHistoryResult,
           },
         },
       ]),

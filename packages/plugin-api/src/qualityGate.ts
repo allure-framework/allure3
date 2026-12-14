@@ -1,15 +1,5 @@
 import type { MetricSample, TestResult } from "@allurereport/core-api";
 
-export type QualityGateValidationResult = {
-  success: boolean;
-  expected: any;
-  actual: any;
-  rule: string;
-  message: string;
-  environment?: string;
-  testResults: string[];
-};
-
 export type QualityGateRules = Record<string, any> & {
   /**
    * Ruleset identifier to make it possible to visually divide same rules
@@ -54,7 +44,17 @@ export type QualityGateRule<T = unknown, K = T> = {
   }) => Promise<QualityGateRuleResult<K>>;
 };
 
+// Registry callbacks accept independently typed rules while inline callbacks
+// still receive unknown values. Individual QualityGateRule<T, K> retains its input/result types.
+interface RegisteredQualityGateRule {
+  rule: string;
+  message(this: void, ...args: Parameters<QualityGateRule["message"]>): string;
+  successMessage?(this: void, ...args: Parameters<NonNullable<QualityGateRule["successMessage"]>>): string;
+  validate(this: void, ...args: Parameters<QualityGateRule["validate"]>): ReturnType<QualityGateRule["validate"]>;
+}
+
 export type QualityGateConfig = {
+  enabled?: boolean;
   rules?: QualityGateRules[];
-  use?: QualityGateRule[];
+  use?: RegisteredQualityGateRule[];
 };

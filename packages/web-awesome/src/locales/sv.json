@@ -24,6 +24,8 @@
     "globalErrors": "Globala Fel",
     "qualityGates": "Kvalitetsportar",
     "categories": "Kategorier",
+    "resultFailures": "Olösta fel · {{failed}} misslyckade, {{broken}} trasiga ({{total}} totalt)",
+    "categoryFailures": "{{affected}} av {{total}} med olösta fel",
     "resolutionCategories": "Resolutions"
   },
   "search": {
@@ -303,10 +305,41 @@
         "history": "{{timestamp, timestamp_date}}"
       }
     },
+    "trendDetails": {
+      "comparisonCount_one": "Baserat på {{count, number}} jämförelse",
+      "comparisonCount_other": "Baserat på {{count, number}} jämförelser",
+      "growthRate": {
+        "rising": "Antalet tester ökar med {{value, number(maximumFractionDigits: 1)}} per körning",
+        "falling": "Antalet tester minskar med {{value, number(maximumFractionDigits: 1)}} per körning",
+        "steady": "Antalet tester är stabilt"
+      },
+      "growthShift": {
+        "rising": "Nettoökningen stiger med {{value, number(maximumFractionDigits: 1)}} för varje körning",
+        "falling": "Nettoökningen sjunker med {{value, number(maximumFractionDigits: 1)}} för varje körning",
+        "steady": "Antalet tester förändras i jämn takt"
+      },
+      "statusRate": {
+        "rising": "Trenden pekar mot fler rättningar ({{value, number(maximumFractionDigits: 1)}} per körning)",
+        "falling": "Trenden pekar mot fler regressioner och funktionsfel ({{value, number(maximumFractionDigits: 1)}} per körning)",
+        "steady": "Trenden visar en stabil balans mellan rättningar och försämringar"
+      },
+      "statusShift": {
+        "rising": "Balansen mellan rättningar och försämringar förbättras med {{value, number(maximumFractionDigits: 1)}} för varje körning",
+        "falling": "Balansen mellan rättningar och försämringar försämras med {{value, number(maximumFractionDigits: 1)}} för varje körning",
+        "steady": "Balansen mellan rättningar och försämringar per körning är stabil"
+      },
+      "netChange": "Nettoförändring i den här körningen",
+      "cumulativeChange": "Ackumulerad nettoförändring",
+      "observed": "Observerat",
+      "estimate": "Trenduppskattning",
+      "number": "{{value, number(signDisplay: exceptZero; maximumFractionDigits: 1)}}",
+      "noChanges": "Inga ändringar"
+    },
     "statusTransitions": {
       "title": "Statusövergångar",
       "legend": {
-        "trend": "Korrigeringsgrad"
+        "cumulativeTrend": "Kumulativ trend",
+        "diffTrend": "Trend för förändring per körning"
       },
       "transitions": {
         "new": "$t(transitions:new, capitalize)",
@@ -366,11 +399,16 @@
         "removedunknown": "Borttagen $t(statuses:unknown)"
       },
       "legend": {
-        "trend": "Tillväxttrend"
+        "cumulativeTrend": "Kumulativ trend",
+        "diffTrend": "Trend för förändring per körning"
       },
       "no-history": "$t(empty:no-history-results)",
       "no-results": "$t(empty:no-results)",
       "tooltips": {
+        "newTests": "Nya tester",
+        "removedTests": "Borttagna tester",
+        "number": "{{value, number}}",
+        "statusCount": "{{status}}: {{count}}",
         "current": "Senaste rapport ({{timestamp, timestamp_long_no_seconds}})",
         "history": "Rapport från {{timestamp, timestamp_long_no_seconds}}"
       },
@@ -440,8 +478,29 @@
       }
     },
     "metrics": {
+      "tableView": "Tabell",
+      "timelineView": "Tidslinje",
+      "timelineDescription": "Staplar visar registrerade start-/stoppintervall och kan överlappa. Hierarkin grupperar mätvärdesnycklar, inte enskilda anrop. Benchmarkintervall omfattar hela körningen; värdena är genomsnittliga latenser.",
+      "timelineHelp": "Om diagrammet",
+      "resetZoom": "Återställ zoom",
+      "zoomHint": "Klicka på en stapel för att zooma in dess tidsintervall.",
+      "invalidIntervals": "Uteslutna mätningar med ogiltiga intervall: {{count}}",
+      "noIntervals": "Inga mätningar med giltiga tidsintervall.",
+      "noMeasurement": "Ingen mätning",
+      "good": "Förbättring",
+      "bad": "Försämring",
+      "neutral": "Oförändrat / ingen jämförelse",
+      "interval": "Intervall",
+      "previousValue": "Föregående medelvärde",
       "title": "Prestandamått",
       "phaseSummary": "Måttsammanfattning",
+      "search": "Sök efter namn eller nyckel",
+      "favorites": "Favoriter",
+      "clearSearch": "Rensa sökningen",
+      "addFavorite": "Lägg till {{name}} i favoriter",
+      "removeFavorite": "Ta bort {{name}} från favoriter",
+      "noFavorites": "Klicka på stjärnan bredvid ett mätvärde för att lägga till det i favoriter.",
+      "noMatches": "Inga matchande mätvärden",
       "currentValues": "Aktuella värden",
       "historyTitle": "Måtthistorik",
       "noHistory": "Ingen historik för detta mått ännu",
@@ -478,7 +537,31 @@
       "slice": "{{count}} tester ({{percent}}% av alla tester)"
     },
     "retry": "Försök igen",
-    "loadError": "Det gick inte att ladda diagrammet"
+    "loadError": "Det gick inte att ladda diagrammet",
+    "durationTrend": {
+      "title": "Varaktighet trend",
+      "duration": "Varaktighet",
+      "value": "{{duration, format_duration}}"
+    },
+    "retriesTrend": {
+      "title": "Återförsöks trend",
+      "retry": "Omtagningar",
+      "run": "Tester"
+    },
+    "categoriesTrend": {
+      "title": "Kategorier trend"
+    },
+    "runTrend": {
+      "empty": "Det finns ingenting att visa här",
+      "ticks": {
+        "current": "Senast",
+        "history": "{{timestamp, timestamp_date}}"
+      },
+      "tooltips": {
+        "current": "Senaste rapporten ({{timestamp, timestamp_long_no_seconds}})",
+        "history": "Rapport från {{timestamp, timestamp_long_no_seconds}}"
+      }
+    }
   },
   "transitions": {
     "description": {

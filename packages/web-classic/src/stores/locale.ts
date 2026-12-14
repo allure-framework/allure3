@@ -1,5 +1,10 @@
 import { formatDuration } from "@allurereport/core-api";
-import { getLocaleDateTimeOverride, getReportOptions } from "@allurereport/web-commons";
+import {
+  getLocaleDateTimeOverride,
+  getReportOptions,
+  readLocalStorage,
+  writeLocalStorage,
+} from "@allurereport/web-commons";
 import { computed, signal } from "@preact/signals";
 import i18next, { type TOptions } from "i18next";
 
@@ -28,6 +33,10 @@ const namespaces = [
   "nav",
   "charts",
   "transitions",
+  "timeline",
+  "overview",
+  "attachments",
+  "tree",
 ];
 
 export const currentLocale = signal<LangLocale>("" as LangLocale);
@@ -39,7 +48,7 @@ export const currentLocaleIso = computed(() => {
 });
 
 export const getLocale = () => {
-  const locale = localStorage.getItem("currentLocale") || reportLanguage || DEFAULT_LOCALE;
+  const locale = readLocalStorage("currentLocale") || reportLanguage || DEFAULT_LOCALE;
   setLocale(locale as LangLocale);
 };
 
@@ -69,13 +78,13 @@ i18next
     },
   })
   .then(() => {
-    i18next.services.formatter.add("capitalize", (value: string) => {
+    i18next.services.formatter!.add("capitalize", (value: string) => {
       return value.charAt(0).toLocaleUpperCase() + value.slice(1);
     });
-    i18next.services.formatter.add(
+    i18next.services.formatter!.add(
       "timestamp_date",
-      (value: number, lng: string, options?: Intl.DateTimeFormatOptions) => {
-        const override = getLocaleDateTimeOverride(lng, "date");
+      (value: number, lng: string | undefined, options?: Intl.DateTimeFormatOptions) => {
+        const override = getLocaleDateTimeOverride(lng ?? currentLocale.value, "date");
         const formatter = new Intl.DateTimeFormat(override?.locale ?? lng, {
           ...options,
           month: "numeric",
@@ -87,10 +96,10 @@ i18next
         return override?.stripComma ? formatted.replace(",", "") : formatted;
       },
     );
-    i18next.services.formatter.add(
+    i18next.services.formatter!.add(
       "timestamp_long",
-      (value: number, lng: string, options?: Intl.DateTimeFormatOptions) => {
-        const override = getLocaleDateTimeOverride(lng, "dateTime");
+      (value: number, lng: string | undefined, options?: Intl.DateTimeFormatOptions) => {
+        const override = getLocaleDateTimeOverride(lng ?? currentLocale.value, "dateTime");
         const formatter = new Intl.DateTimeFormat(override?.locale ?? lng, {
           ...options,
           month: "numeric",
@@ -109,10 +118,10 @@ i18next
         return formatted.replace(",", ` ${i18next.t("ui:at")}`);
       },
     );
-    i18next.services.formatter.add(
+    i18next.services.formatter!.add(
       "timestamp_long_no_seconds",
-      (value: number, lng: string, options?: Intl.DateTimeFormatOptions) => {
-        const override = getLocaleDateTimeOverride(lng, "dateTimeNoSeconds");
+      (value: number, lng: string | undefined, options?: Intl.DateTimeFormatOptions) => {
+        const override = getLocaleDateTimeOverride(lng ?? currentLocale.value, "dateTimeNoSeconds");
         const formatter = new Intl.DateTimeFormat(override?.locale ?? lng, {
           ...options,
           month: "numeric",
@@ -130,7 +139,7 @@ i18next
         return formatted.replace(",", ` ${i18next.t("ui:at")}`);
       },
     );
-    i18next.services.formatter.add("format_duration", (value: number) => {
+    i18next.services.formatter!.add("format_duration", (value: number) => {
       return formatDuration(value);
     });
   });
@@ -146,7 +155,7 @@ export const useI18n = (namespace?: string) => {
 
 export const setLocale = async (locale: LangLocale) => {
   await i18next.changeLanguage(locale);
-  localStorage.setItem("currentLocale", locale);
+  writeLocalStorage("currentLocale", locale);
   currentLocale.value = locale;
   document.documentElement.dir = ["ar", "he", "fa"].includes(locale) ? "rtl" : "ltr";
 };

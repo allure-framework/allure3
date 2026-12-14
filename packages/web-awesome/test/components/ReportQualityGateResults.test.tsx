@@ -1,6 +1,7 @@
 import { signal } from "@preact/signals";
-import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/preact";
 import { epic, feature, label, story } from "allure-js-commons";
+import type { ComponentChildren, ComponentProps } from "preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const navigateToTestResult = vi.fn();
@@ -18,6 +19,7 @@ const setupQualityGateComponent = async (
   precedingResults: Record<string, unknown>[] = [],
 ) => {
   vi.resetModules();
+  localStorage.clear();
   navigateToTestResult.mockClear();
 
   const currentEnvironment = signal("");
@@ -28,12 +30,10 @@ const setupQualityGateComponent = async (
       default: [
         ...precedingResults,
         {
-          success: false,
-          expected: 0,
-          actual: testResults.length,
-          rule: "maxFailures",
-          message: "Too many failures",
-          testResults,
+          status: "failed",
+          key: "maxFailures",
+          source: { type: "rule" },
+          details: { expected: 0, actual: testResults.length, message: "Too many failures", testResults },
           testResultsTree:
             testResults.length > 0
               ? {
@@ -100,6 +100,9 @@ const setupQualityGateComponent = async (
     };
 
     return {
+      ArrowButton: ({ isOpened: _isOpened, ...props }: ComponentProps<"button"> & { isOpened: boolean }) => (
+        <button {...props} />
+      ),
       Loadable: ({
         source,
         renderData,
@@ -117,7 +120,7 @@ const setupQualityGateComponent = async (
         ...props
       }: {
         tag?: "p" | "span";
-        children: unknown;
+        children: ComponentChildren;
         size?: string;
         type?: string;
         bold?: boolean;
@@ -158,37 +161,43 @@ describe("components > Report quality gate results", () => {
     cleanup();
   });
 
-  it("should render related test results tree and navigate to selected result", async () => {
+  it("should hide related tests with the gate and preserve their expansion when reopened", async () => {
     await setupQualityGateComponent(["test-result-1", "test-result-2"]);
     const { ReportQualityGateResults } = await import("@/components/ReportQualityGateResults");
 
     render(<ReportQualityGateResults />);
 
-    expect(screen.getByRole("button", { name: "Related test results (2)" })).toBeInTheDocument();
-    expect(screen.getByTestId("related-test-results-tree")).toBeInTheDocument();
+    const relatedTests = screen.getByRole("button", { name: "Related test results (2)" });
+    const gate = screen.getByRole("button", { name: /maxFailures/ });
     expect(screen.queryByRole("button", { name: "Failed checkout" })).not.toBeInTheDocument();
+    fireEvent.click(relatedTests);
+    expect(screen.getByRole("button", { name: "Failed checkout" })).toBeVisible();
+    fireEvent.click(gate);
+    expect(screen.queryByText("Too many failures")).not.toBeInTheDocument();
+    expect(relatedTests).not.toBeVisible();
+    expect(screen.queryByRole("button", { name: "Failed refund" })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Related test results (2)" }));
-
-    expect(screen.getByRole("button", { name: "Failed checkout" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Failed refund" })).toBeInTheDocument();
-
+    fireEvent.click(gate);
+    expect(screen.getByText("Too many failures")).toBeVisible();
+    expect(relatedTests).toBeVisible();
+    expect(screen.getByRole("button", { name: "Failed refund" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Failed checkout" }));
-
     expect(navigateToTestResult).toHaveBeenCalledWith({ testResultId: "test-result-1" });
+
+    fireEvent.click(relatedTests);
+    expect(screen.getByText("Too many failures")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Failed checkout" })).not.toBeInTheDocument();
   }, 15000);
 
-  it("should render passed rules next to the failed ones", async () => {
+  it("should start failed gates open and passed gates collapsed and allow toggling each independently", async () => {
     await setupQualityGateComponent(
       [],
       [
         {
-          success: true,
-          expected: 1,
-          actual: 2,
-          rule: "minTestsCount",
-          message: "Enough tests have been run",
-          testResults: [],
+          status: "passed",
+          key: "minTestsCount",
+          source: { type: "rule" },
+          details: { expected: 1, actual: 2, message: "Enough tests have been run", testResults: [] },
         },
       ],
     );
@@ -203,6 +212,18 @@ describe("components > Report quality gate results", () => {
     expect(results[1]).toHaveAttribute("data-success", "true");
     expect(screen.getByTestId("quality-gate-result-failed-icon")).toBeInTheDocument();
     expect(screen.getByTestId("quality-gate-result-passed-icon")).toBeInTheDocument();
+    const failed = screen.getByRole("button", { name: /maxFailures/ });
+    const passed = screen.getByRole("button", { name: /minTestsCount/ });
+    expect(failed).toHaveAttribute("aria-expanded", "true");
+    expect(passed).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText("Too many failures")).toBeInTheDocument();
+    expect(screen.queryByText("Enough tests have been run")).not.toBeInTheDocument();
+
+    fireEvent.click(passed);
+    expect(passed).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(failed);
+    expect(failed).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("Too many failures")).not.toBeInTheDocument();
     expect(screen.getByText("Enough tests have been run")).toBeInTheDocument();
     expect(screen.getByTestId("tr-error-title")).toHaveTextContent("success");
   }, 15000);
@@ -213,12 +234,10 @@ describe("components > Report quality gate results", () => {
       [],
       [
         {
-          success: true,
-          expected: 1,
-          actual: 2,
-          rule: "minTestsCount",
-          message: "Enough tests have been run",
-          testResults: [],
+          status: "passed",
+          key: "minTestsCount",
+          source: { type: "rule" },
+          details: { expected: 1, actual: 2, message: "Enough tests have been run", testResults: [] },
         },
       ],
     );
@@ -233,6 +252,56 @@ describe("components > Report quality gate results", () => {
     expect(results[0].querySelector("[data-testid='quality-gate-result-rule']")).toHaveTextContent("maxFailures");
     expect(results[1]).toHaveAttribute("data-success", "true");
     expect(results[1].querySelector("[data-testid='quality-gate-result-rule']")).toHaveTextContent("minTestsCount");
+  }, 15000);
+
+  it("should render repeated results with the same source and key", async () => {
+    await setupQualityGateComponent(
+      [],
+      [
+        {
+          status: "failed",
+          key: "maxFailures",
+          source: { type: "rule" },
+          details: { message: "Second evaluation failed" },
+        },
+      ],
+    );
+    const { ReportQualityGateResults } = await import("@/components/ReportQualityGateResults");
+
+    render(<ReportQualityGateResults />);
+
+    expect(screen.getAllByTestId("quality-gate-result")).toHaveLength(2);
+    expect(screen.getByText("Too many failures")).toBeInTheDocument();
+    expect(screen.getByText("Second evaluation failed")).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole("button", { name: /maxFailures/ })[0]);
+    expect(screen.queryByText("Too many failures")).not.toBeInTheDocument();
+    expect(screen.getByText("Second evaluation failed")).toBeInTheDocument();
+  }, 15000);
+
+  it("should show gates without messages or related tests as static rows and keep their command visible", async () => {
+    await setupQualityGateComponent(
+      [],
+      [
+        {
+          status: "failed",
+          key: "lint",
+          source: { type: "command", command: "npm run lint" },
+          details: { stdout: "\n", stderr: "" },
+        },
+        { status: "passed", key: "acknowledged", source: { type: "manual" } },
+      ],
+    );
+    const { ReportQualityGateResults } = await import("@/components/ReportQualityGateResults");
+
+    render(<ReportQualityGateResults />);
+
+    const commandResult = within(screen.getByText("lint").closest("li")!);
+    expect(commandResult.getByText("npm run lint")).toBeVisible();
+    expect(commandResult.queryByTestId("tr-error")).not.toBeInTheDocument();
+    expect(commandResult.queryByRole("button")).not.toBeInTheDocument();
+
+    const manual = screen.getByText("acknowledged").closest("li")!;
+    expect(within(manual).queryByRole("button")).not.toBeInTheDocument();
   }, 15000);
 
   it("should not render related test results section when ids are absent", async () => {

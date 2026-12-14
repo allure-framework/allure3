@@ -2,27 +2,42 @@ import { readFile, stat } from "node:fs/promises";
 import { extname, resolve } from "node:path";
 import * as process from "node:process";
 
-import { parseIntegerConfigValue, validateEnvironmentName } from "@allurereport/core-api";
-import type { Config, Plugin, PluginConstructorContext, PluginDescriptor } from "@allurereport/plugin-api";
-import { createJiti } from "jiti";
+import {
+  validateEnvironmentName,
+  validateFlakinessScoringOptions,
+  validateMetricsConfig,
+} from "@allurereport/core-api";
+import { type NameContext, createNameContext, resolveName } from "@allurereport/core-api/expression";
+import type { PluginConstructor, PluginConstructorContext, PluginDescriptor } from "@allurereport/plugin-api";
 import { parse } from "yaml";
 
-import type { FullConfig, PluginInstance } from "./api.js";
+import type { AllureConfig as Config, FullConfig, PluginInstance } from "./api.js";
+import { resolveAllureService } from "./config/allureService.js";
+import { resolveCategories } from "./config/categories.js";
+import { resolveEnvironments } from "./config/environments.js";
+import {
+  findUnsupportedCoreExpressions,
+  findUnsupportedExpressions,
+  supportsPluginExpression,
+} from "./config/expressionWarnings.js";
+import { resolveHideLabels } from "./config/hideLabels.js";
+import { resolvePluginOptions } from "./config/pluginOptions.js";
+import { resolveQualityGate } from "./config/qualityGate.js";
 import { FileSystemReportFiles } from "./plugin.js";
 import { DEFAULT_KNOWN_ISSUES_PATH, resolveExactIssuesFilePath, validateResolutionsConfig } from "./resolutions.js";
 import {
+  createDynamicEnvironmentResolver,
   environmentIdentityById,
   environmentIdentityByName,
   validateAllowedEnvironmentIds,
   normalizeEnvironmentDescriptorMap,
   validateAllowedEnvironmentId,
 } from "./utils/environment.js";
-import { importWrapper } from "./utils/module.js";
+import { importWrapper, isPackageEntry, resolveModulePath } from "./utils/module.js";
+import { assertNodeSupportsTsConfig } from "./utils/nodeVersion.js";
 import { normalizeImportPath } from "./utils/path.js";
 import { normalizeResultsDir } from "./utils/resultsDir.js";
 import { assertValidPluginIdForWindows, isWindows } from "./utils/windows.js";
-
-type PluginConstructor = new (options?: Record<string, any>, context?: PluginConstructorContext) => Plugin;
 
 export interface ConfigOverride {
   cwd?: string;
@@ -51,8 +66,6 @@ const CONFIG_FILENAMES = [
   "allurerc.yml",
 ] as const;
 const DEFAULT_CONFIG: Config = {} as const;
-const DEFAULT_ALLURE_SERVICE_UPLAOD_MAX_ATTEMPTS = 5;
-const DEFAULT_ALLURE_SERVICE_UPLOAD_MAX_SIMULTANEOUS_FAILURES = 5;
 
 export const isAgentDescriptor = (value: string | undefined) => {
   return value === "agent" || value === "@allurereport/plugin-agent";
@@ -167,10 +180,13 @@ export const validateConfig = (config: Config) => {
     "environment",
     "allowedEnvironments",
     "environments",
+    "dynamicEnvironments",
     "appendHistory",
     "qualityGate",
+    "metrics",
     "performance",
     "allureService",
+    "testops",
     "categories",
     "globalAttachments",
     "resultsDir",
@@ -235,16 +251,16 @@ export const loadJsConfig = async (configPath: string): Promise<Config> => {
 };
 
 /**
- * Loads the TypeScript config from the given path
+ * Loads the TypeScript config from the given path via Node native type stripping
  * @param configPath
  */
 export const loadTsConfig = async (configPath: string): Promise<Config> => {
-  const jiti = createJiti(import.meta.url);
+  assertNodeSupportsTsConfig();
 
-  return await jiti.import<Config>(resolve(configPath), { default: true });
+  return loadJsConfig(configPath);
 };
 
-const resolveConfigEnvironments = (config: Config) => {
+const resolveConfigEnvironments = (config: Config, context: NameContext) => {
   const errors: string[] = [];
   const {
     ids: allowedEnvironments,
@@ -252,7 +268,7 @@ const resolveConfigEnvironments = (config: Config) => {
     errors: allowedEnvironmentErrors,
   } = validateAllowedEnvironmentIds(config.allowedEnvironments, "config.allowedEnvironments");
   const { normalized: environments, errors: environmentErrors } = normalizeEnvironmentDescriptorMap(
-    config.environments ?? {},
+    resolveEnvironments(config.environments, context) ?? {},
     "config.environments",
   );
   let environment: string | undefined;
@@ -321,6 +337,17 @@ const validateFlakyDetectionConfig = (config: Config["flakyDetection"]) => {
   if (includePassedTests !== undefined && typeof includePassedTests !== "boolean") {
     throw new TypeError("flakyDetection.includePassedTests must be a boolean");
   }
+  validateFlakinessScoringOptions(config, "flakyDetection");
+};
+
+const printedExpressionWarnings = new Set<string>();
+
+const warnUnsupportedExpression = (path: string, source = ""): void => {
+  const message = `Dynamic expressions are not supported at ${path}${source}; the value will not be evaluated.`;
+  if (!printedExpressionWarnings.has(message)) {
+    printedExpressionWarnings.add(message);
+    console.warn(message);
+  }
 };
 
 export const resolveConfig = async (config: Config, override: ConfigOverride = {}): Promise<FullConfig> => {
@@ -330,16 +357,26 @@ export const resolveConfig = async (config: Config, override: ConfigOverride = {
     throw new Error(`The provided Allure config contains unsupported fields: ${validationResult.fields.join(", ")}`);
   }
 
+  for (const path of findUnsupportedCoreExpressions(config, override)) {
+    const source = path === "config.name" && override.name != null ? " (report-name override)" : "";
+    warnUnsupportedExpression(path, source);
+  }
+
   validateResolutionsConfig(config.resolutions);
   validateFlakyDetectionConfig(config.flakyDetection);
+  const metrics = config.metrics ?? config.performance;
+  validateMetricsConfig(metrics);
 
-  const { environments, environment, allowedEnvironments } = resolveConfigEnvironments(config);
+  const nameContext = createNameContext();
+  const { environments, environment, allowedEnvironments } = resolveConfigEnvironments(config, nameContext);
 
-  const name = override.name ?? config.name ?? "Allure Report";
+  // Keep override precedence in sync with CORE_CONFIG_NULLISH_OVERRIDE_KEYS and
+  // findUnsupportedCoreExpressions in config/expressionWarnings.ts.
+  const name = override.name ?? resolveName(config.name ?? "Allure Report", "name", nameContext)!;
   const open = override.open ?? config.open ?? false;
   const port = override.port ?? config.port ?? undefined;
   const host = override.host ?? config.host ?? undefined;
-  const hideLabels = override.hideLabels ?? config.hideLabels;
+  const hideLabels = resolveHideLabels(override.hideLabels ?? config.hideLabels);
   const historyPath = override.historyPath ?? config.historyPath;
   const historyBaseUrl = override.historyBaseUrl ?? config.historyBaseUrl;
   const historyLimit = override.historyLimit ?? config.historyLimit;
@@ -357,32 +394,12 @@ export const resolveConfig = async (config: Config, override: ConfigOverride = {
   const cwd = resolve(override.cwd ?? process.cwd());
   const variables = config.variables ?? {};
   const resultsDir = normalizeResultsDir(config.resultsDir);
-  let pluginInstances: PluginInstance[] = [];
-  const hasPluginsOverride = override.plugins !== undefined;
-
-  if (!hasPluginsOverride || Object.keys(override.plugins ?? {}).length > 0) {
-    const configuredPlugins = hasPluginsOverride ? override.plugins : config.plugins;
-    const basePlugins =
-      !hasPluginsOverride && Object.keys(configuredPlugins ?? {}).length === 0
-        ? {
-            awesome: {
-              options: {},
-            },
-          }
-        : configuredPlugins!;
-    const pluginsWithAgent = hasConfiguredAgent(basePlugins)
-      ? basePlugins
-      : {
-          ...basePlugins,
-          agent: {
-            options: {},
-          },
-        };
-
-    pluginInstances = await resolvePlugins(pluginsWithAgent);
-  }
-
-  const uploadConcurrency = parseIntegerConfigValue(config.allureService?.uploadConcurrency, 1);
+  const pluginInstances =
+    override.plugins === undefined
+      ? await resolvePlugins(config.plugins ?? {}, nameContext, config.testops)
+      : Object.keys(override.plugins).length
+        ? await resolvePlugins(override.plugins, nameContext)
+        : [];
 
   return {
     name,
@@ -397,6 +414,7 @@ export const resolveConfig = async (config: Config, override: ConfigOverride = {
     allowedEnvironments,
     variables,
     environments,
+    dynamicEnvironments: createDynamicEnvironmentResolver(config.dynamicEnvironments),
     appendHistory,
     historyLimit,
     flakyDetection: config.flakyDetection,
@@ -406,22 +424,11 @@ export const resolveConfig = async (config: Config, override: ConfigOverride = {
     reportFiles: new FileSystemReportFiles(output),
     plugins: pluginInstances,
     defaultLabels: config.defaultLabels ?? {},
-    qualityGate: config.qualityGate,
+    qualityGate: resolveQualityGate(config.qualityGate),
+    metrics,
     performance: config.performance,
-    allureService: config.allureService
-      ? {
-          accessToken: config.allureService.accessToken,
-          private: config.allureService.private,
-          ...(uploadConcurrency === undefined ? {} : { uploadConcurrency }),
-          uploadMaxAttempts:
-            parseIntegerConfigValue(config.allureService.uploadMaxAttempts, 1) ??
-            DEFAULT_ALLURE_SERVICE_UPLAOD_MAX_ATTEMPTS,
-          uploadMaxSimultaneousFailures:
-            parseIntegerConfigValue(config.allureService.uploadMaxSimultaneousFailures, 0) ??
-            DEFAULT_ALLURE_SERVICE_UPLOAD_MAX_SIMULTANEOUS_FAILURES,
-        }
-      : undefined,
-    categories: config.categories,
+    allureService: resolveAllureService(config.allureService, nameContext.env),
+    categories: resolveCategories(config.categories, nameContext),
     globalAttachments: config.globalAttachments,
     ...(resultsDir.length ? { resultsDir } : {}),
   };
@@ -514,40 +521,119 @@ const isModuleNotFoundError = (err: unknown): err is Error & { code: "ERR_MODULE
   );
 };
 
-export const resolvePlugin = async (path: string): Promise<PluginConstructor> => {
-  // try to append @allurereport/plugin- scope
+const coreTestOpsImport = "@allurereport/core/testops";
+const legacyTestOpsImport = "@allurereport/plugin-testops";
+const testOpsImports = new Set(["testops", legacyTestOpsImport, coreTestOpsImport]);
+
+const resolvePluginModule = async (path: string, nativeTestOps?: PluginConstructor) => {
+  const load = async (specifier: string) => {
+    const entry = resolveModulePath(specifier);
+    const isTestOps =
+      specifier === coreTestOpsImport ||
+      isPackageEntry(entry, legacyTestOpsImport) ||
+      isPackageEntry(entry, coreTestOpsImport);
+
+    // A native override replaces the legacy uploader before its module is evaluated.
+    const Plugin: PluginConstructor = isTestOps && nativeTestOps ? nativeTestOps : (await importWrapper(entry)).default;
+
+    return { Plugin, isTestOps };
+  };
+
   if (!path.startsWith("@allurereport/plugin-")) {
     try {
-      const module = await importWrapper(`@allurereport/plugin-${path}`);
-
-      return module.default;
+      return await load(`@allurereport/plugin-${path}`);
     } catch (err) {
-      // Only suppress "module not found" errors
-      // because we will try to resolve plugin without "@allurereport/plugin-" prefix
       if (!isModuleNotFoundError(err)) {
-        // This means that there is a problem with the plugin code itself, so throw away!
         throw err;
       }
     }
   }
 
   try {
-    const module = await importWrapper(path);
-
-    return module.default;
+    return await load(path);
   } catch {
     throw new Error(`Cannot resolve plugin: ${path}`);
   }
 };
 
-const resolvePlugins = async (plugins: Record<string, PluginDescriptor>) => {
-  const pluginInstances: PluginInstance[] = [];
+export const resolvePlugin = async (path: string): Promise<PluginConstructor> =>
+  (await resolvePluginModule(path)).Plugin;
 
-  for (const id in plugins) {
-    const pluginConfig = plugins[id];
+const testOpsOptionKeys = [
+  "endpoint",
+  "accessToken",
+  "projectId",
+  "launchName",
+  "launchTags",
+  "autocloseLaunch",
+  "reopenClosedLaunch",
+  "launchId",
+  "gitFlow",
+  "ancestorLimit",
+  "filter",
+  "limit",
+  "uploadRateLimit",
+] as const satisfies readonly (keyof NonNullable<Config["testops"]>)[];
+
+const resolvePlugins = async (
+  configured: Record<string, PluginDescriptor>,
+  context: NameContext,
+  testops?: Config["testops"],
+) => {
+  if (testops !== undefined && (testops === null || typeof testops !== "object" || Array.isArray(testops))) {
+    throw new TypeError("testops must be a configuration object");
+  }
+
+  const enabled = testops?.enabled;
+
+  if (enabled !== undefined && typeof enabled !== "boolean") {
+    throw new TypeError("testops.enabled must be a boolean");
+  }
+
+  const nativePlugin = testops === undefined ? undefined : await resolvePlugin(coreTestOpsImport);
+  const pluginInstances: PluginInstance[] = [];
+  let hasAgent = false;
+
+  const addPlugin = async (id: string, pluginConfig: PluginDescriptor, native?: PluginConstructor) => {
+    const pluginImport = pluginConfig.import ?? id;
+    const knownTestOps = testOpsImports.has(pluginImport);
+
+    if (!native && nativePlugin && knownTestOps) {
+      return;
+    }
+
     const pluginId = getPluginId(id);
-    const Plugin = await resolvePlugin(pluginConfig.import ?? id);
-    const enabled = pluginConfig.enabled ?? true;
+    const { options: rawOptions, ...descriptor } = pluginConfig;
+
+    for (const path of findUnsupportedExpressions(descriptor, () => false, ["plugins", id])) {
+      warnUnsupportedExpression(path);
+    }
+
+    const { Plugin, isTestOps } = native
+      ? { Plugin: native, isTestOps: true }
+      : await resolvePluginModule(knownTestOps ? coreTestOpsImport : pluginImport, nativePlugin);
+
+    if (!native && nativePlugin && Plugin === nativePlugin) {
+      return;
+    }
+
+    const optionsPath = native ? ["testops"] : ["plugins", id, "options"];
+
+    for (const path of findUnsupportedExpressions(
+      rawOptions,
+      (segments) => supportsPluginExpression(Plugin.configExpressions, segments.slice(optionsPath.length)),
+      optionsPath,
+    )) {
+      warnUnsupportedExpression(path);
+    }
+
+    const options = resolvePluginOptions(
+      isTestOps ? (rawOptions ?? {}) : rawOptions,
+      Plugin.configExpressions,
+      native ? "testops" : `plugins[${JSON.stringify(id)}].options`,
+      context,
+    );
+
     const constructorContext: PluginConstructorContext = {};
 
     if ("enabled" in pluginConfig) {
@@ -556,10 +642,49 @@ const resolvePlugins = async (plugins: Record<string, PluginDescriptor>) => {
 
     pluginInstances.push({
       id: pluginId,
-      enabled,
-      options: pluginConfig.options ?? {},
-      plugin: new Plugin(pluginConfig.options, constructorContext),
+      enabled: pluginConfig.enabled ?? true,
+      options: options ?? {},
+      plugin: new Plugin(options, constructorContext),
     });
+
+    hasAgent ||= isAgentDescriptor(id) || isAgentDescriptor(pluginImport);
+  };
+
+  // Historically, appending the default agent copied only own descriptors. An explicit agent kept the prototype.
+  const plugins = hasConfiguredAgent(configured) ? configured : { ...configured };
+
+  for (const id in plugins) {
+    await addPlugin(id, plugins[id]);
+  }
+
+  if (!pluginInstances.length) {
+    await addPlugin("awesome", { options: {} });
+  }
+
+  if (testops && enabled !== false) {
+    const ids = new Set(pluginInstances.map(({ id }) => id));
+    let id = "testops";
+
+    for (let i = 2; ids.has(id); i++) {
+      id = `testops-${i}`;
+    }
+
+    // JS configs can expose supported options as non-enumerable properties or prototype getters.
+    const keys = new Set([...Object.keys(testops), ...testOpsOptionKeys]);
+    keys.delete("enabled");
+    const options = Object.fromEntries(
+      [...keys].filter((key) => key in testops).map((key) => [key, Reflect.get(testops, key)]),
+    );
+
+    await addPlugin(
+      id,
+      { import: coreTestOpsImport, options, ...(enabled === undefined ? {} : { enabled }) },
+      nativePlugin,
+    );
+  }
+
+  if (!hasAgent) {
+    await addPlugin("agent", { options: {} });
   }
 
   return pluginInstances;

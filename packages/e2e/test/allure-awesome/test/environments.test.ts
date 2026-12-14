@@ -88,7 +88,7 @@ test.beforeEach(async ({ page, browserName }) => {
     reportConfig: {
       name: "Sample allure report",
       appendHistory: false,
-      knownIssuesPath: undefined,
+
       variables: {
         env_variable: "unknown",
       },
@@ -250,7 +250,7 @@ test.describe("environments", () => {
 
     const [newTab] = await Promise.all([
       context.waitForEvent("page"),
-      await envItems.nth(0).getByTestId("test-result-env-item-new-tab-button").click(),
+      envItems.nth(0).getByTestId("test-result-env-item-new-tab-button").click(),
     ]);
 
     expect(context.pages()[0].url()).toBe(pageUrl);

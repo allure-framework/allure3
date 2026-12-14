@@ -1,11 +1,11 @@
-import { Button, Code, Text, allureIcons } from "@allurereport/web-components/core";
+import { Button, IconButton, Code, Text, allureIcons } from "@allurereport/web-components/core";
 import clsx from "clsx";
 
 import { useI18n } from "@/stores";
 import { activePane, hotkeysHelpOpen, toggleHotkeysHelp } from "@/stores/keyboard";
 import { isSplitMode } from "@/stores/layout";
 
-import { formatShortcut, shortcutGroups, type ShortcutGroupId } from "./shortcutsConfig";
+import { formatShortcut, getShortcutGroups, type ShortcutGroupId } from "./shortcutsConfig";
 
 import * as styles from "./styles.scss";
 
@@ -23,7 +23,7 @@ export const KeyboardShortcuts = () => {
   const { t } = useI18n("shortcuts");
   const pane = activePane.value;
   const split = isSplitMode.value;
-  const groups = shortcutGroups.filter((group) => visibleGroups(pane, split).includes(group.id));
+  const groups = getShortcutGroups().filter((group) => visibleGroups(pane, split).includes(group.id));
 
   return (
     <div className={styles.shortcuts} data-testid="keyboard-shortcuts">
@@ -33,7 +33,7 @@ export const KeyboardShortcuts = () => {
             <Text size="m" bold>
               {t("title")}
             </Text>
-            <Button
+            <IconButton
               style="ghost"
               size="xs"
               icon={allureIcons.lineGeneralXClose}

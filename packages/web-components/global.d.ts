@@ -12,7 +12,7 @@ export type RecursiveTree = DefaultTreeGroup & {
 };
 
 export type TreeLeaf = {
-  id: string;
+  id?: string;
   nodeId: string;
   name: string;
   status?: TestStatus;
@@ -25,7 +25,7 @@ export type TreeLeaf = {
   resolution?: ResolutionCategory;
   transition?: TestStatusTransition;
   transitionTooltip?: string;
-  tooltips?: Record<string, string>;
+  tooltips?: Partial<Record<string, string>>;
   parameters?: string[];
 };
 

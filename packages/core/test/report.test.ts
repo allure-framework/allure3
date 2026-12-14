@@ -1,15 +1,15 @@
 import console from "node:console";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { setTimeout } from "node:timers/promises";
 
 import { detect } from "@allurereport/ci";
-import type { TestResult } from "@allurereport/core-api";
-import { type Plugin, type QualityGateRule, md5 } from "@allurereport/plugin-api";
+import type { TestError, TestResult } from "@allurereport/core-api";
+import { type ExitCode, type Plugin, PluginFatalError, type QualityGateRule, md5 } from "@allurereport/plugin-api";
 import AwesomePlugin from "@allurereport/plugin-awesome";
 import MetricsPlugin from "@allurereport/plugin-metrics";
-import { BufferResultFile, PathResultFile, type ResultsReader } from "@allurereport/reader-api";
+import { BufferResultFile, type ResultsReader } from "@allurereport/reader-api";
 import { KnownError } from "@allurereport/service";
 import { Attachment, epic, feature, label, step, story } from "allure-js-commons";
 import type { Mock, Mocked } from "vite-plus/test";
@@ -17,7 +17,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 
 import { resolveConfig } from "../src/index.js";
 import { AllureReport } from "../src/report.js";
-import { PERF_METRIC_NAMES, PERF_METRIC_PREFIXES, perfMetricsFileName, resetPerfMetrics } from "../src/utils/perf.js";
 import { AllureServiceClientMock, AllureTestOpsClientMock } from "./utils.js";
 
 // Token payload: { "accessToken": "ELzFh8...", "url": "http://localhost:3000" }
@@ -63,6 +62,7 @@ const createPlugin = (id: string, enabled: boolean = true, options: Record<strin
   const plugin: Mocked<Required<Plugin>> = {
     start: vi.fn<Required<Plugin>["start"]>(),
     update: vi.fn<Required<Plugin>["update"]>(),
+    prepare: vi.fn<Required<Plugin>["prepare"]>(),
     done: vi.fn<Required<Plugin>["done"]>(),
     info: vi.fn<Required<Plugin>["info"]>(),
   };
@@ -89,9 +89,6 @@ const readHistoryEntries = async (historyPath: string) =>
     .split("\n")
     .filter(Boolean)
     .map((line) => JSON.parse(line));
-
-const readPerfMetrics = async (output: string, reportUuid: string) =>
-  JSON.parse(await readFile(join(output, perfMetricsFileName(reportUuid)), "utf8"));
 
 let previousCwd: string;
 
@@ -124,15 +121,34 @@ beforeEach(async () => {
 
 afterEach(() => {
   process.chdir(previousCwd);
-  delete process.env.ALLURE_PERF_METRICS;
-  resetPerfMetrics();
+  vi.unstubAllEnvs();
 });
 
 describe("report", () => {
+  it("leaves profiling publication to the test reporter rather than report output or store", async () => {
+    const output = await mkdtemp(join(tmpdir(), "allure3-native-measures-"));
+    vi.stubEnv("ALLURE_PERF_METRICS", "1");
+    try {
+      const config = await resolveConfig({ name: "Allure Report", output });
+      config.plugins = [createPlugin("p1")];
+      const report = new AllureReport(config);
+      await report.start();
+      await report.done();
+
+      expect(await report.store.allMetrics()).toEqual([]);
+      expect(
+        (await readdir(output)).filter((name) => name.endsWith("-perf.json") || name === "performance.json"),
+      ).toEqual([]);
+    } finally {
+      vi.unstubAllEnvs();
+      await rm(output, { recursive: true, force: true });
+    }
+  });
   it("should not fail with the empty report", async () => {
     const config = await resolveConfig(
       {
         name: "Allure Report",
+        output: "out/allure-report",
       },
       { plugins: {} },
     );
@@ -443,26 +459,197 @@ describe("report", () => {
     });
   });
 
-  it("should write quality gate results with related test ids", async () => {
+  describe("plugin errors on done", () => {
+    it("should only log a plain plugin error and finish the report with the other plugins", async () => {
+      const output = await mkdtemp(join(tmpdir(), "allure3-plugin-error-"));
+      const config = await resolveConfig({ name: "Allure Report", output });
+      const failing = createPlugin("failing");
+      const other = createPlugin("other");
+      const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+
+      failing.plugin.done.mockRejectedValue(new Error("render failed"));
+      config.plugins = [failing, other];
+
+      const allureReport = new AllureReport(config);
+
+      await allureReport.start();
+      await expect(allureReport.done()).resolves.toBeUndefined();
+
+      expect(other.plugin.done).toHaveBeenCalledTimes(1);
+      expect(consoleError).toHaveBeenCalledWith("plugin failing error", expect.any(Error));
+    });
+
+    it("should record a fatal prepare error in the store before any plugin renders its report", async () => {
+      const output = await mkdtemp(join(tmpdir(), "allure3-plugin-fatal-prepare-"));
+      const config = await resolveConfig({ name: "Allure Report", output });
+      const other = createPlugin("other");
+      const failing = createPlugin("failing");
+      let globalsSeenByOther: { exitCode?: ExitCode; errors: TestError[] } | undefined;
+
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      // the failing plugin goes last, the other one still has to see the failure when it renders its report
+      failing.plugin.prepare.mockRejectedValue(new PluginFatalError("push failed"));
+      other.plugin.done.mockImplementation(async (_context, store) => {
+        globalsSeenByOther = { exitCode: await store.globalExitCode(), errors: await store.allGlobalErrors() };
+      });
+      config.plugins = [other, failing];
+
+      const allureReport = new AllureReport(config);
+
+      await allureReport.start();
+      allureReport.realtimeDispatcher.sendGlobalExitCode({ original: 0, actual: 0 });
+
+      await expect(allureReport.done()).rejects.toThrow('Plugin "failing" failed the report generation: push failed');
+      expect(globalsSeenByOther).toEqual({
+        exitCode: { original: 0, actual: 1 },
+        errors: [expect.objectContaining({ message: 'Plugin "failing" failed the report generation: push failed' })],
+      });
+    });
+
+    it("should keep a non-zero exit code when a fatal prepare error fails the report generation", async () => {
+      const output = await mkdtemp(join(tmpdir(), "allure3-plugin-fatal-interrupted-"));
+      const config = await resolveConfig({ name: "Allure Report", output });
+      const failing = createPlugin("failing");
+
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      failing.plugin.prepare.mockRejectedValue(new PluginFatalError("push failed"));
+      config.plugins = [failing];
+
+      const allureReport = new AllureReport(config);
+
+      await allureReport.start();
+      allureReport.realtimeDispatcher.sendGlobalExitCode({ original: 130, actual: 130 });
+
+      await expect(allureReport.done()).rejects.toThrow(KnownError);
+      await expect(allureReport.store.globalExitCode()).resolves.toEqual({ original: 130, actual: 130 });
+    });
+
+    it("should only log a fatal error thrown after prepare, because the reports may already show success", async () => {
+      const output = await mkdtemp(join(tmpdir(), "allure3-plugin-fatal-done-"));
+      const config = await resolveConfig({ name: "Allure Report", output });
+      const failing = createPlugin("failing");
+      const other = createPlugin("other");
+      const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+
+      failing.plugin.done.mockRejectedValue(new PluginFatalError("push failed"));
+      config.plugins = [other, failing];
+
+      const allureReport = new AllureReport(config);
+
+      await allureReport.start();
+      allureReport.realtimeDispatcher.sendGlobalExitCode({ original: 0, actual: 0 });
+
+      await expect(allureReport.done()).resolves.toBeUndefined();
+      expect(consoleError).toHaveBeenCalledWith("plugin failing error", expect.any(PluginFatalError));
+      await expect(allureReport.store.globalExitCode()).resolves.toEqual({ original: 0, actual: 0 });
+      await expect(allureReport.store.allGlobalErrors()).resolves.toEqual([]);
+    });
+
+    it("should fail the report generation when a metrics push fails with failOnPushError", async () => {
+      const output = await mkdtemp(join(tmpdir(), "allure3-metrics-fail-on-push-"));
+      const config = await resolveConfig({ name: "Allure Report", output });
+      const fetchMock = vi.fn().mockRejectedValue(
+        new TypeError("fetch failed", {
+          cause: Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }),
+        }),
+      );
+
+      vi.stubGlobal("fetch", fetchMock);
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      config.plugins = [
+        {
+          id: "metrics",
+          enabled: true,
+          options: {},
+          plugin: new MetricsPlugin({
+            prometheus: { pushgateway: { url: "http://127.0.0.1:9091" } },
+            failOnPushError: true,
+          }),
+        },
+      ];
+
+      try {
+        const allureReport = new AllureReport(config);
+
+        await allureReport.start();
+
+        await expect(allureReport.done()).rejects.toThrow(
+          'Plugin "metrics" failed the report generation: Failed to push metrics to http://127.0.0.1:9091/metrics/job/allure: request failed (ECONNREFUSED)',
+        );
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        // the export file is written before the push, so it is kept even though the generation fails
+        await expect(readFile(join(output, "export", "prometheusData.txt"), "utf8")).resolves.toContain(
+          "launch_status_",
+        );
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it("should only warn when a metrics push fails without failOnPushError", async () => {
+      const output = await mkdtemp(join(tmpdir(), "allure3-metrics-warn-on-push-"));
+      const config = await resolveConfig({ name: "Allure Report", output });
+      // the plugin writes to the global console, while this file and the core use the one from `node:console`
+      const consoleWarn = vi.spyOn(globalThis.console, "warn").mockImplementation(() => {});
+
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockRejectedValue(
+          new TypeError("fetch failed", {
+            cause: Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }),
+          }),
+        ),
+      );
+      config.plugins = [
+        {
+          id: "metrics",
+          enabled: true,
+          options: {},
+          plugin: new MetricsPlugin({ prometheus: { pushgateway: { url: "http://127.0.0.1:9091" } } }),
+        },
+      ];
+
+      try {
+        const allureReport = new AllureReport(config);
+
+        await allureReport.start();
+
+        await expect(allureReport.done()).resolves.toBeUndefined();
+        expect(consoleWarn).toHaveBeenCalledWith(expect.stringContaining("ECONNREFUSED"));
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+  });
+
+  it("leaves disabled quality gates inactive during report generation", async () => {
+    const config = await resolveConfig({ qualityGate: { enabled: false } }, { plugins: {} });
+
+    const report = new AllureReport(config);
+
+    expect(report.hasQualityGate).toBe(false);
+  });
+
+  it("should write stored quality gate results without a configured rule set", async () => {
     const output = await mkdtemp(join(tmpdir(), "allure3-quality-gate-resolved-"));
     const config = await resolveConfig({
       name: "Allure Report",
       output,
-      qualityGate: {
-        rules: [],
-      },
     });
     const allureReport = new AllureReport(config);
 
     await allureReport.start();
     const testResultId = "result-1";
     const qualityGateResult = {
-      success: false,
-      expected: 0,
-      actual: 1,
-      rule: "maxFailures",
-      message: "Failed tests exceed threshold",
-      testResults: [testResultId],
+      status: "failed" as const,
+      key: "maxFailures",
+      source: { type: "rule" as const },
+      details: {
+        expected: 0,
+        actual: 1,
+        message: "Failed tests exceed threshold",
+        testResults: [testResultId],
+      },
     };
 
     allureReport.realtimeDispatcher.sendQualityGateResults([qualityGateResult]);
@@ -978,7 +1165,7 @@ describe("report", () => {
     const config = await resolveConfig({
       name: "Allure Report",
       output,
-      performance: {
+      metrics: {
         groups: {
           report: {
             title: "Report generation",
@@ -1044,159 +1231,77 @@ describe("report", () => {
     expect(widget.history).toEqual([]);
   });
 
-  it("should keep opt-in self perf metrics in raw output and report history without rewriting plugin files", async () => {
-    process.env.ALLURE_PERF_METRICS = "1";
+  it.each([undefined, "forced"])(
+    "generates reports using expression matchers (forced environment: %s)",
+    async (environment) => {
+      const output = await mkdtemp(join(tmpdir(), "allure3-expression-report-"));
+      const resultsDir = await mkdtemp(join(tmpdir(), "allure3-expression-results-"));
+      const config = await resolveConfig({
+        output,
+        plugins: {},
+        environment,
+        allowedEnvironments: ["alice", "forced"],
+        environments: {
+          alice: { name: "Alice", matcher: "${{ labels.exists(l, l.name == 'owner' && l.value == 'alice') }}" },
+          forced: { name: "Forced", matcher: "${{ false }}" },
+        },
+        hideLabels: ["${{ name.startsWith('internal_') }}"],
+        categories: [
+          {
+            name: "Connections",
+            matchers:
+              "${{ has(data.message) && data.message.matches('connection.*refused') && data.labels.exists(l, l.name == 'owner' && l.value == 'alice') }}",
+          },
+        ],
+      });
+      config.plugins = [{ id: "awesome", enabled: true, options: {}, plugin: new AwesomePlugin({}) }];
+      for (const owner of ["alice", "bob"]) {
+        await writeFile(
+          join(resultsDir, `${owner}-result.json`),
+          JSON.stringify({
+            uuid: owner,
+            name: owner,
+            fullName: `connection.${owner}`,
+            status: "failed",
+            statusDetails: { message: "connection refused" },
+            start: 1000,
+            stop: 1100,
+            labels: [
+              { name: "owner", value: owner },
+              { name: "internal_token", value: "secret" },
+            ],
+          }),
+        );
+      }
+      const report = new AllureReport(config);
 
-    const output = await mkdtemp(join(tmpdir(), "allure3-self-perf-awesome-"));
-    const historyDir = await mkdtemp(join(tmpdir(), "allure3-self-perf-history-"));
-    const historyPath = join(historyDir, "history.jsonl");
-    const config = await resolveConfig({
-      name: "Allure Report",
-      output,
-      historyPath,
-    });
+      await report.start();
+      await report.readDirectory(resultsDir);
+      await report.done();
+      const tests = await report.store.allTestResults();
+      const cases = await Promise.all(
+        tests.map(async ({ id }) =>
+          JSON.parse(await readFile(join(output, "data", "test-results", `${id}.json`), "utf8")),
+        ),
+      );
 
-    config.plugins = [
-      {
-        id: "awesome",
-        enabled: true,
-        options: {},
-        plugin: new AwesomePlugin({}),
-      },
-    ];
-
-    const allureReport = new AllureReport(config);
-
-    await allureReport.start();
-    await allureReport.done();
-
-    const indexHtml = await readFile(join(output, "index.html"), "utf8");
-    const metrics = await readPerfMetrics(output, allureReport.reportUuid);
-    const history = (await readFile(historyPath, "utf8"))
-      .trim()
-      .split("\n")
-      .map((line) => JSON.parse(line));
-
-    expect(indexHtml).toContain('"sections":["charts","timeline"]');
-    await expect(readFile(join(output, "widgets", "metrics.json"), "utf8")).rejects.toMatchObject({
-      code: "ENOENT",
-    });
-    expect(metrics).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          key: PERF_METRIC_NAMES.allureTotal,
-        }),
-        expect.objectContaining({
-          key: `${PERF_METRIC_PREFIXES.generatePluginDone}awesome`,
-        }),
-      ]),
-    );
-    expect(history).toHaveLength(1);
-    expect(history[0].metrics).toEqual(
-      expect.objectContaining({
-        [PERF_METRIC_NAMES.allureTotal]: expect.any(Number),
-        [`${PERF_METRIC_PREFIXES.generatePluginDone}awesome`]: expect.any(Number),
-      }),
-    );
-    expect(await allureReport.store.allGlobalAttachments()).toEqual([]);
-  });
-
-  it("should append opt-in self perf metrics to local history across reports", async () => {
-    process.env.ALLURE_PERF_METRICS = "1";
-
-    const historyDir = await mkdtemp(join(tmpdir(), "allure3-self-perf-history-"));
-    const historyPath = join(historyDir, "history.jsonl");
-    const firstOutput = await mkdtemp(join(tmpdir(), "allure3-self-perf-first-"));
-    const firstConfig = await resolveConfig({
-      name: "Allure Report",
-      output: firstOutput,
-      historyPath,
-    });
-
-    firstConfig.plugins = [
-      {
-        id: "awesome",
-        enabled: true,
-        options: {},
-        plugin: new AwesomePlugin({}),
-      },
-    ];
-
-    const firstReport = new AllureReport(firstConfig);
-
-    await firstReport.start();
-    await firstReport.done();
-
-    const secondOutput = await mkdtemp(join(tmpdir(), "allure3-self-perf-second-"));
-    const secondConfig = await resolveConfig({
-      name: "Allure Report",
-      output: secondOutput,
-      historyPath,
-    });
-
-    secondConfig.plugins = [
-      {
-        id: "awesome",
-        enabled: true,
-        options: {},
-        plugin: new AwesomePlugin({}),
-      },
-    ];
-
-    const secondReport = new AllureReport(secondConfig);
-
-    await secondReport.start();
-    await secondReport.done();
-
-    const history = (await readFile(historyPath, "utf8"))
-      .trim()
-      .split("\n")
-      .map((line) => JSON.parse(line));
-
-    expect(history).toEqual([
-      expect.objectContaining({
-        uuid: firstReport.reportUuid,
-        metrics: expect.objectContaining({
-          [PERF_METRIC_NAMES.allureTotal]: expect.any(Number),
-        }),
-      }),
-      expect.objectContaining({
-        uuid: secondReport.reportUuid,
-        metrics: expect.objectContaining({
-          [PERF_METRIC_NAMES.allureTotal]: expect.any(Number),
-        }),
-      }),
-    ]);
-  });
-
-  it("should not expose self perf metrics in awesome report files when disabled", async () => {
-    const output = await mkdtemp(join(tmpdir(), "allure3-no-self-perf-awesome-"));
-    const config = await resolveConfig({
-      name: "Allure Report",
-      output,
-    });
-
-    config.plugins = [
-      {
-        id: "awesome",
-        enabled: true,
-        options: {},
-        plugin: new AwesomePlugin({}),
-      },
-    ];
-
-    const allureReport = new AllureReport(config);
-
-    await allureReport.start();
-    await allureReport.done();
-
-    const indexHtml = await readFile(join(output, "index.html"), "utf8");
-
-    expect(indexHtml).toContain('"sections":["charts","timeline"]');
-    await expect(readFile(join(output, "widgets", "metrics.json"), "utf8")).rejects.toMatchObject({
-      code: "ENOENT",
-    });
-  });
+      expect(cases).toHaveLength(2);
+      expect(tests.find((test) => test.name === "alice")?.environment).toBe(environment ?? "alice");
+      expect(tests.find((test) => test.name === "bob")?.environment).toBe(environment ?? "default");
+      expect(cases.find((test) => test.name === "alice").environment).toBe(environment ?? "alice");
+      expect(cases.find((test) => test.name === "bob").environment).toBe(environment ?? "default");
+      expect(cases.map((test) => test.labels.some(({ name }: { name: string }) => name === "internal_token"))).toEqual([
+        false,
+        false,
+      ]);
+      expect(cases.find((test) => test.name === "alice").categories).toEqual(
+        expect.arrayContaining([expect.objectContaining({ name: "Connections" })]),
+      );
+      expect(cases.find((test) => test.name === "bob").categories).not.toEqual(
+        expect.arrayContaining([expect.objectContaining({ name: "Connections" })]),
+      );
+    },
+  );
 
   it("should call plugins in specified order on start()", async () => {
     const p1 = createPlugin("p1");
@@ -1301,133 +1406,6 @@ describe("report", () => {
     expect(p3.plugin.done).toBeCalledTimes(1);
 
     expect(p1.plugin.done.mock.invocationCallOrder[0]).toBeLessThan(p3.plugin.done.mock.invocationCallOrder[0]);
-  });
-
-  it("should write opt-in generation perf metrics", async () => {
-    process.env.ALLURE_PERF_METRICS = "1";
-
-    const output = await mkdtemp(join(tmpdir(), "allure3-perf-generation-"));
-    const resultsDir = await mkdtemp(join(tmpdir(), "allure3-perf-results-"));
-    const p1 = createPlugin("p1");
-    const reader: ResultsReader = {
-      read: vi.fn(async () => true),
-      readerId: () => "fixture",
-    };
-    const config = await resolveConfig({
-      name: "Allure Report",
-      output,
-    });
-
-    await writeFile(join(resultsDir, "result.json"), "{}");
-
-    (p1.plugin.done as Mock).mockImplementation(async (context) => {
-      await context.reportFiles.addFile("index.html", Buffer.from("index"));
-    });
-    config.plugins = [p1];
-
-    const allureReport = new AllureReport({
-      ...config,
-      readers: [reader],
-    });
-
-    await allureReport.start();
-    await allureReport.readDirectory(resultsDir);
-    await allureReport.done();
-
-    const metrics = await readPerfMetrics(output, allureReport.reportUuid);
-    const readMock = reader.read as Mock<ResultsReader["read"]>;
-    const [, readData] = readMock.mock.calls[0]!;
-
-    expect(readData).toBeInstanceOf(PathResultFile);
-    expect((readData as PathResultFile).path).toBe(join(resultsDir, "result.json"));
-    expect(metrics).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ key: PERF_METRIC_NAMES.generateTotal, value: expect.any(Number) }),
-        expect.objectContaining({ key: PERF_METRIC_NAMES.generateReadResults, value: expect.any(Number) }),
-        expect.objectContaining({ key: PERF_METRIC_NAMES.generateReadResultsFiles, value: 1 }),
-        expect.objectContaining({
-          key: `${PERF_METRIC_NAMES.generateReadResultsReaderRead}.totalMs`,
-          value: expect.any(Number),
-        }),
-        expect.objectContaining({ key: PERF_METRIC_NAMES.generatePluginsDone, value: expect.any(Number) }),
-        expect.objectContaining({ key: `${PERF_METRIC_PREFIXES.generatePluginDone}p1`, value: expect.any(Number) }),
-        expect.objectContaining({ key: `${PERF_METRIC_PREFIXES.generatePlugin}p1.generatedFiles`, value: 1 }),
-      ]),
-    );
-  });
-
-  it("should write opt-in read perf metrics for a single result file", async () => {
-    process.env.ALLURE_PERF_METRICS = "1";
-
-    const output = await mkdtemp(join(tmpdir(), "allure3-perf-read-file-"));
-    const resultsFile = join(await mkdtemp(join(tmpdir(), "allure3-perf-read-file-input-")), "result.json");
-    const reader: ResultsReader = {
-      read: vi.fn(async () => true),
-      readerId: () => "fixture",
-    };
-    const config = await resolveConfig({
-      name: "Allure Report",
-      output,
-    });
-
-    await writeFile(resultsFile, "{}");
-
-    const allureReport = new AllureReport({
-      ...config,
-      readers: [reader],
-    });
-
-    await allureReport.start();
-    await allureReport.readFile(resultsFile);
-    await allureReport.done();
-
-    const metrics = await readPerfMetrics(output, allureReport.reportUuid);
-
-    expect(metrics).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ key: PERF_METRIC_NAMES.generateReadResults }),
-        expect.objectContaining({
-          key: `${PERF_METRIC_NAMES.generateReadResultsReaderRead}.totalMs`,
-          value: expect.any(Number),
-        }),
-      ]),
-    );
-  });
-
-  it("should write opt-in publishing perf metrics", async () => {
-    process.env.ALLURE_PERF_METRICS = "1";
-
-    const output = await mkdtemp(join(tmpdir(), "allure3-perf-publish-"));
-    const p1 = createPlugin("p1", true, { publish: true });
-    const config = await resolveConfig({
-      name: "Allure Report",
-      output,
-    });
-
-    (p1.plugin.done as Mock).mockImplementation(async (context) => {
-      await context.reportFiles.addFile("index.html", Buffer.from("index"));
-    });
-    config.plugins = [p1];
-
-    const allureReport = new AllureReport({
-      ...config,
-      allureService: allureServiceConfig(),
-    });
-
-    await allureReport.start();
-    await allureReport.done();
-
-    const metrics = await readPerfMetrics(output, allureReport.reportUuid);
-    const generateTotal = metrics.find(({ key }: { key: string }) => key === PERF_METRIC_NAMES.generateTotal);
-    const publishUploadTotal = metrics.find(({ key }: { key: string }) => key === PERF_METRIC_NAMES.publishUploadTotal);
-
-    expect(metrics).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ key: PERF_METRIC_NAMES.publishUploadTotal, value: expect.any(Number) }),
-        expect.objectContaining({ key: `${PERF_METRIC_PREFIXES.publishUploadPlugin}p1`, value: expect.any(Number) }),
-      ]),
-    );
-    expect(generateTotal.stop).toBeLessThanOrEqual(publishUploadTotal.start);
   });
 
   it("should upload report files only for plugins with options.publish", async () => {
@@ -1677,12 +1655,15 @@ describe("report", () => {
     await allureReport.start();
     allureReport.realtimeDispatcher.sendQualityGateResults([
       {
-        success: false,
-        expected: 0,
-        actual: 1,
-        rule: "maxFailures",
-        message: "Failed tests exceed threshold",
-        testResults: [],
+        status: "failed",
+        key: "maxFailures",
+        source: { type: "rule" },
+        details: {
+          expected: 0,
+          actual: 1,
+          message: "Failed tests exceed threshold",
+          testResults: [],
+        },
       },
     ]);
     await allureReport.done();
@@ -1695,12 +1676,15 @@ describe("report", () => {
 
     expect(qualityGateResults).toEqual([
       {
-        success: false,
-        expected: 0,
-        actual: 1,
-        rule: "maxFailures",
-        message: "Failed tests exceed threshold",
-        testResults: [],
+        status: "failed",
+        key: "maxFailures",
+        source: { type: "rule" },
+        details: {
+          expected: 0,
+          actual: 1,
+          message: "Failed tests exceed threshold",
+          testResults: [],
+        },
       },
     ]);
     expect(AllureServiceClientMock.prototype.uploadReport).toHaveBeenCalledWith(
@@ -1789,7 +1773,7 @@ describe("report", () => {
 
     expect(AllureServiceClientMock).toHaveBeenCalledWith(
       expect.objectContaining({
-        uploadConcurrency: uploadConcurrency ?? 10,
+        uploadConcurrency,
       }),
     );
     expect(AllureServiceClientMock.prototype.completeReport).toHaveBeenCalledTimes(1);
@@ -1799,11 +1783,35 @@ describe("report", () => {
     await verifyUploadOptionsForwarding(75);
   });
 
-  it("should use default uploadConcurrency in service client config", async () => {
+  it("should forward optional uploadConcurrency to service client", async () => {
     await verifyUploadOptionsForwarding();
   });
 
-  it("should use TestOps default uploadConcurrency in client config", async () => {
+  it("keeps the service inactive for a guarded missing token without using ALLURE_TOKEN", async () => {
+    vi.stubEnv("ALLURE_MISSING_SERVICE_TOKEN", undefined);
+    vi.stubEnv("ALLURE_TOKEN", validAccessToken);
+    const config = await resolveConfig(
+      {
+        allureService: {
+          accessToken: "${{ has(env.ALLURE_MISSING_SERVICE_TOKEN) ? env.ALLURE_MISSING_SERVICE_TOKEN : '' }}",
+        },
+      },
+      { plugins: {} },
+    );
+
+    new AllureReport(config);
+
+    expect(config.allureService).toEqual({
+      accessToken: "",
+      private: undefined,
+      uploadMaxAttempts: undefined,
+      uploadMaxSimultaneousFailures: undefined,
+    });
+    expect(AllureServiceClientMock).not.toHaveBeenCalled();
+    expect(AllureTestOpsClientMock).not.toHaveBeenCalled();
+  });
+
+  it("should forward optional uploadConcurrency to TestOps client", async () => {
     const config = await resolveConfig({
       allureService: {
         accessToken: "ato1.token",
@@ -1814,12 +1822,12 @@ describe("report", () => {
 
     expect(AllureTestOpsClientMock).toHaveBeenCalledWith(
       expect.objectContaining({
-        uploadConcurrency: 10,
+        uploadConcurrency: undefined,
       }),
     );
   });
 
-  it("should default invalid uploadConcurrency for each client", async () => {
+  it("should normalize invalid uploadConcurrency for each client", async () => {
     const storageConfig = await resolveConfig({
       allureService: {
         accessToken: validAccessToken,
@@ -1848,12 +1856,12 @@ describe("report", () => {
 
     expect(AllureServiceClientMock).toHaveBeenCalledWith(
       expect.objectContaining({
-        uploadConcurrency: 10,
+        uploadConcurrency: undefined,
       }),
     );
     expect(AllureTestOpsClientMock).toHaveBeenCalledWith(
       expect.objectContaining({
-        uploadConcurrency: 10,
+        uploadConcurrency: undefined,
       }),
     );
   });

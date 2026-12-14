@@ -1,12 +1,12 @@
 import type { TestResult } from "@allurereport/core-api";
-import { fetchReportJsonData } from "@allurereport/web-commons";
+import { errorMessageFromUnknown, fetchReportJsonData } from "@allurereport/web-commons";
 import { signal } from "@preact/signals";
 
 import type { StoreSignalState } from "@/stores/types";
 
 export type TimlineTr = Pick<
   TestResult,
-  "id" | "name" | "status" | "flaky" | "isRetry" | "environment" | "start" | "duration"
+  "id" | "name" | "status" | "flaky" | "isRetry" | "environment" | "start" | "duration" | "retryHash"
 > & {
   environmentName?: string;
   host: string;
@@ -37,7 +37,7 @@ export const fetchTimelineData = async () => {
   } catch (err) {
     timelineStore.value = {
       data: undefined,
-      error: err.message,
+      error: errorMessageFromUnknown(err),
       loading: false,
     };
   }

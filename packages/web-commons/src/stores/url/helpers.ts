@@ -55,17 +55,47 @@ export const toSameDocumentHistoryUrl = (url: URL) => {
   return `${fileName}${url.search}${url.hash}`;
 };
 
-export const getHistoryUrl = (to: NavigateTo, currentHref: string = getCurrentUrl()) => {
+/**
+ * Browsers drop the credentials (`user:pass@`) from `location.href` and from `<base href>`,
+ * but keep them in `document.URL`. `history.replaceState` / `pushState` reject a URL whose credentials
+ * differ from the document URL, so a report opened via `https://user:pass@host/...` must get
+ * the history URL built from `document.URL`.
+ */
+export const toCredentialedHistoryUrl = (url: URL, documentHref: string) => {
+  try {
+    const documentUrl = new URL(documentHref);
+
+    if (!documentUrl.username && !documentUrl.password) {
+      return undefined;
+    }
+
+    documentUrl.search = url.search;
+    documentUrl.hash = url.hash;
+
+    return documentUrl.href;
+  } catch {
+    return undefined;
+  }
+};
+
+const toHistoryUrl = (url: URL, documentHref: string) =>
+  toCredentialedHistoryUrl(url, documentHref) ?? toSameDocumentHistoryUrl(url);
+
+export const getHistoryUrl = (
+  to: NavigateTo,
+  currentHref: string = getCurrentUrl(),
+  documentHref: string = getDocumentUrl(),
+) => {
   const url = getUrl(to);
 
   if (url instanceof URL) {
-    return isSameDocumentUrl(url, currentHref) ? toSameDocumentHistoryUrl(url) : url;
+    return isSameDocumentUrl(url, currentHref) ? toHistoryUrl(url, documentHref) : url;
   }
 
   try {
     const absoluteUrl = new URL(url, currentHref);
 
-    return isSameDocumentUrl(absoluteUrl, currentHref) ? toSameDocumentHistoryUrl(absoluteUrl) : url;
+    return isSameDocumentUrl(absoluteUrl, currentHref) ? toHistoryUrl(absoluteUrl, documentHref) : url;
   } catch {
     return url;
   }
@@ -94,6 +124,14 @@ export const getCurrentUrl = () => {
   }
 
   return window.location.href;
+};
+
+const getDocumentUrl = () => {
+  if (typeof document === "undefined") {
+    return "";
+  }
+
+  return document.URL;
 };
 
 export const paramsToSearchParams = (

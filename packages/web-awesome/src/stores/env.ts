@@ -8,29 +8,37 @@ import {
   environmentNameById as resolveEnvironmentNameById,
   errorMessageFromUnknown,
   fetchReportJsonData,
+  getReportStorageKey,
   loadFromLocalStorage,
   migrateStoredEnvironmentSelection,
   normalizeEnvironmentsWidget,
+  writeLocalStorage,
 } from "@allurereport/web-commons";
 import { effect, signal } from "@preact/signals";
 
 import type { StoreSignalState } from "@/stores/types";
 
-export const environmentsStore = signal<StoreSignalState<EnvironmentIdentity[]>>({
+export const environmentsStore = signal<StoreSignalState<EnvironmentIdentity[]> & { data: EnvironmentIdentity[] }>({
   loading: false,
   error: undefined,
   data: [],
 });
 
-export const testEnvGroupsStore = signal<StoreSignalState<Record<string, TestEnvGroup>>>({
+export const testEnvGroupsStore = signal<
+  StoreSignalState<Record<string, TestEnvGroup | undefined>> & { data: Record<string, TestEnvGroup | undefined> }
+>({
   loading: false,
   error: undefined,
   data: {},
 });
 
-export const collapsedEnvironments = signal<string[]>(loadFromLocalStorage<string[]>("collapsedEnvironments", []));
+export const collapsedEnvironments = signal<string[]>(
+  loadFromLocalStorage<string[]>(getReportStorageKey("collapsedEnvironments"), []),
+);
 
-export const currentEnvironment = signal<string>(loadFromLocalStorage<string>("currentEnvironment", ""));
+export const currentEnvironment = signal<string>(
+  loadFromLocalStorage<string>(getReportStorageKey("currentEnvironment"), ""),
+);
 
 export const setCurrentEnvironment = (env: string) => {
   currentEnvironment.value = env;
@@ -105,9 +113,9 @@ export const fetchTestEnvGroup = async (id: string) => {
 };
 
 effect(() => {
-  localStorage.setItem("currentEnvironment", JSON.stringify(currentEnvironment.value));
+  writeLocalStorage(getReportStorageKey("currentEnvironment"), JSON.stringify(currentEnvironment.value));
 });
 
 effect(() => {
-  localStorage.setItem("collapsedEnvironments", JSON.stringify([...collapsedEnvironments.value]));
+  writeLocalStorage(getReportStorageKey("collapsedEnvironments"), JSON.stringify([...collapsedEnvironments.value]));
 });

@@ -1,6 +1,7 @@
 import * as console from "node:console";
 import { randomUUID } from "node:crypto";
 
+import { ExpressionError } from "@allurereport/core-api";
 import type {
   RawTestAttachment,
   RawTestLabel,
@@ -97,16 +98,17 @@ export const cucumberjson: ResultsReader = {
         let oneOrMoreFeaturesParsed = false;
 
         for (const feature of parsed) {
-          oneOrMoreFeaturesParsed ||= await processFeature(visitor, originalFileName, feature);
-
-          if (oneOrMoreFeaturesParsed) {
-            break;
+          if (await processFeature(visitor, originalFileName, feature)) {
+            oneOrMoreFeaturesParsed = true;
           }
         }
 
         return oneOrMoreFeaturesParsed;
       }
     } catch (e) {
+      if (e instanceof ExpressionError) {
+        throw e;
+      }
       console.error("error parsing", originalFileName, e);
       return false;
     }
@@ -148,6 +150,9 @@ const processScenario = async (
 
 const shouldProcessScenario = ({ type }: PreProcessedScenario) => type !== "background";
 
+const readMultilineText = (value: unknown): string | undefined =>
+  isArray(value) && value.length > 0 && value.every(isString) ? value.join("\n") : ensureString(value);
+
 const preProcessSteps = async (visitor: ResultsVisitor, steps: readonly CucumberStep[]) => {
   const preProcessedSteps: PreProcessedStep[] = [];
   for (const step of steps) {
@@ -164,7 +169,7 @@ const preProcessOneStep = async (visitor: ResultsVisitor, step: CucumberStep): P
     keyword: ensureString(keyword)?.trim(),
     status: status ?? "unknown",
     duration: ensureInt(duration),
-    errorMessage,
+    errorMessage: readMultilineText(errorMessage),
     attachments: await processStepAttachments(visitor, step),
   };
 };
@@ -172,7 +177,7 @@ const preProcessOneStep = async (visitor: ResultsVisitor, step: CucumberStep): P
 const processStepAttachments = async (visitor: ResultsVisitor, step: CucumberStep) =>
   [
     await processStepDocStringAttachment(visitor, step.doc_string),
-    await processStepDataTableAttachment(visitor, step.rows),
+    await processStepDataTableAttachment(visitor, step.rows ?? getBehaveTableRows(step.table)),
     ...(await processCucumberJsStepArguments(visitor, step.arguments as CucumberJsStepArgument[])),
     ...(await processStepEmbeddingAttachments(visitor, step)),
   ].filter((s): s is RawTestAttachment => typeof s !== "undefined");
@@ -189,6 +194,12 @@ const processStepDocStringAttachment = async (visitor: ResultsVisitor, docString
         ensureString(contentType) || "text/markdown",
       );
     }
+  }
+};
+
+const getBehaveTableRows = (table: CucumberStep["table"]) => {
+  if (isArray(table?.headings) && isArray(table.rows)) {
+    return [table.headings, ...table.rows].map((cells) => ({ cells }));
   }
 };
 
@@ -270,8 +281,10 @@ const formatDataTableCell = (cell: string) => {
   return `"${escapedCell}"`;
 };
 
-const isCucumberFeature = ({ keyword, elements }: CucumberFeature) =>
-  typeof keyword === "string" && keyword.toLowerCase() === "feature" && Array.isArray(elements);
+const isCucumberFeature = (feature: CucumberFeature) =>
+  typeof feature?.keyword === "string" &&
+  feature.keyword.toLowerCase() === "feature" &&
+  Array.isArray(feature.elements);
 
 const pairWithAllureSteps = (preProcessedCucumberSteps: readonly PreProcessedStep[]) =>
   preProcessedCucumberSteps.map((c) => {
@@ -333,7 +346,7 @@ const preProcessScenario = (scenario: CucumberFeatureElement): PreProcessedScena
   return {
     id: ensureString(scenario.id),
     name: ensureString(scenario.name),
-    description: ensureString(scenario.description),
+    description: readMultilineText(scenario.description),
     tags: parseTags(scenario.tags),
     type: scenario.type,
   };

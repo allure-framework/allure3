@@ -39,16 +39,17 @@ export const NavTabsList = (props: { children: ComponentChildren }) => {
 export const NavTab = (props: {
   "id": string;
   "children": ComponentChildren;
-  "onClick"?: () => void;
+  "title"?: string;
+  "onClick"?: (event: MouseEvent & { currentTarget: HTMLButtonElement }) => void;
   "data-testid"?: string;
   "isCurrentTab"?: boolean;
 }) => {
   const { currentTab, setCurrentTab } = useNavTabsContext();
   const { id, children, onClick, "data-testid": dataTestId, "isCurrentTab": overrideIsCurrentTab } = props;
   const isCurrentTab = overrideIsCurrentTab !== undefined ? overrideIsCurrentTab : currentTab === id;
-  const handleTabClick = () => {
+  const handleTabClick = (event: MouseEvent & { currentTarget: HTMLButtonElement }) => {
     if (onClick) {
-      onClick();
+      onClick(event);
     } else if (isCurrentTab) {
       return;
     } else {
@@ -59,6 +60,7 @@ export const NavTab = (props: {
   return (
     <button
       className={styles.tab}
+      title={props.title}
       onClick={handleTabClick}
       data-testid={dataTestId || `nav-tab-${id}`}
       aria-current={isCurrentTab ? true : undefined}

@@ -15,7 +15,7 @@ export default defineConfig({
       "!package.json",
       "!vite.config.ts",
       "!**/package.json",
-      "!{.github,packages,scripts}/**/*.{js,mjs,ts,tsx}",
+      "!{.github,packages,scripts}/**/*.{js,mjs,ts,tsx,mts}",
       "!packages/*/{src,test,features}/**/*.json",
       "!packages/web-allure2/src/main/javascript/**/*.{mts,css,scss}",
       "!packages/web-allure2/scripts/*.mts",
@@ -41,14 +41,15 @@ export default defineConfig({
       node: true,
     },
     options: {
-      // TODO: fix errors produced by type checks and re-enable
-      typeAware: false,
-      typeCheck: false,
+      typeAware: true,
+      // Check source and test programs with their own strict tsconfig ownership.
+      typeCheck: true,
     },
     ignorePatterns: [
       "**/*",
       "!**/",
-      "!{.github,packages,scripts}/**/*.{js,mjs,ts,tsx}",
+      "!vite.config.ts",
+      "!{.github,packages,scripts}/**/*.{js,mjs,ts,tsx,mts}",
       "**/.yarn/**",
       "**/node_modules/**",
       "**/dist/**",
@@ -64,6 +65,7 @@ export default defineConfig({
     ],
     rules: {
       "vite-plus/prefer-vite-plus-imports": "error",
+      "typescript/await-thenable": "error",
     },
   },
 });

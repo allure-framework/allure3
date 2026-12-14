@@ -1,12 +1,28 @@
 import * as console from "node:console";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 
-import { readConfig, readRawConfig, type FullConfig, type PluginInstance } from "@allurereport/core";
+import {
+  readConfig,
+  readRawConfig,
+  resolvePluginOptions,
+  type FullConfig,
+  type PluginInstance,
+} from "@allurereport/core";
+import { createNameContext } from "@allurereport/core-api/expression";
 import type {
   AgentHumanReportMode,
   AgentHumanReportStatus,
   AgentHumanReportStatusProvider,
 } from "@allurereport/plugin-agent";
-import type { AllureStore, Plugin, PluginContext, PluginSummary, RealtimeSubscriber } from "@allurereport/plugin-api";
+import type {
+  AllureStore,
+  Config,
+  Plugin,
+  PluginContext,
+  PluginSummary,
+  RealtimeSubscriber,
+} from "@allurereport/plugin-api";
 import AwesomePlugin, { type AwesomePluginOptions } from "@allurereport/plugin-awesome";
 
 export const AGENT_HUMAN_REPORT_THRESHOLD = 1000;
@@ -15,7 +31,7 @@ type AgentHumanReportConfigOverride = {
   name?: FullConfig["name"];
   open?: FullConfig["open"];
   port?: FullConfig["port"];
-  hideLabels?: FullConfig["hideLabels"];
+  hideLabels?: Config["hideLabels"];
   historyLimit?: FullConfig["historyLimit"];
 };
 
@@ -64,7 +80,12 @@ const configuredAwesomeOptions = async (cwd: string, configPath?: string): Promi
     const descriptor = plugins[id];
 
     if (isAwesomeDescriptor(id, descriptor)) {
-      return (descriptor.options ?? {}) as AwesomePluginOptions;
+      return resolvePluginOptions(
+        descriptor.options ?? {},
+        AwesomePlugin.configExpressions,
+        `plugins[${JSON.stringify(id)}].options`,
+        createNameContext(),
+      ) as AwesomePluginOptions;
     }
   }
 
@@ -100,6 +121,7 @@ const recordFailedReport = (status: AgentHumanReportStatus, pluginId: string, er
 class AgentHumanReportPlugin implements Plugin {
   #realtime?: RealtimeSubscriber;
   #generated = false;
+  #summary?: Promise<PluginSummary | undefined>;
 
   constructor(private readonly params: AgentHumanReportPluginParams) {}
 
@@ -113,10 +135,6 @@ class AgentHumanReportPlugin implements Plugin {
 
     status.result_count = resultCount;
 
-    if (status.status === "skipped") {
-      return;
-    }
-
     if (mode === "auto" && resultCount > threshold) {
       status.status = "skipped";
       status.reason = `result count ${resultCount} exceeds threshold ${threshold}`;
@@ -127,7 +145,22 @@ class AgentHumanReportPlugin implements Plugin {
       await plugin.start?.(context, store, this.#realtime!);
       await plugin.done?.(context, store);
       this.#generated = true;
-      recordGeneratedReport(status, pluginId, reportPath);
+      this.#summary = undefined;
+
+      const path =
+        mode !== "config" || existsSync(join(context.output, reportPath))
+          ? reportPath
+          : (await this.info(context, store))?.remoteHref;
+
+      if (path) {
+        recordGeneratedReport(status, pluginId, path);
+        return;
+      }
+
+      if (status.status === "pending") {
+        status.status = "skipped";
+        status.reason = "no human report was generated";
+      }
     } catch (error) {
       recordFailedReport(status, pluginId, error);
       console.error(`agent human report ${pluginId} error`, error);
@@ -139,7 +172,9 @@ class AgentHumanReportPlugin implements Plugin {
       return undefined;
     }
 
-    return this.params.plugin.info?.(context, store);
+    this.#summary ??= this.params.plugin.info?.(context, store);
+
+    return this.#summary;
   };
 }
 

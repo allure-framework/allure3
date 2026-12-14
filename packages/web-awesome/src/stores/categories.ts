@@ -1,47 +1,31 @@
 import type { CategoryNode, TestCategories } from "@allurereport/core-api";
-import { fetchReportJsonData } from "@allurereport/web-commons";
-import { signal } from "@preact/signals";
+import { computed, signal } from "@preact/signals";
 
-import { collapsedTrees } from "@/stores/tree";
-import type { StoreSignalState } from "@/stores/types";
+import { createCategoryWidget } from "@/stores/categoryWidget";
+import { collapsedTrees, currentResultSummary } from "@/stores/tree";
 
-export const categoriesStore = signal<StoreSignalState<TestCategories>>({
-  loading: true,
-  error: undefined,
-  data: undefined,
-});
+export const {
+  store: categoriesStore,
+  reportData: reportCategories,
+  fetchData: fetchCategoriesData,
+} = createCategoryWidget<TestCategories>("categories.json", { roots: [], nodes: {} });
 
-let lastCategoriesEnv: string | undefined;
+export const categoriesWithUnresolvedFailures = computed(() => {
+  const categories = categoriesStore.value.data;
+  const unresolvedIds = currentResultSummary.value?.unresolvedIds;
 
-const resolveCategoriesPath = (env?: string) => (env ? `widgets/${env}/categories.json` : "widgets/categories.json");
-
-export const fetchCategoriesData = async (env?: string) => {
-  if (lastCategoriesEnv === env && categoriesStore.peek().data) {
-    return;
+  if (!categories?.roots || !unresolvedIds) {
+    return undefined;
   }
-  lastCategoriesEnv = env;
-  categoriesStore.value = {
-    ...categoriesStore.value,
-    loading: true,
-    error: undefined,
+
+  const containsFailure = (id: string): boolean => {
+    const node = categories.nodes[id];
+
+    return node?.type === "tr" ? unresolvedIds.has(node.id) : !!node?.childrenIds?.some(containsFailure);
   };
 
-  try {
-    const res = await fetchReportJsonData<TestCategories>(resolveCategoriesPath(env));
-
-    categoriesStore.value = {
-      data: res,
-      error: undefined,
-      loading: false,
-    };
-  } catch {
-    categoriesStore.value = {
-      ...categoriesStore.value,
-      error: undefined,
-      loading: false,
-    };
-  }
-};
+  return unresolvedIds.size ? categories.roots.filter(containsFailure).length : 0;
+});
 
 export type CategoryBreadcrumb = {
   nodeId: string;

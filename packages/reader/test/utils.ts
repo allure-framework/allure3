@@ -1,5 +1,7 @@
 import { existsSync } from "fs";
+import { exec } from "node:child_process";
 import { basename, resolve } from "node:path";
+import { platform } from "node:process";
 import { Writable } from "node:stream";
 
 import type { ResultFile } from "@allurereport/plugin-api";
@@ -21,7 +23,7 @@ export const readResourceAsResultFile = async (path: string, filename?: string) 
 
 export const mockVisitor: () => Mocked<ResultsVisitor> = () => ({
   visitTestResult: vi.fn<ResultsVisitor["visitTestResult"]>(),
-  visitCheckResult: vi.fn<ResultsVisitor["visitCheckResult"]>(),
+  visitQualityGateResult: vi.fn<ResultsVisitor["visitQualityGateResult"]>(),
   visitMetrics: vi.fn<ResultsVisitor["visitMetrics"]>(),
   visitAttachmentFile: vi.fn<ResultsVisitor["visitAttachmentFile"]>(),
   visitMetadata: vi.fn<ResultsVisitor["visitMetadata"]>(),
@@ -72,7 +74,7 @@ export const readResults = async (
         JSON.stringify(
           {
             testResults: visitor.visitTestResult.mock.calls.length,
-            checkResults: visitor.visitCheckResult.mock.calls.length,
+            qualityGateResults: visitor.visitQualityGateResult.mock.calls.length,
             metrics: visitor.visitMetrics.mock.calls.length,
             attachmentFiles: visitor.visitAttachmentFile.mock.calls.length,
             metadata: visitor.visitMetadata.mock.calls.length,
@@ -121,4 +123,19 @@ export const zipFolder = async (dirPath: string) => {
   await archive.finalize();
 
   return Buffer.concat(chunks);
+};
+
+export const isWinUnprivileged = async (): Promise<boolean> => {
+  let cached: boolean | undefined;
+  if (cached === undefined) {
+    cached =
+      platform === "win32"
+        ? await new Promise((resolve) => {
+            exec("net session", (error) => {
+              resolve(Boolean(error));
+            });
+          })
+        : false;
+  }
+  return cached!;
 };

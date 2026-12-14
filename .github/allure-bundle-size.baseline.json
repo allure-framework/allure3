@@ -1,8 +1,8 @@
 {
   "rootPackage": "allure",
-  "measuredAt": "2026-09-03T07:55:54.137Z",
-  "internalClosureCount": 34,
-  "selfBytes": 31776768,
-  "depsBytes": 65585152,
-  "totalBytes": 97361920
+  "measuredAt": "2026-11-16T20:34:14.677Z",
+  "internalClosureCount": 31,
+  "selfBytes": 22978560,
+  "depsBytes": 37740544,
+  "totalBytes": 60719104
 }

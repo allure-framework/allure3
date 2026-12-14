@@ -1,3 +1,13 @@
+.tooltip-positioner {
+  position: absolute;
+  // Keep the measurable tooltip on the non-scrollable side until it has coordinates.
+  inset-block-end: 100%;
+  inset-inline-end: 100%;
+  width: max-content;
+  z-index: 100;
+  visibility: hidden;
+}
+
 .custom-tooltip {
   z-index: 1000;
   background-color: var(--color-bg-inverse-raised);
@@ -5,7 +15,7 @@
   padding: 2px 8px;
   border-radius: 6px;
   font-size: 12px;
-  max-width: min(32rem, calc(100vw - 16px));
+  max-width: var(--tooltip-max-width, min(32rem, calc(100vw - 16px)));
   width: max-content;
   white-space: pre-line;
   overflow-wrap: anywhere;

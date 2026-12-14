@@ -1,5 +1,6 @@
 import console from "node:console";
 
+import { ExpressionError } from "@allurereport/core-api";
 import type { ResultsVisitor } from "@allurereport/reader-api";
 
 import { IS_MAC, XCRESULTTOOL_MISSING_MESSAGE, isXcResultBundle } from "./bundle.js";
@@ -35,9 +36,17 @@ export const readXcResultBundle = async (visitor: ResultsVisitor, directory: str
   return false;
 };
 
+let xcResultToolVersionPromise: Promise<string> | undefined;
+
+// The lookup is done once per process, so a slow `xcrun` call can't make different bundles see different answers.
+const getXcResultToolVersion = () => {
+  xcResultToolVersionPromise ??= version();
+  return xcResultToolVersionPromise;
+};
+
 export const isXcResultToolAvailable = async () => {
   try {
-    await version();
+    await getXcResultToolVersion();
     return true;
   } catch {
     return false;
@@ -46,7 +55,7 @@ export const isXcResultToolAvailable = async () => {
 
 const maybeGetXcResultToolVersion = async () => {
   try {
-    return await version();
+    return await getXcResultToolVersion();
   } catch (e) {
     console.error(XCRESULTTOOL_MISSING_MESSAGE);
     console.error(e);
@@ -66,6 +75,9 @@ const parseBundleWithXcResultTool = async (
     }
     return true;
   } catch (e) {
+    if (e instanceof ExpressionError) {
+      throw e;
+    }
     console.error("error parsing", xcResultPath, e);
   }
 
@@ -93,6 +105,9 @@ const parseWithXcode16OrNewer = async (visitor: ResultsVisitor, xcResultPath: st
       await tryApi(visitor, xcResultPath, legacyApiParser);
       return;
     } catch (e) {
+      if (e instanceof ExpressionError) {
+        throw e;
+      }
       console.error(e);
       if (legacyApiParser.legacyApiSucceeded()) {
         // The legacy API available but some other error has occured. We should not attempt using the new API in
@@ -115,7 +130,7 @@ const tryApi = async (visitor: ResultsVisitor, originalFileName: string, apiPars
     if ("readContent" in x) {
       await visitor.visitAttachmentFile(x, { readerId });
     } else {
-      visitor.visitTestResult(x, { readerId, metadata: { originalFileName } });
+      await visitor.visitTestResult(x, { readerId, metadata: { originalFileName } });
     }
   }
 };

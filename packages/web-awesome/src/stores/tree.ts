@@ -3,18 +3,23 @@ import {
   collectExpandableSubtreeNodes,
   errorMessageFromUnknown,
   fetchReportJsonData,
+  getReportStorageKey,
   loadFromLocalStorage,
   type SubtreeNodeState,
+  writeLocalStorage,
 } from "@allurereport/web-commons";
-import type { RecursiveTree } from "@allurereport/web-components/global";
 import { batch, computed, effect, signal } from "@preact/signals";
+import type { ReportRecursiveTree as RecursiveTree } from "types";
 import type { ReportTree, ReportTreeGroup } from "types";
 
 import type { StoreSignalState } from "@/stores/types";
+import { getResolutionStatus, summarizeTestResults } from "@/utils/statuses";
+import { compactTreeGroups } from "@/utils/tree";
 import { createRecursiveTree, isRecursiveTreeEmpty } from "@/utils/treeFilters";
 
 import { collapsedEnvironments, currentEnvironment, environmentsStore } from "./env";
 import { fetchEnvSearchIndexes, searchIndexesStore, searchNodeIds } from "./search";
+import { reportStatsStore, statsByEnvStore } from "./stats";
 import { treeNonQueryFilters, treeQueryFilterValue } from "./treeFilters/store";
 import { sortBy } from "./treeSort";
 
@@ -24,21 +29,39 @@ export const treeStore = signal<StoreSignalState<Record<string, ReportTree>>>({
   data: undefined,
 });
 
+export const currentResultSummary = computed(() => {
+  const env = currentEnvironment.value;
+  const stats = env ? statsByEnvStore.value.data[env] : reportStatsStore.value.data;
+
+  if (!stats) {
+    return undefined;
+  }
+
+  return summarizeTestResults(
+    stats,
+    treeStore.value.data,
+    env,
+    environmentsStore.value.data.map(({ id }) => id),
+  );
+});
+
 export const noTests = computed(() => {
   return Object.values(treeStore?.value?.data ?? {}).every(
     ({ leavesById }) => !leavesById || !Object.keys(leavesById).length,
   );
 });
 
-export const collapsedTrees = signal(new Set(loadFromLocalStorage<string[]>("collapsedTrees", [])));
-export const expandedTrees = signal(new Set(loadFromLocalStorage<string[]>("expandedTrees", [])));
+export const collapsedTrees = signal(
+  new Set(loadFromLocalStorage<string[]>(getReportStorageKey("collapsedTrees"), [])),
+);
+export const expandedTrees = signal(new Set(loadFromLocalStorage<string[]>(getReportStorageKey("expandedTrees"), [])));
 
 effect(() => {
-  localStorage.setItem("collapsedTrees", JSON.stringify([...collapsedTrees.value]));
+  writeLocalStorage(getReportStorageKey("collapsedTrees"), JSON.stringify([...collapsedTrees.value]));
 });
 
 effect(() => {
-  localStorage.setItem("expandedTrees", JSON.stringify([...expandedTrees.value]));
+  writeLocalStorage(getReportStorageKey("expandedTrees"), JSON.stringify([...expandedTrees.value]));
 });
 
 export const isTreeOpened = (id: string, openedByDefault = true): boolean => {
@@ -94,7 +117,20 @@ export const fetchEnvTreesData = async (envs: string[], options?: { force?: bool
 
   try {
     const data = await Promise.all(
-      envsToFetch.map((env) => fetchReportJsonData<ReportTree>(`widgets/${env}/tree.json`, { bustCache: true })),
+      envsToFetch.map(async (env) => {
+        const tree = await fetchReportJsonData<ReportTree>(`widgets/${env}/tree.json`, { bustCache: true });
+
+        // Older reports have no resolutionStatus field for the Results filters.
+        for (const leaf of Object.values(tree.leavesById ?? {})) {
+          const resolutionStatus = getResolutionStatus(leaf);
+
+          if (resolutionStatus !== leaf.resolutionStatus) {
+            leaf.resolutionStatus = resolutionStatus;
+          }
+        }
+
+        return tree;
+      }),
     );
 
     const previous = treeStore.peek().data;
@@ -200,7 +236,7 @@ export const filteredTree = computed(() => {
       });
 
       return Object.assign(acc, {
-        [key]: tree,
+        [key]: compactTreeGroups(tree, groupsById),
       });
     },
     {} as Record<string, RecursiveTree>,
@@ -211,7 +247,8 @@ export const noTestsFound = computed(
   () => !Object.values(filteredTree.value).some((tree) => !isRecursiveTreeEmpty(tree)),
 );
 
-export type TreeBreadcrumb = {
+type TreeBreadcrumb = {
+  environmentId: string;
   nodeId: string;
   name: string;
 };
@@ -219,6 +256,7 @@ export type TreeBreadcrumb = {
 const findBreadcrumbs = (
   tree: RecursiveTree,
   leafNodeId: string,
+  environmentId: string,
   path: TreeBreadcrumb[],
 ): TreeBreadcrumb[] | undefined => {
   if (tree.leaves.some((leaf) => leaf.nodeId === leafNodeId)) {
@@ -226,7 +264,10 @@ const findBreadcrumbs = (
   }
 
   for (const subTree of tree.trees) {
-    const found = findBreadcrumbs(subTree, leafNodeId, [...path, { nodeId: subTree.nodeId, name: subTree.name }]);
+    const found = findBreadcrumbs(subTree, leafNodeId, environmentId, [
+      ...path,
+      { environmentId, nodeId: subTree.nodeId, name: subTree.name },
+    ]);
 
     if (found) {
       return found;
@@ -245,8 +286,16 @@ export const getTreeBreadcrumbs = (testResultId?: string): TreeBreadcrumb[] => {
     return [];
   }
 
-  for (const tree of Object.values(filteredTree.value)) {
-    const path = findBreadcrumbs(tree, testResultId, []);
+  const trees = filteredTree.value;
+  const selectedEnv = currentEnvironment.value;
+  const selectedTree = trees[selectedEnv];
+
+  if (selectedTree) {
+    return findBreadcrumbs(selectedTree, testResultId, selectedEnv, []) ?? [];
+  }
+
+  for (const [environmentId, tree] of Object.entries(trees)) {
+    const path = findBreadcrumbs(tree, testResultId, environmentId, []);
 
     if (path) {
       return path;

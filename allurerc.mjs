@@ -3,15 +3,20 @@ import { env } from "node:process";
 import { defineConfig } from "allure";
 import { qualityGateDefaultRules } from "allure/rules";
 
-const { ALLURE_QUALITY_GATE, ALLURE_REQUIRE_NEW_TESTS, ALLURE_SERVICE_ACCESS_TOKEN } = env;
+import { awesomeReportSizeMetrics, bundleSizeMetrics } from "./.github/allure-bundle-size.metrics.mjs";
+
+const { ALLURE_QUALITY_GATE, ALLURE_REQUIRE_NEW_TESTS, ALLURE_SERVICE_ACCESS_TOKEN, ALLURE_PR_TITLE } = env;
 const qualityGateEnabled = Boolean(ALLURE_QUALITY_GATE);
 const requireNewTests = ALLURE_REQUIRE_NEW_TESTS === "1";
+const launchDate = new Date().toISOString().slice(0, 10);
+const launchName = `${ALLURE_PR_TITLE || "Allure 3 GitHub actions run"} (${launchDate})`;
 
-const msMetric = (title, group) => ({
+const msMetric = ({ title, group, parent }) => ({
   title,
   unit: "ms",
   better: "lower",
   group,
+  ...(parent === undefined ? {} : { parent }),
 });
 
 const awesomeMetricTitles = {
@@ -38,7 +43,7 @@ const awesomeMetricTitles = {
 const awesomeMetrics = Object.fromEntries(
   Object.entries(awesomeMetricTitles).map(([key, title]) => [
     `generate.plugin.awesome.${key}`,
-    msMetric(title, "awesome"),
+    msMetric({ title, group: "awesome", parent: key === "summary.create" ? "summary.generate" : "generate.plugin.done.awesome" }),
   ]),
 );
 
@@ -50,25 +55,7 @@ const readResultsMetricTitles = {
 const readResultsMetrics = Object.fromEntries(
   Object.entries(readResultsMetricTitles).map(([key, title]) => [
     `generate.readResults.${key}`,
-    msMetric(title, "generate"),
-  ]),
-);
-
-const storeMetricTitles = {
-  "visitTestResult.convert": "Convert test results",
-  "visitTestResult.defaultLabels": "Apply default labels",
-  "visitTestResult.environment": "Map environments",
-  "visitTestResult.retry": "Calculate retry hashes",
-  "visitTestResult.history": "Resolve history",
-  "visitTestResult.resolution": "Classify resolutions",
-  "visitTestResult.indexes": "Index test results",
-  "visitAttachmentFile.metadata": "Read attachment metadata",
-};
-
-const storeMetrics = Object.fromEntries(
-  Object.entries(storeMetricTitles).flatMap(([key, title]) => [
-    [`store.${key}.totalMs`, msMetric(`${title} total`, "store")],
-    [`store.${key}.avgMs`, msMetric(`${title} average`, "store")],
+    msMetric({ title, group: "generate", parent: "generate.readResults" }),
   ]),
 );
 
@@ -121,12 +108,10 @@ const config = {
         publish: true,
       },
     },
-    testops: {
-      options: {
-        launchName: `Allure 3 GitHub actions run (${new Date().toISOString()})`,
-        gitFlow: true,
-      },
-    },
+  },
+  testops: {
+    launchName,
+    gitFlow: true,
   },
   ...(qualityGateEnabled
     ? {
@@ -163,8 +148,13 @@ const config = {
       },
     ],
   },
-  performance: {
+  metrics: {
     groups: {
+      ...bundleSizeMetrics.groups,
+      ...awesomeReportSizeMetrics.groups,
+      aql: {
+        title: "AQL",
+      },
       allure: {
         title: "Allure",
       },
@@ -177,9 +167,6 @@ const config = {
       awesome: {
         title: "Awesome",
       },
-      store: {
-        title: "Store",
-      },
       publish: {
         title: "Publish",
       },
@@ -188,30 +175,44 @@ const config = {
       },
     },
     metrics: {
-      "allure.total": msMetric("Allure total", "allure"),
-      "restoreState.total": msMetric("Restore state total", "restoreState"),
-      "restoreState.dump": msMetric("Restore state dump", "restoreState"),
-      "restoreState.attachments": msMetric("Restore state attachments", "restoreState"),
-      "restoreState.storeRestore": msMetric("Restore state store restore", "restoreState"),
-      "generate.total": msMetric("Generate total", "generate"),
-      "generate.readResults": msMetric("Read results", "generate"),
-      "generate.plugins.done": msMetric("Plugins done", "generate"),
-      "generate.plugin.done.awesome": msMetric("Awesome plugin done", "generate"),
-      "generate.plugin.done.classic": msMetric("Classic plugin done", "generate"),
-      "generate.plugin.done.allure2": msMetric("Allure 2 plugin done", "generate"),
-      "generate.plugin.done.log": msMetric("Log plugin done", "generate"),
-      "generate.plugin.done.dashboard": msMetric("Dashboard plugin done", "generate"),
-      "generate.plugin.done.testops": msMetric("Allure TestOps plugin done", "generate"),
-      "summary.generate": msMetric("Generate summary", "summary"),
-      "publish.upload.total": msMetric("Upload total", "publish"),
-      "publish.upload.plugin.awesome": msMetric("Awesome upload", "publish"),
-      "publish.upload.plugin.classic": msMetric("Classic upload", "publish"),
-      "publish.upload.plugin.allure2": msMetric("Allure 2 upload", "publish"),
-      "publish.upload.plugin.dashboard": msMetric("Dashboard upload", "publish"),
+      ...bundleSizeMetrics.metrics,
+      ...awesomeReportSizeMetrics.metrics,
+      "aql.parse.simple": msMetric({ title: "Parse simple condition", group: "aql" }),
+      "aql.parse.complex": msMetric({ title: "Parse complex expression", group: "aql" }),
+      "aql.parse.array": msMetric({ title: "Parse array condition", group: "aql" }),
+      "aql.parse.nested": msMetric({ title: "Parse nested expression", group: "aql" }),
+      "aql.parse.many": msMetric({ title: "Parse 1000 expressions", group: "aql" }),
+      "aql.filter.small": msMetric({ title: "Filter 100 items", group: "aql" }),
+      "aql.filter.medium": msMetric({ title: "Filter 1000 items", group: "aql" }),
+      "aql.filter.large": msMetric({ title: "Filter 10000 items", group: "aql" }),
+      "aql.filter.complex": msMetric({ title: "Filter complex expression", group: "aql" }),
+      "aql.filter.in": msMetric({ title: "Filter IN operator", group: "aql" }),
+      "aql.filter.nested": msMetric({ title: "Filter nested properties", group: "aql" }),
+      "aql.filter.reuse": msMetric({ title: "Filter pre-parsed expression", group: "aql" }),
+      "aql.filter.empty": msMetric({ title: "Filter empty result", group: "aql" }),
+      "aql.workflow.parseAndFilter": msMetric({ title: "Parse and filter", group: "aql" }),
+      "aql.workflow.multipleFilters": msMetric({ title: "Run multiple filters", group: "aql" }),
+      "allure.total": msMetric({ title: "Allure total", group: "allure" }),
+      "restoreState.total": msMetric({ title: "Restore state total", group: "restoreState", parent: "allure.total" }),
+      "restoreState.dump": msMetric({ title: "Restore state dump", group: "restoreState", parent: "restoreState.total" }),
+      "restoreState.attachments": msMetric({ title: "Restore state attachments", group: "restoreState", parent: "restoreState.dump" }),
+      "restoreState.storeRestore": msMetric({ title: "Restore state store restore", group: "restoreState", parent: "restoreState.dump" }),
+      "generate.total": msMetric({ title: "Generate total", group: "generate", parent: "allure.total" }),
+      "generate.readResults": msMetric({ title: "Read results", group: "generate", parent: "generate.total" }),
+      "generate.plugins.done": msMetric({ title: "Plugins done", group: "generate", parent: "generate.total" }),
+      "generate.plugin.done.awesome": msMetric({ title: "Awesome plugin done", group: "generate", parent: "generate.plugins.done" }),
+      "generate.plugin.done.classic": msMetric({ title: "Classic plugin done", group: "generate", parent: "generate.plugins.done" }),
+      "generate.plugin.done.allure2": msMetric({ title: "Allure 2 plugin done", group: "generate", parent: "generate.plugins.done" }),
+      "generate.plugin.done.log": msMetric({ title: "Log plugin done", group: "generate", parent: "generate.plugins.done" }),
+      "generate.plugin.done.dashboard": msMetric({ title: "Dashboard plugin done", group: "generate", parent: "generate.plugins.done" }),
+      "generate.plugin.done.testops": msMetric({ title: "Allure TestOps plugin done", group: "generate", parent: "generate.plugins.done" }),
+      "summary.generate": msMetric({ title: "Generate summary", group: "summary", parent: "allure.total" }),
+      "publish.upload.total": msMetric({ title: "Upload total", group: "publish" }),
+      "publish.upload.plugin.awesome": msMetric({ title: "Awesome upload", group: "publish", parent: "publish.upload.total" }),
+      "publish.upload.plugin.classic": msMetric({ title: "Classic upload", group: "publish", parent: "publish.upload.total" }),
+      "publish.upload.plugin.allure2": msMetric({ title: "Allure 2 upload", group: "publish", parent: "publish.upload.total" }),
+      "publish.upload.plugin.dashboard": msMetric({ title: "Dashboard upload", group: "publish", parent: "publish.upload.total" }),
       ...readResultsMetrics,
-      "generate.readResults.reader.read.totalMs": msMetric("Read result files total", "generate"),
-      "generate.readResults.reader.read.avgMs": msMetric("Read result file average", "generate"),
-      ...storeMetrics,
       ...awesomeMetrics,
     },
   },

@@ -95,6 +95,7 @@ export class QualityGateCommand extends Command {
     const cwd = await realpath(this.cwd ?? processCwd());
     const { maxFailures, minTestsCount, successRate, fastFail } = this;
     const config = await readConfig(cwd, this.config, {
+      plugins: {},
       resolutions: { knownIssuesPath: this.knownIssues },
     });
     const resolvedEnvironment = resolveCommandEnvironment(config, environmentOptions);
@@ -116,13 +117,18 @@ export class QualityGateCommand extends Command {
       rules.fastFail = fastFail;
     }
 
-    config.plugins = [];
-
     // prioritize the cli options
     if (Object.keys(rules).length > 0) {
       config.qualityGate = {
         rules: [rules],
       };
+    }
+
+    if (config.qualityGate?.enabled === false) {
+      // eslint-disable-next-line no-console
+      console.info("Quality gate is disabled; skipping validation.");
+      exit(0);
+      return;
     }
 
     const allureReport = new AllureReport({

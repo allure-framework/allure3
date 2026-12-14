@@ -1,4 +1,4 @@
-import type { MetricSample } from "@allurereport/core-api";
+import type { MetricHierarchyNode, MetricSample } from "@allurereport/core-api";
 import { ReportFetchError, fetchReportJsonData } from "@allurereport/web-commons";
 import { signal } from "@preact/signals";
 
@@ -15,6 +15,7 @@ export type MetricsHistoryPoint = {
 export type MetricsWidgetData = {
   current: MetricSample[];
   history: MetricsHistoryPoint[];
+  hierarchy?: readonly MetricHierarchyNode[];
 };
 
 export type MetricRow = MetricSample & {
@@ -97,7 +98,7 @@ export const metricRows = (data: MetricsWidgetData): MetricRow[] => {
         .map(({ metrics }) => metrics[key])
         .filter((value): value is number => Number.isFinite(value));
       const previousValue = latestPreviousValue(history, key);
-      const delta = Number.isFinite(previousValue) ? value - previousValue : undefined;
+      const delta = previousValue !== undefined && Number.isFinite(previousValue) ? value - previousValue : undefined;
 
       return {
         ...metric,
@@ -114,8 +115,8 @@ export const metricRows = (data: MetricsWidgetData): MetricRow[] => {
     .sort((a, b) => a.key.localeCompare(b.key));
 };
 
-export const metricSummaryRows = (data: MetricsWidgetData): MetricSummaryRow[] => {
-  return metricRows(data).map((row) => ({
+export const metricSummaryRows = (rows: MetricRow[]): MetricSummaryRow[] => {
+  return rows.map((row) => ({
     key: row.key,
     title: row.title,
     group: row.group ?? metricNamespace(row.key),
@@ -150,7 +151,7 @@ export const metricHistoryRows = (data: MetricsWidgetData, key: string): MetricH
         value,
       };
     })
-    .filter((row): row is Omit<MetricHistoryRow, "delta"> => Boolean(row));
+    .filter((row): row is Omit<MetricHistoryRow, "delta"> => !!row);
 
   return rows.map((row, index) => {
     const previousValue = rows[index - 1]?.value;

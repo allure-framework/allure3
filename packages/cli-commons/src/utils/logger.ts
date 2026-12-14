@@ -2,6 +2,7 @@ import console from "node:console";
 import { env } from "node:process";
 import { inspect as inspectValue } from "node:util";
 
+import type { AllureLogger } from "@allurereport/core-api";
 import { blue, bold, cyan, dim, gray, red, yellow } from "yoctocolors";
 
 export type LogLevel = "silent" | "verbose" | "debug" | "info" | "warn" | "error";
@@ -69,7 +70,7 @@ const stringifyMessage = (message: LogMessage) => {
   }
 };
 
-export class Logger {
+export class Logger implements AllureLogger {
   readonly #prefix: string;
   readonly #continuationPrefix: string;
   #level: LogLevel | undefined;
@@ -105,10 +106,18 @@ export class Logger {
     }
   }
 
+  get verboseEnabled() {
+    return this.#isLogLevel("verbose");
+  }
+
   debug(message: LogMessage) {
     if (this.#isLogLevel("debug")) {
       console.debug(this.#format(message, gray));
     }
+  }
+
+  get debugEnabled() {
+    return this.#isLogLevel("debug");
   }
 
   info(message: LogMessage) {
@@ -117,15 +126,31 @@ export class Logger {
     }
   }
 
+  get infoEnabled() {
+    return this.#isLogLevel("info");
+  }
+
   warn(message: LogMessage) {
     if (this.#isLogLevel("warn")) {
       console.warn(this.#format(message, yellow));
     }
   }
 
+  get warnEnabled() {
+    return this.#isLogLevel("warn");
+  }
+
   error(message: LogMessage) {
     if (this.#isLogLevel("error")) {
       console.error(this.#format(message, red));
     }
+  }
+
+  get errorEnabled() {
+    return this.#isLogLevel("error");
+  }
+
+  get enabled() {
+    return this.errorEnabled;
   }
 }

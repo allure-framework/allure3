@@ -1,0 +1,24 @@
+[
+  {
+    "keyword": "Feature",
+    "name": "Inventory",
+    "elements": [
+      {
+        "type": "scenario",
+        "keyword": "Scenario",
+        "name": "Reject stock",
+        "description": ["Check the stock.", "Keep the original count."],
+        "steps": [
+          {
+            "keyword": "Then",
+            "name": "the validation fails",
+            "result": {
+              "status": "failed",
+              "error_message": ["ASSERT FAILED: Stock mismatch", "", "  Expected 3 items"]
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

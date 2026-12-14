@@ -17,6 +17,7 @@ import {
   copyReportStaticAssets,
   getReportStaticAsset,
   readReportStaticAssets,
+  selectReportStaticFiles,
 } from "@allurereport/plugin-api/static-assets";
 import { generateCharts } from "@allurereport/web-commons";
 import Handlebars from "handlebars";
@@ -72,11 +73,17 @@ export const generateAllCharts = async (
 ): Promise<void> => {
   const { layout = defaultChartsConfig } = options;
 
-  const generatedChartsData = await generateCharts(layout, store, context.reportName, randomUUID, filter);
+  const generatedChartsData = await generateCharts(
+    layout,
+    store,
+    context.reportName,
+    randomUUID,
+    filter,
+    context.categories,
+  );
 
-  if (Object.keys(generatedChartsData.general).length > 0) {
-    await writer.writeWidget("charts.json", generatedChartsData);
-  }
+  // The frontend requests this widget even when the layout contains no charts.
+  await writer.writeWidget("charts.json", generatedChartsData);
 };
 
 export const generateEnvirontmentsList = async (writer: DashboardDataWriter, store: AllureStore) => {
@@ -90,6 +97,7 @@ export const generateStaticFiles = async (
     allureVersion: string;
     reportFiles: ReportFiles;
     reportDataFiles: ReportFile[];
+    requiredAssetFeatures?: readonly string[];
     reportUuid: string;
     reportName: string;
     overviewHref?: string;
@@ -109,12 +117,14 @@ export const generateStaticFiles = async (
   const compile = Handlebars.compile(template);
   const staticAssets = await readReportStaticAssets(reportStaticArchive);
   const { manifest } = staticAssets;
+  const selectedFiles = selectReportStaticFiles(staticAssets, payload.requiredAssetFeatures);
   const headTags: string[] = [];
   const bodyTags: string[] = [];
 
   if (!payload.singleFile) {
     for (const key in manifest) {
       const fileName = manifest[key];
+      if (!selectedFiles.has(fileName)) continue;
 
       if (key.includes(".woff")) {
         headTags.push(createFontLinkTag(fileName));
@@ -128,7 +138,7 @@ export const generateStaticFiles = async (
       }
     }
 
-    await copyReportStaticAssets(staticAssets, reportFiles);
+    await copyReportStaticAssets({ ...staticAssets, files: selectedFiles }, reportFiles);
   } else {
     const mainJs = manifest["main.js"];
     const mainCss = manifest["main.css"];
@@ -141,7 +151,11 @@ export const generateStaticFiles = async (
 
     // Dashboard previously embedded uncompressed scripts. Keep that browser
     // compatibility while sharing the async chunk loader with Awesome.
-    bodyTags.push(createSingleFileScripts(staticAssets.files, mainJs, { compress: false }));
+    bodyTags.push(
+      createSingleFileScripts(selectedFiles, mainJs, {
+        compress: false,
+      }),
+    );
   }
 
   const reportOptions: ReportOptions = {

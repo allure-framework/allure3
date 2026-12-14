@@ -7,6 +7,7 @@ import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
+import { getGlobalLogLevel, setGlobalLogLevel } from "@allurereport/cli-commons";
 import { calculateParametersHash } from "@allurereport/core-api";
 import { AllureStoreDumpFiles, md5 } from "@allurereport/plugin-api";
 import { PathResultFile, type RawTestResult } from "@allurereport/reader-api";
@@ -17,7 +18,6 @@ import ZipWriteStream from "zip-stream";
 
 import { resolveConfig } from "../src/index.js";
 import { AllureReport } from "../src/report.js";
-import { PERF_METRIC_NAMES, perfMetricsFileName, resetPerfMetrics } from "../src/utils/perf.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ARTIFACTS_MANIFEST_FILENAME = "artifacts.json";
@@ -30,9 +30,6 @@ const readArtifactsManifest = async (output: string) => {
     path: string;
   }[];
 };
-
-const readPerfMetrics = async (output: string, reportUuid: string) =>
-  JSON.parse(await readFile(join(output, perfMetricsFileName(reportUuid)), "utf8"));
 
 const minimalDumpJsonFiles = (overrides: Partial<Record<string, string | undefined>> = {}): Record<string, string> => {
   const files: Record<string, string> = {
@@ -122,10 +119,8 @@ describe("AllureReport.restoreState (dump zip)", () => {
   afterEach(async () => {
     process.chdir(previousCwd);
     vi.restoreAllMocks();
-    delete process.env.ALLURE_PERF_METRICS;
-    resetPerfMetrics();
     await Promise.all(zipPaths.splice(0).map((p) => unlink(p).catch(() => {})));
-    await Promise.all(tempDirs.splice(0).map((p) => rm(p, { recursive: true, force: true })));
+    await Promise.all(tempDirs.splice(0).map((p) => rm(p, { recursive: true, force: true, maxRetries: 3 })));
   });
 
   const tempZipPath = (): string => {
@@ -379,57 +374,6 @@ describe("AllureReport.restoreState (dump zip)", () => {
     ]);
   });
 
-  it("writes opt-in dump restore perf metrics", async () => {
-    process.env.ALLURE_PERF_METRICS = "1";
-
-    const zipPath = tempZipPath();
-    const output = await tempDir();
-
-    await writeDumpZip(zipPath, [{ name: "safe-attachment-id-1", data: Buffer.from("hello") }]);
-
-    const config = await resolveConfig({ name: "Allure Report", output });
-    const report = new AllureReport(config);
-
-    await report.restoreState([zipPath]);
-    await report.start();
-    await report.done();
-
-    const metrics = await readPerfMetrics(output, report.reportUuid);
-
-    expect(metrics).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ key: PERF_METRIC_NAMES.restoreStateTotal, value: expect.any(Number) }),
-        expect.objectContaining({ key: PERF_METRIC_NAMES.restoreStateDump, value: expect.any(Number) }),
-        expect.objectContaining({ key: PERF_METRIC_NAMES.restoreStateAttachments, value: expect.any(Number) }),
-        expect.objectContaining({ key: PERF_METRIC_NAMES.restoreStateStoreRestore, value: expect.any(Number) }),
-      ]),
-    );
-  });
-
-  it("writes opt-in generation perf metrics in dump-only mode", async () => {
-    process.env.ALLURE_PERF_METRICS = "1";
-
-    const dir = await tempDir();
-    const dumpPath = join(dir, "dump");
-    const output = join(dir, "report");
-    const config = await resolveConfig({ name: "Allure Report", output });
-    const report = new AllureReport({
-      ...config,
-      dump: dumpPath,
-      plugins: [],
-    });
-
-    await report.start();
-    await report.done();
-
-    const metrics = await readPerfMetrics(output, report.reportUuid);
-
-    expect(existsSync(`${dumpPath}.zip`)).toBe(true);
-    expect(metrics).toEqual(
-      expect.arrayContaining([expect.objectContaining({ key: PERF_METRIC_NAMES.generateTotal })]),
-    );
-  });
-
   it("closes the dump archive after restore", async () => {
     const zipPath = tempZipPath();
     const closeSpy = vi.spyOn(ZipReadStream.async.prototype, "close");
@@ -460,6 +404,13 @@ describe("AllureReport.restoreState (dump zip)", () => {
         },
       },
     ];
+    const expectedQualityGateResults = [
+      {
+        status: "passed",
+        key: "Lint",
+        source: { type: "command", command: "npm run lint" },
+      },
+    ];
 
     await writeZip(brokenZipPath, [
       {
@@ -479,7 +430,7 @@ describe("AllureReport.restoreState (dump zip)", () => {
     await step("restore valid dumps after a broken dump", async () => {
       await expect(report.restoreState([brokenZipPath, validZipPath])).resolves.toBeUndefined();
 
-      await expect(report.store.allCheckResults()).resolves.toEqual(checkResults);
+      await expect(report.store.qualityGateResults()).resolves.toEqual(expectedQualityGateResults);
       expect(consoleErrorSpy).toHaveBeenCalledWith(
         expect.stringContaining(`Failed to restore state from "${brokenZipPath}", continuing without it`),
       );
@@ -504,6 +455,15 @@ describe("AllureReport.restoreState (dump zip)", () => {
         },
       },
     ];
+    const expectedQualityGateResults = [
+      {
+        status: "passed",
+        key: "Lint",
+        tags: ["ci"],
+        source: { type: "command", command: "npm run lint" },
+        details: { stdout: "lint ok" },
+      },
+    ];
 
     await writeDumpZip(zipPath, [], {
       [AllureStoreDumpFiles.CheckResults]: JSON.stringify({
@@ -517,14 +477,13 @@ describe("AllureReport.restoreState (dump zip)", () => {
     await step("restore check results from a dump archive", async () => {
       await report.restoreState([zipPath]);
 
-      const [restoredResult] = await report.store.allCheckResults();
+      const [restoredResult] = await report.store.qualityGateResults();
 
-      expect(restoredResult).toEqual(checkResults[0]);
+      expect(restoredResult).toEqual(expectedQualityGateResults[0]);
 
-      restoredResult.tags?.push("mutated");
-      restoredResult.details.message = "changed";
+      restoredResult.details!.stdout = "changed";
 
-      await expect(report.store.allCheckResults()).resolves.toEqual(checkResults);
+      await expect(report.store.qualityGateResults()).resolves.toEqual(expectedQualityGateResults);
     });
   });
 
@@ -541,7 +500,7 @@ describe("AllureReport.restoreState (dump zip)", () => {
     await step("restore a dump archive without check-results.json", async () => {
       await report.restoreState([zipPath]);
 
-      await expect(report.store.allCheckResults()).resolves.toEqual([]);
+      await expect(report.store.qualityGateResults()).resolves.toEqual([]);
     });
   });
 
@@ -565,7 +524,7 @@ describe("AllureReport.restoreState (dump zip)", () => {
     await step("restore a dump from a nested artifact zip", async () => {
       await report.restoreState([outerZipPath]);
 
-      await expect(report.store.allCheckResults()).resolves.toEqual([]);
+      await expect(report.store.qualityGateResults()).resolves.toEqual([]);
     });
   });
 
@@ -727,6 +686,58 @@ describe("AllureReport.restoreState (dump zip)", () => {
     });
   });
 
+  it.each(["info", "verbose", "error"] as const)(
+    "summarizes missing dump attachments at %s log level",
+    async (level) => {
+      const dir = await tempDir();
+      const report = new AllureReport({
+        ...(await resolveConfig({ name: "Allure Report", output: join(dir, "report") })),
+        dump: join(dir, "dump"),
+      });
+      const warn = vi.spyOn(nodeConsole, "warn").mockImplementation(() => {});
+      const debug = vi.spyOn(nodeConsole, "debug").mockImplementation(() => {});
+      const previousLevel = getGlobalLogLevel();
+
+      try {
+        setGlobalLogLevel(level);
+        await step("index twenty attachment paths whose source files are missing", async () => {
+          await report.start();
+          for (let index = 0; index < 20; index++) {
+            await report.store.visitAttachmentFile(new PathResultFile(join(dir, `${index}-attachment.txt`)));
+          }
+          await report.store.visitTestResult(
+            {
+              name: "missing attachment sources",
+              status: "passed",
+              steps: Array.from({ length: 20 }, (_, index) => ({
+                type: "attachment" as const,
+                name: `attachment ${index}`,
+                originalFileName: `${index}-attachment.txt`,
+              })),
+            },
+            { readerId: "dump-logging" },
+          );
+        });
+
+        await step("write a readable dump with bounded warnings and optional verbose details", async () => {
+          await report.done();
+          expect(warn).toHaveBeenCalledTimes(level === "error" ? 0 : 1);
+          if (level !== "error") {
+            expect(warn).toHaveBeenCalledWith(expect.stringContaining("Skipped 20 attachments while writing dump"));
+          }
+          expect(debug).toHaveBeenCalledTimes(level === "verbose" ? 20 : 0);
+          const restoredReport = new AllureReport(await resolveConfig({ name: "Allure Report" }));
+          await restoredReport.restoreState([join(dir, "dump.zip")]);
+          const attachments = await restoredReport.store.allAttachments({ includeMissed: true });
+          expect(attachments).toHaveLength(20);
+          expect(attachments.every((entry) => entry.missed)).toBe(true);
+        });
+      } finally {
+        setGlobalLogLevel(previousLevel);
+      }
+    },
+  );
+
   it("finalizes a dump when adding an attachment entry fails", async () => {
     const dir = await tempDir();
     const dumpPath = join(dir, "dump");
@@ -749,7 +760,7 @@ describe("AllureReport.restoreState (dump zip)", () => {
       data: Parameters<typeof originalEntry>[1],
       callback: Parameters<typeof originalEntry>[2],
     ) {
-      if (data.name === attachmentId) {
+      if (data?.name === attachmentId) {
         callback?.(new Error("zip entry write failed"));
         return this;
       }
@@ -833,7 +844,7 @@ describe("AllureReport.restoreState (dump zip)", () => {
       data: Parameters<typeof originalEntry>[1],
       callback: Parameters<typeof originalEntry>[2],
     ) {
-      if (data.name === AllureStoreDumpFiles.TestResults) {
+      if (data?.name === AllureStoreDumpFiles.TestResults) {
         callback?.(new Error("metadata entry write failed"));
         return this;
       }
@@ -851,16 +862,14 @@ describe("AllureReport.restoreState (dump zip)", () => {
     });
   });
 
-  it("writes check results to a dump", async () => {
+  it("writes external check results to the unified quality gate dump entry", async () => {
     const dumpPath = join(tmpdir(), `allure-check-dump-${randomBytes(8).toString("hex")}`);
     const zipPath = `${dumpPath}.zip`;
     const checkResult = {
-      id: "check-result-id-3",
-      name: "Lint",
+      key: "Lint",
       status: "passed" as const,
-      tags: ["ci"],
+      source: { type: "command" as const, command: "npm run lint" },
       details: {
-        command: "npm run lint",
         message: "lint ok",
       },
     };
@@ -875,7 +884,7 @@ describe("AllureReport.restoreState (dump zip)", () => {
     });
 
     await report.start();
-    await report.store.addCheckResult(checkResult);
+    await report.store.addQualityGateResult(checkResult);
     await report.done();
 
     const archive = new ZipReadStream.async({
@@ -883,12 +892,10 @@ describe("AllureReport.restoreState (dump zip)", () => {
     });
 
     try {
-      const checkResultsEntry = await archive.entryData(AllureStoreDumpFiles.CheckResults);
+      const qualityGateResultsEntry = await archive.entryData(AllureStoreDumpFiles.QualityGateResults);
       const resolutionIssueIndexEntry = await archive.entryData(AllureStoreDumpFiles.IndexTestResultsByResolutionIssue);
 
-      expect(JSON.parse(checkResultsEntry.toString("utf8"))).toEqual({
-        [checkResult.id]: checkResult,
-      });
+      expect(JSON.parse(qualityGateResultsEntry.toString("utf8"))).toEqual([checkResult]);
       expect(JSON.parse(resolutionIssueIndexEntry.toString("utf8"))).toEqual({});
     } finally {
       await archive.close();

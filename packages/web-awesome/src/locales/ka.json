@@ -24,6 +24,8 @@
     "globalErrors": "გლობალური შეცდომები",
     "qualityGates": "ხარისხის კარიბჭეები",
     "categories": "კატეგორიები",
+    "resultFailures": "მოუგვარებელი პრობლემები · {{failed}} წარუმატებელი, {{broken}} დაზიანებული (სულ {{total}})",
+    "categoryFailures": "{{total}} კატეგორიიდან {{affected}} შეიცავს მოუგვარებელ პრობლემებს",
     "resolutionCategories": "Resolutions"
   },
   "search": {
@@ -303,10 +305,40 @@
         "history": "{{timestamp, timestamp_date}}"
       }
     },
+    "trendDetails": {
+      "comparisonCount": "ეფუძნება {{count, number}} შედარებას",
+      "growthRate": {
+        "rising": "ტესტების რაოდენობა ყოველ გაშვებაზე {{value, number(maximumFractionDigits: 1)}}-ით იზრდება",
+        "falling": "ტესტების რაოდენობა ყოველ გაშვებაზე {{value, number(maximumFractionDigits: 1)}}-ით მცირდება",
+        "steady": "ტესტების რაოდენობა სტაბილურია"
+      },
+      "growthShift": {
+        "rising": "წმინდა მატება ყოველ გაშვებაზე {{value, number(maximumFractionDigits: 1)}}-ით იზრდება",
+        "falling": "წმინდა მატება ყოველ გაშვებაზე {{value, number(maximumFractionDigits: 1)}}-ით მცირდება",
+        "steady": "ტესტების რაოდენობის ცვლილების ტემპი სტაბილურია"
+      },
+      "statusRate": {
+        "rising": "ტენდენცია გამოსწორებების უპირატესობაზე მიუთითებს ({{value, number(maximumFractionDigits: 1)}} თითო გაშვებაზე)",
+        "falling": "ტენდენცია რეგრესიებისა და გაუმართაობების უპირატესობაზე მიუთითებს ({{value, number(maximumFractionDigits: 1)}} თითო გაშვებაზე)",
+        "steady": "ტენდენცია გამოსწორებებსა და გაუარესებებს შორის სტაბილურ ბალანსზე მიუთითებს"
+      },
+      "statusShift": {
+        "rising": "გამოსწორებებისა და გაუარესებების ბალანსი ყოველ გაშვებაზე {{value, number(maximumFractionDigits: 1)}}-ით უმჯობესდება",
+        "falling": "გამოსწორებებისა და გაუარესებების ბალანსი ყოველ გაშვებაზე {{value, number(maximumFractionDigits: 1)}}-ით უარესდება",
+        "steady": "თითო გაშვებაზე გამოსწორებებისა და გაუარესებების ბალანსი სტაბილურია"
+      },
+      "netChange": "ამ გაშვების წმინდა ცვლილება",
+      "cumulativeChange": "დაგროვილი წმინდა ცვლილება",
+      "observed": "ფაქტობრივი",
+      "estimate": "ტენდენციის შეფასება",
+      "number": "{{value, number(signDisplay: exceptZero; maximumFractionDigits: 1)}}",
+      "noChanges": "ცვლილებები არ არის"
+    },
     "statusTransitions": {
       "title": "სტატუსის გადასვლები",
       "legend": {
-        "trend": "გამოსწორების მაჩვენებელი"
+        "cumulativeTrend": "კუმულაციური ტენდენცია",
+        "diffTrend": "ცვლილების ტენდენცია გაშვებების მიხედვით"
       },
       "transitions": {
         "new": "$t(transitions:new, capitalize)",
@@ -366,11 +398,16 @@
         "removedunknown": "წაშლილი $t(statuses:unknown)"
       },
       "legend": {
-        "trend": "ზრდის ტენდენция"
+        "cumulativeTrend": "კუმულაციური ტენდენცია",
+        "diffTrend": "ცვლილების ტენდენცია გაშვებების მიხედვით"
       },
       "no-history": "$t(empty:no-history-results)",
       "no-results": "$t(empty:no-results)",
       "tooltips": {
+        "newTests": "ახალი ტესტები",
+        "removedTests": "წაშლილი ტესტები",
+        "number": "{{value, number}}",
+        "statusCount": "{{status}}: {{count}}",
         "current": "უახლესი ანგარიში ({{timestamp, timestamp_long_no_seconds}})",
         "history": "ანგარიში {{timestamp, timestamp_long_no_seconds}}"
       },
@@ -440,8 +477,29 @@
       }
     },
     "metrics": {
+      "tableView": "ცხრილი",
+      "timelineView": "დროის შკალა",
+      "timelineDescription": "ზოლები აჩვენებს ჩაწერილ დაწყების/დასრულების ინტერვალებს და შეიძლება გადაიფაროს. იერარქია აჯგუფებს მეტრიკის გასაღებებს და არა ცალკეულ გამოძახებებს. ბენჩმარკის ინტერვალი მოიცავს მთელ გაშვებას; მნიშვნელობა საშუალო დაყოვნებაა.",
+      "timelineHelp": "დიაგრამის შესახებ",
+      "resetZoom": "მასშტაბის აღდგენა",
+      "zoomHint": "დროის ინტერვალის გასადიდებლად დააწკაპუნეთ ზოლზე.",
+      "invalidIntervals": "არასწორი ინტერვალების გამო გამოტოვებული გაზომვები: {{count}}",
+      "noIntervals": "სწორი დროითი ინტერვალების მქონე გაზომვები არ არის.",
+      "noMeasurement": "გაზომვა არ არის",
+      "good": "გაუმჯობესება",
+      "bad": "გაუარესება",
+      "neutral": "უცვლელია / შედარება არ არის",
+      "interval": "ინტერვალი",
+      "previousValue": "წინა საშუალო",
       "title": "წარმადობის მეტრიკები",
       "phaseSummary": "მეტრიკების შეჯამება",
+      "search": "სახელით ან გასაღებით ძიება",
+      "favorites": "რჩეულები",
+      "clearSearch": "ძიების გასუფთავება",
+      "addFavorite": "{{name}}-ის რჩეულებში დამატება",
+      "removeFavorite": "{{name}}-ის რჩეულებიდან ამოღება",
+      "noFavorites": "მეტრიკის რჩეულებში დასამატებლად დააჭირეთ მის გვერდით ვარსკვლავს.",
+      "noMatches": "შესაბამისი მეტრიკები ვერ მოიძებნა",
       "currentValues": "მიმდინარე მნიშვნელობები",
       "historyTitle": "მეტრიკის ისტორია",
       "noHistory": "ამ მეტრიკის ისტორია ჯერ არ არის",
@@ -478,7 +536,31 @@
       "slice": "{{count}} ტესტი (ყველა ტესტის {{percent}}%)"
     },
     "retry": "ხელახლა ცდა",
-    "loadError": "დიაგრამის ჩატვირთვა ვერ მოხერხდა"
+    "loadError": "დიაგრამის ჩატვირთვა ვერ მოხერხდა",
+    "durationTrend": {
+      "title": "ხანგრძლივობის ტენდენცია",
+      "duration": "ხანგრძლივობა",
+      "value": "{{duration, format_duration}}"
+    },
+    "retriesTrend": {
+      "title": "მცდელობის ტენდენცია",
+      "retry": "ხელახალი ცდები",
+      "run": "ტესტები"
+    },
+    "categoriesTrend": {
+      "title": "კატეგორიზებული ტენდენცია"
+    },
+    "runTrend": {
+      "empty": "მონაცემები არაა ხელმისაწვდომი",
+      "ticks": {
+        "current": "ბოლო",
+        "history": "{{timestamp, timestamp_date}}"
+      },
+      "tooltips": {
+        "current": "ბოლო ანგარიში ({{timestamp, timestamp_long_no_seconds}})",
+        "history": "{{timestamp, timestamp_long_no_seconds}} ანგარიში"
+      }
+    }
   },
   "transitions": {
     "description": {

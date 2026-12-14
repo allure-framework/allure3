@@ -109,7 +109,7 @@ describe("upsertGitlabJobNote", () => {
     expect(body).not.toContain("Artifacts used");
     expect(body).not.toContain("/tmp/private");
     expect(body).toContain(
-      '**Reports:** <a href="https://reports.example/run/index.html">Awesome</a>\n\n**Context:** <a href="https://gitlab.example.com/group/project/-/merge_requests/7/diffs?commit_id=1234567890abcdef1234567890abcdef12345678">12345678</a>, <a href="https://gitlab.example.com/group/project/-/pipelines/99">Tests #99</a>',
+      '**Reports:** <a href="https://reports.example/run/index.html">Awesome</a>\n\n**Context:** *sha* - <a href="https://gitlab.example.com/group/project/-/merge_requests/7/diffs?commit_id=1234567890abcdef1234567890abcdef12345678">12345678</a>, *ci* - <a href="https://gitlab.example.com/group/project/-/pipelines/99">Tests #99</a>',
     );
   });
 

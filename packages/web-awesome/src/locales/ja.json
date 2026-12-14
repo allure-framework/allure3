@@ -24,6 +24,8 @@
     "globalErrors": "グローバルエラー",
     "qualityGates": "品質ゲート",
     "categories": "カテゴリ",
+    "resultFailures": "未解決の問題 · 失敗 {{failed}} 件、エラー {{broken}} 件（全 {{total}} 件）",
+    "categoryFailures": "未解決の問題を含むカテゴリは全 {{total}} 件中 {{affected}} 件",
     "resolutionCategories": "Resolutions"
   },
   "search": {
@@ -303,10 +305,40 @@
         "history": "{{timestamp, timestamp_date}}"
       }
     },
+    "trendDetails": {
+      "comparisonCount": "{{count, number}} 件の比較に基づく",
+      "growthRate": {
+        "rising": "テスト数は実行ごとに {{value, number(maximumFractionDigits: 1)}} 件増加しています",
+        "falling": "テスト数は実行ごとに {{value, number(maximumFractionDigits: 1)}} 件減少しています",
+        "steady": "テスト数は安定しています"
+      },
+      "growthShift": {
+        "rising": "テストの純増数は実行を重ねるごとに {{value, number(maximumFractionDigits: 1)}} 件増えています",
+        "falling": "テストの純増数は実行を重ねるごとに {{value, number(maximumFractionDigits: 1)}} 件減っています",
+        "steady": "テスト数の変化率は安定しています"
+      },
+      "statusRate": {
+        "rising": "傾向は修正が優勢です（実行あたり {{value, number(maximumFractionDigits: 1)}} 件）",
+        "falling": "傾向は回帰と不具合が優勢です（実行あたり {{value, number(maximumFractionDigits: 1)}} 件）",
+        "steady": "傾向として修正数と悪化件数のバランスは安定しています"
+      },
+      "statusShift": {
+        "rising": "修正数と悪化件数の差は実行ごとに {{value, number(maximumFractionDigits: 1)}} 件改善しています",
+        "falling": "修正数と悪化件数の差は実行ごとに {{value, number(maximumFractionDigits: 1)}} 件悪化しています",
+        "steady": "実行あたりの修正数と悪化件数の差は安定しています"
+      },
+      "netChange": "今回の純増減",
+      "cumulativeChange": "累積純増減",
+      "observed": "実測値",
+      "estimate": "傾向からの推定値",
+      "number": "{{value, number(signDisplay: exceptZero; maximumFractionDigits: 1)}}",
+      "noChanges": "変更なし"
+    },
     "statusTransitions": {
       "title": "ステータス遷移",
       "legend": {
-        "trend": "修正率"
+        "cumulativeTrend": "累積の傾向",
+        "diffTrend": "実行ごとの変化の傾向"
       },
       "transitions": {
         "new": "$t(transitions:new, capitalize)",
@@ -366,11 +398,16 @@
         "removedunknown": "削除 $t(statuses:unknown)"
       },
       "legend": {
-        "trend": "成長トレンド"
+        "cumulativeTrend": "累積の傾向",
+        "diffTrend": "実行ごとの変化の傾向"
       },
       "no-history": "$t(empty:no-history-results)",
       "no-results": "$t(empty:no-results)",
       "tooltips": {
+        "newTests": "新規テスト",
+        "removedTests": "削除されたテスト",
+        "number": "{{value, number}}",
+        "statusCount": "{{status}}: {{count}}",
         "current": "最新レポート ({{timestamp, timestamp_long_no_seconds}})",
         "history": "{{timestamp, timestamp_long_no_seconds}} のレポート"
       },
@@ -440,8 +477,29 @@
       }
     },
     "metrics": {
+      "tableView": "表",
+      "timelineView": "タイムライン",
+      "timelineDescription": "バーは記録された開始・終了区間を示し、重なる場合があります。階層は個々の呼び出しではなくメトリクスのキーをまとめます。ベンチマークの区間は実行全体を含み、値は平均レイテンシです。",
+      "timelineHelp": "グラフについて",
+      "resetZoom": "ズームをリセット",
+      "zoomHint": "バーをクリックすると、その時間区間を拡大できます。",
+      "invalidIntervals": "無効な区間により除外された測定: {{count}}",
+      "noIntervals": "有効な時間区間を持つ測定はありません。",
+      "noMeasurement": "測定なし",
+      "good": "改善",
+      "bad": "悪化",
+      "neutral": "変化なし / 比較なし",
+      "interval": "区間",
+      "previousValue": "前回の平均",
       "title": "パフォーマンスメトリクス",
       "phaseSummary": "メトリクス概要",
+      "search": "名前またはキーで検索",
+      "favorites": "お気に入り",
+      "clearSearch": "検索をクリア",
+      "addFavorite": "{{name}}をお気に入りに追加",
+      "removeFavorite": "{{name}}をお気に入りから削除",
+      "noFavorites": "メトリクスの横にある星を選択すると、お気に入りに追加できます。",
+      "noMatches": "一致するメトリクスがありません",
       "currentValues": "現在の値",
       "historyTitle": "メトリクス履歴",
       "noHistory": "このメトリクスの履歴はまだありません",
@@ -478,7 +536,31 @@
       "slice": "{{count}} 件のテスト（全テストの {{percent}}%）"
     },
     "retry": "再試行",
-    "loadError": "チャートを読み込めませんでした"
+    "loadError": "チャートを読み込めませんでした",
+    "durationTrend": {
+      "title": "期間の傾向",
+      "duration": "所要時間",
+      "value": "{{duration, format_duration}}"
+    },
+    "retriesTrend": {
+      "title": "再実行の傾向",
+      "retry": "再試行",
+      "run": "テスト"
+    },
+    "categoriesTrend": {
+      "title": "カテゴリーの傾向"
+    },
+    "runTrend": {
+      "empty": "何も表示するものがありません",
+      "ticks": {
+        "current": "最新",
+        "history": "{{timestamp, timestamp_date}}"
+      },
+      "tooltips": {
+        "current": "最新レポート ({{timestamp, timestamp_long_no_seconds}})",
+        "history": "{{timestamp, timestamp_long_no_seconds}} のレポート"
+      }
+    }
   },
   "transitions": {
     "description": {

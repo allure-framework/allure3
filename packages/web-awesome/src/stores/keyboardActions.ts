@@ -9,8 +9,8 @@ import {
   scrollTreePaneToTop,
   type SubtreeToggleState,
 } from "@allurereport/web-commons";
-import type { RecursiveTree } from "@allurereport/web-components/global";
 import { computed } from "@preact/signals";
+import type { ReportRecursiveTree as RecursiveTree } from "types";
 
 import { collapsedEnvironments, currentEnvironment, environmentsStore } from "@/stores/env";
 import {
@@ -33,8 +33,15 @@ import {
 import { isSplitMode } from "@/stores/layout";
 import { isModalOpen } from "@/stores/modal";
 import { getReportEnvSectionId, type ReportEnvSection } from "@/stores/reportEnvSections";
-import { navigateToReportRootTab, REPORT_ROOT_TAB } from "@/stores/reportRootTabs";
-import { navigateToRoot, navigateToTestResult, rootTabRoute, testResultRoute } from "@/stores/router";
+import { navigateToReportRootTab } from "@/stores/reportRootTabs";
+import {
+  navigateToRootTabRoot,
+  navigateToTestResult,
+  REPORT_ROOT_TAB,
+  type ReportRootTabId,
+  rootTabRoute,
+  testResultRoute,
+} from "@/stores/router";
 import { currentSection } from "@/stores/sections";
 import { currentTrId, trCurrentTab } from "@/stores/testResult";
 import {
@@ -612,8 +619,8 @@ export const goToTestResultTab = (tab: string) => {
   navigateToTestResultTabById(tab as (typeof TEST_RESULT_TAB)[keyof typeof TEST_RESULT_TAB]);
 };
 
-export const goToReportRootTab = (tab: (typeof REPORT_ROOT_TAB)[keyof typeof REPORT_ROOT_TAB]) => {
-  if (!isReportRootTabsContext()) {
+export const goToReportRootTab = (tab: ReportRootTabId | undefined) => {
+  if (!tab || !isReportRootTabsContext()) {
     return;
   }
 
@@ -657,6 +664,8 @@ export const handleTestResultEscape = () => {
     return;
   }
 
-  navigateToRoot();
+  navigateToRootTabRoot({
+    rootTab: rootTabRoute.value.matches ? rootTabRoute.value.params.rootTab : REPORT_ROOT_TAB.Results,
+  });
   focusTreePane();
 };

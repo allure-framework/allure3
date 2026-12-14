@@ -262,12 +262,18 @@ describe("AllureLocalHistory", () => {
           const entryLength = line.length - 1;
           const entriesToPrepare = Math.floor(constants.MAX_STRING_LENGTH / entryLength) + 1;
           historyPath = join(tmpdir(), randomUUID());
+          // Write the lines in large chunks: one write per line takes too long on Windows runners
+          const lineBytes = Buffer.from(`${JSON.stringify(entry)}\n`, "utf-8");
+          const linesPerChunk = 8192;
+          const chunk = Buffer.concat(Array.from({ length: linesPerChunk }, () => lineBytes));
           const historyFile = await open(historyPath, "wx");
           try {
-            for (let i = 1; i <= entriesToPrepare; i++) {
+            for (let written = 0; written < entriesToPrepare; written += linesPerChunk) {
+              const lines = Math.min(linesPerChunk, entriesToPrepare - written);
+              await historyFile.write(chunk, 0, lines * lineBytes.length);
+            }
+            for (let i = 0; i < entriesToPrepare; i++) {
               entries.push({ ...entry });
-              const json = JSON.stringify(entry);
-              await historyFile.writeFile(`${json}\n`, { encoding: "utf-8" });
             }
           } finally {
             await historyFile.close();
@@ -662,6 +668,33 @@ describe("createHistory", () => {
 
     expect(history.testResults["retry-hash"].retries).toEqual(["failed", "broken"]);
     expect(history.testResults["single-retry-hash"].retries).toEqual([]);
+  });
+
+  it("should store the error, flaky flag and status transition used to match history to categories", async () => {
+    await story("status-transitions");
+    await label("coverage", "status-transitions");
+
+    const testResults = [
+      {
+        id: "result-id",
+        name: "result",
+        retryHash: "retry-hash",
+        status: "failed",
+        error: { message: "boom", trace: "at test" },
+        flaky: true,
+        transition: "regressed",
+        labels: [],
+      },
+    ] as unknown as TestResult[];
+
+    const history = createHistory("report-id", "Report", [], testResults);
+
+    expect(history.testResults["retry-hash"]).toMatchObject({
+      message: "boom",
+      trace: "at test",
+      flaky: true,
+      transition: "regressed",
+    });
   });
 
   it("should set nested history test result url from remote url", () => {

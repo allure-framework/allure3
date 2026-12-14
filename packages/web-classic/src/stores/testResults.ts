@@ -1,4 +1,4 @@
-import { fetchReportJsonData } from "@allurereport/web-commons";
+import { errorMessageFromUnknown, fetchReportJsonData } from "@allurereport/web-commons";
 import { signal } from "@preact/signals";
 import { type ReportTestResult } from "types";
 
@@ -32,16 +32,20 @@ export const fetchTestResultNav = async () => {
   } catch (err) {
     testResultNavStore.value = {
       ...testResultNavStore.value,
-      error: err.message,
+      error: errorMessageFromUnknown(err),
       loading: false,
     };
   }
 };
 
+let latestTestResultRequest = 0;
+
 export const fetchTestResult = async (testResultId: string) => {
   if (!testResultId) {
     return;
   }
+
+  const requestId = ++latestTestResultRequest;
 
   testResultStore.value = {
     ...testResultStore.value,
@@ -51,6 +55,9 @@ export const fetchTestResult = async (testResultId: string) => {
 
   try {
     const data = await fetchReportJsonData<ReportTestResult>(`data/test-results/${testResultId}.json`);
+    if (requestId !== latestTestResultRequest) {
+      return;
+    }
 
     testResultStore.value = {
       data: { ...testResultStore.value.data, [testResultId]: data },
@@ -58,9 +65,13 @@ export const fetchTestResult = async (testResultId: string) => {
       loading: false,
     };
   } catch (err) {
+    if (requestId !== latestTestResultRequest) {
+      return;
+    }
+
     testResultStore.value = {
       ...testResultStore.value,
-      error: err.message,
+      error: errorMessageFromUnknown(err),
       loading: false,
     };
   }

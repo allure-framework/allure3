@@ -1,6 +1,6 @@
 import type { ChildProcess } from "node:child_process";
 import { execFile, fork } from "node:child_process";
-import { EventEmitter } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { rmSync } from "node:fs";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -230,7 +230,8 @@ describe("runProcess", () => {
         stderr += data;
       });
 
-      await expect(terminationOf(childProcess)).resolves.toBe(0);
+      const [exitCode] = await once(childProcess, "close");
+      expect(exitCode).toBe(0);
       expect(JSON.parse(stdout.trim())).toEqual(["value with spaces"]);
       expect(stderr).not.toContain("[DEP0190]");
     } finally {
@@ -248,6 +249,25 @@ describe("runProcess", () => {
 
     await expect(termination).resolves.toBeNull();
   });
+
+  it("waits for stdio to close after the process exits", async () => {
+    const fakeProcess = new EventEmitter() as unknown as ChildProcess;
+    const termination = terminationOf(fakeProcess);
+    let settled = false;
+
+    void termination.then(() => {
+      settled = true;
+    });
+
+    fakeProcess.emit("exit", 0);
+    await Promise.resolve();
+
+    expect(settled).toBe(false);
+
+    fakeProcess.emit("close", 0);
+
+    await expect(termination).resolves.toBe(0);
+  });
 });
 
 describe("stopProcessTree", () => {
@@ -259,8 +279,7 @@ describe("stopProcessTree", () => {
   });
 
   // stopProcessTree on Windows calls powershell.exe so it might need more time to finish
-  // TODO: investigate and fix warmUpWindowsProcessEnumeration() always failing if vite cache is enabled
-  describe("on Windows", { skip: true, timeout: 10_000 }, () => {
+  describe("on Windows", { skip: platform !== "win32", timeout: 10_000 }, () => {
     beforeAll(async () => {
       await warmUpWindowsProcessEnumeration();
     }, 30_000);

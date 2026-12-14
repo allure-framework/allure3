@@ -1,4 +1,4 @@
-import { getLocaleDateTimeOverride } from "@allurereport/web-commons";
+import { getLocaleDateTimeOverride, readLocalStorage, writeLocalStorage } from "@allurereport/web-commons";
 import { computed, signal } from "@preact/signals";
 import i18next, { type TOptions } from "i18next";
 
@@ -9,7 +9,7 @@ const namespaces = ["empty", "summary", "ui"];
 export const currentLocale = signal<LangLocale>("en" as LangLocale);
 
 export const getLocale = async () => {
-  const locale = localStorage.getItem("currentLocale") || DEFAULT_LOCALE;
+  const locale = readLocalStorage("currentLocale") || DEFAULT_LOCALE;
 
   await setLocale(locale as LangLocale);
 };
@@ -70,7 +70,7 @@ export const useI18n = (namespace?: string) => {
 
 export const setLocale = async (locale: LangLocale) => {
   await i18next.changeLanguage(locale as string);
-  localStorage.setItem("currentLocale", locale as string);
+  writeLocalStorage("currentLocale", locale as string);
   currentLocale.value = locale;
   document.documentElement.dir = ["ar", "he", "fa"].includes(locale as string) ? "rtl" : "ltr";
 };

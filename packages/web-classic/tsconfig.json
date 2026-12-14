@@ -1,5 +1,6 @@
 {
   "compilerOptions": {
+    "strict": true,
     "paths": {
       "@/*": ["./src/*"],
       "types": ["./types"],
@@ -10,9 +11,9 @@
     "jsxImportSource": "preact",
     "target": "ESNext",
     "module": "ESNext",
-    "moduleResolution": "node",
+    "moduleResolution": "Bundler",
     "allowSyntheticDefaultImports": true,
-    "useUnknownInCatchVariables": false,
+    "useUnknownInCatchVariables": true,
     "noEmit": true,
     "resolveJsonModule": true,
     "esModuleInterop": true,

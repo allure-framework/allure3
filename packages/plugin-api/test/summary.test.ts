@@ -1,24 +1,34 @@
-import { type AllureCheckResult, type AllureHistory, type TestResult, getWorstStatus } from "@allurereport/core-api";
+import {
+  type AllureHistory,
+  type AllureQualityGateResult,
+  type TestResult,
+  getWorstStatus,
+} from "@allurereport/core-api";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
-  convertToSummaryCheckResult,
   convertToTestResultSummary,
   calculateRunDuration,
   createPluginSummary,
   createTestResultRegistry,
+  getRunSummary,
   resolveReportStatus,
 } from "../src/utils/summary.js";
 
-const emptyStoreGlobals = () => ({
+const emptyStoreGlobals = (qualityGateResults: AllureQualityGateResult[] = []) => ({
   globalExitCode: vi.fn().mockResolvedValue(undefined),
   allGlobalErrors: vi.fn().mockResolvedValue([]),
+  qualityGateResults: vi.fn().mockResolvedValue(qualityGateResults),
 });
 
 const testResult = (args: Partial<TestResult> = {}): TestResult => ({
   id: "test-id",
   name: "test name",
   status: "passed",
+  testCaseHash: null,
+  parametersHash: "",
+  environmentHash: null,
+  retryHash: null,
   steps: [],
   parameters: [],
   labels: [],
@@ -81,18 +91,8 @@ describe("summary utils", () => {
     });
   });
 
-  it("convertToSummaryCheckResult maps fields", () => {
-    const check = { name: "lint", status: "failed" } as AllureCheckResult;
-
-    expect(convertToSummaryCheckResult(check)).toEqual({
-      name: "lint",
-      status: "failed",
-    });
-  });
-
   it("createPluginSummary aggregates store data and history", async () => {
     const filter = vi.fn((tr: TestResult) => tr.status !== "skipped");
-    const allChecks = [{ name: "lint", status: "passed" }] as AllureCheckResult[];
     const allTrs = [
       testResult({
         id: "t1",
@@ -111,13 +111,22 @@ describe("summary utils", () => {
     const historyReadHistory = vi.fn().mockResolvedValue([{ branch: "main" }]);
     const history = { readHistory: historyReadHistory } as unknown as AllureHistory;
     const retriesByTr = vi.fn().mockResolvedValue([]);
+    const qualityGateResults: AllureQualityGateResult[] = [
+      {
+        status: "failed",
+        key: "lint",
+        source: { type: "command", command: "npm run lint" },
+        details: { stderr: "lint failed" },
+      },
+    ];
     const store = {
-      allCheckResults: vi.fn().mockResolvedValue(allChecks),
-      allTestResults: vi.fn(({ includeRetries } = {}) => Promise.resolve(includeRetries ? allTrsWithRetries : allTrs)),
+      allTestResults: vi.fn(({ includeRetries }: { includeRetries?: boolean } = {}) =>
+        Promise.resolve(includeRetries ? allTrsWithRetries : allTrs),
+      ),
       allNewTestResults: vi.fn().mockResolvedValue(newTrs),
       testsStatistic: vi.fn().mockResolvedValue(stats),
       retriesByTr,
-      ...emptyStoreGlobals(),
+      ...emptyStoreGlobals(qualityGateResults),
     };
     const summary = await createPluginSummary({
       name: "summary-name",
@@ -128,20 +137,27 @@ describe("summary utils", () => {
       meta: { build: 1 },
     });
 
-    expect(store.allCheckResults).toHaveBeenCalledTimes(1);
     expect(store.allTestResults).toHaveBeenCalledWith({ filter });
     expect(store.allTestResults).toHaveBeenCalledWith({ includeRetries: true });
     expect(historyReadHistory).toHaveBeenCalledWith({ branch: "" });
     expect(store.allNewTestResults).toHaveBeenCalledWith(filter, [{ branch: "main" }]);
     expect(store.testsStatistic).toHaveBeenCalledWith(filter);
+    expect(store.qualityGateResults).toHaveBeenCalledTimes(1);
     expect(retriesByTr).not.toHaveBeenCalled();
     expect(summary).toEqual({
       stats,
       status: getWorstStatus(allTrs.map(({ status }) => status)),
+      hasComparisonHistory: true,
       newTests: ["t1", "t2"],
       flakyTests: ["t2"],
       retryTests: ["t1"],
-      checks: [{ name: "lint", status: "passed" }],
+      qualityGateResults: [
+        {
+          status: "failed",
+          key: "lint",
+          source: { type: "command", command: "npm run lint" },
+        },
+      ],
       name: "summary-name",
       duration: 35,
       createdAt: 250,
@@ -163,6 +179,34 @@ describe("summary utils", () => {
     ).toEqual(100);
   });
 
+  it("calculateRunDuration keeps pauses up to an hour as part of the run", () => {
+    const hour = 60 * 60 * 1000;
+
+    expect(
+      calculateRunDuration([
+        testResult({ duration: 100, start: 1000, stop: 1100 }),
+        testResult({ duration: 100, start: 1100 + hour, stop: 1200 + hour }),
+      ]),
+    ).toEqual(hour + 200);
+  });
+
+  it("calculateRunDuration does not count the time between runs made more than an hour apart", () => {
+    const day = 24 * 60 * 60 * 1000;
+
+    expect(
+      calculateRunDuration([
+        testResult({ duration: 200, start: day + 50, stop: day + 250 }),
+        testResult({ duration: 100, start: 1000, stop: 1100 }),
+        testResult({ duration: 90, start: 1010, stop: 1150 }),
+        testResult({ duration: 100, start: day, stop: day + 100 }),
+      ]),
+    ).toEqual(150 + 250);
+  });
+
+  it("calculateRunDuration treats a stop before the start as an empty interval", () => {
+    expect(calculateRunDuration([testResult({ duration: 100, start: 1000, stop: 900 })])).toEqual(0);
+  });
+
   it("calculateRunDuration ignores test results with invalid time bounds", () => {
     expect(
       calculateRunDuration([
@@ -180,8 +224,7 @@ describe("summary utils", () => {
     const current = testResult({ id: "current", retryHash: "retry-current" });
     const existing = testResult({ id: "existing" });
     const store = {
-      allCheckResults: vi.fn().mockResolvedValue([]),
-      allTestResults: vi.fn(({ includeRetries } = {}) =>
+      allTestResults: vi.fn(({ includeRetries }: { includeRetries?: boolean } = {}) =>
         Promise.resolve(
           includeRetries
             ? [
@@ -216,9 +259,35 @@ describe("summary utils", () => {
     expect(summary.retryTests).toEqual(["current"]);
   });
 
-  it("createPluginSummary falls back to passed when status is empty", async () => {
+  it("createPluginSummary counts the retried attempts as test activity", async () => {
+    const minute = 60 * 1000;
+    const first = testResult({ id: "a", start: 0, stop: minute });
+    const retried = testResult({ id: "b-1", start: minute, stop: 121 * minute, isRetry: true });
+    const last = testResult({ id: "b-2", start: 121 * minute, stop: 122 * minute });
+    const filter = (tr: TestResult) => tr.id !== "hidden";
     const store = {
       allCheckResults: vi.fn().mockResolvedValue([]),
+      allTestResults: vi.fn(({ includeRetries }: { includeRetries?: boolean } = {}) =>
+        Promise.resolve(includeRetries ? [first, retried, last] : [first, last]),
+      ),
+      allNewTestResults: vi.fn().mockResolvedValue([]),
+      testsStatistic: vi.fn().mockResolvedValue({ total: 2 }),
+      ...emptyStoreGlobals(),
+    };
+    const summary = await createPluginSummary({
+      name: "summary-name",
+      plugin: "summary-plugin",
+      store: store as any,
+      filter,
+      meta: {},
+    });
+
+    expect(summary.duration).toBe(122 * minute);
+    expect(store.allTestResults).toHaveBeenCalledWith({ includeRetries: true, filter });
+  });
+
+  it("createPluginSummary falls back to passed when status is empty", async () => {
+    const store = {
       allTestResults: vi.fn().mockResolvedValue([testResult({ status: "passed" })]),
       allNewTestResults: vi.fn().mockResolvedValue([]),
       testsStatistic: vi.fn().mockResolvedValue({ total: 1 }),
@@ -240,18 +309,19 @@ describe("summary utils", () => {
     expect(summary).not.toHaveProperty("globalErrorsCount");
     expect(store.allNewTestResults).toHaveBeenCalledWith(undefined, []);
     expect(store.allTestResults).toHaveBeenCalledWith({ includeRetries: true });
+    expect(summary.hasComparisonHistory).toBe(false);
   });
 
   it("createPluginSummary marks failed when global errors exist even with passed tests and exit 0", async () => {
     const exitCode = { original: 0, actual: 0 };
     const store = {
-      allCheckResults: vi.fn().mockResolvedValue([]),
       allTestResults: vi.fn().mockResolvedValue([testResult({ status: "passed" })]),
       allNewTestResults: vi.fn().mockResolvedValue([]),
       testsStatistic: vi.fn().mockResolvedValue({ total: 1, passed: 1 }),
       retriesByTr: vi.fn().mockResolvedValue([]),
       globalExitCode: vi.fn().mockResolvedValue(exitCode),
       allGlobalErrors: vi.fn().mockResolvedValue([{ message: "runner crashed" }]),
+      qualityGateResults: vi.fn().mockResolvedValue([]),
     };
     const summary = await createPluginSummary({
       name: "summary-name",
@@ -269,13 +339,13 @@ describe("summary utils", () => {
   it("createPluginSummary marks failed when exit code is nonzero", async () => {
     const exitCode = { original: 1 };
     const store = {
-      allCheckResults: vi.fn().mockResolvedValue([]),
       allTestResults: vi.fn().mockResolvedValue([testResult({ status: "passed" })]),
       allNewTestResults: vi.fn().mockResolvedValue([]),
       testsStatistic: vi.fn().mockResolvedValue({ total: 1, passed: 1 }),
       retriesByTr: vi.fn().mockResolvedValue([]),
       globalExitCode: vi.fn().mockResolvedValue(exitCode),
       allGlobalErrors: vi.fn().mockResolvedValue([]),
+      qualityGateResults: vi.fn().mockResolvedValue([]),
     };
     const summary = await createPluginSummary({
       name: "summary-name",
@@ -294,13 +364,15 @@ describe("summary utils", () => {
     const exitCode = { original: 1 };
     const passedOnly = testResult({ id: "passed-1", status: "passed" });
     const store = {
-      allCheckResults: vi.fn().mockResolvedValue([]),
-      allTestResults: vi.fn(({ includeRetries } = {}) => Promise.resolve(includeRetries ? [passedOnly] : [passedOnly])),
+      allTestResults: vi.fn(({ includeRetries }: { includeRetries?: boolean } = {}) =>
+        Promise.resolve(includeRetries ? [passedOnly] : [passedOnly]),
+      ),
       allNewTestResults: vi.fn().mockResolvedValue([]),
       testsStatistic: vi.fn().mockResolvedValue({ total: 1, passed: 1 }),
       retriesByTr: vi.fn().mockResolvedValue([]),
       globalExitCode: vi.fn().mockResolvedValue(exitCode),
       allGlobalErrors: vi.fn().mockResolvedValue([{ message: "env setup failed" }]),
+      qualityGateResults: vi.fn().mockResolvedValue([]),
     };
     const summary = await createPluginSummary({
       name: "Passed tests",
@@ -317,16 +389,45 @@ describe("summary utils", () => {
     expect(summary.globalErrorsCount).toBe(1);
   });
 
+  it("createPluginSummary marks passed when the quality gate passed with failed tests", async () => {
+    const exitCode = { original: 1, actual: 0 };
+    const store = {
+      allTestResults: vi
+        .fn()
+        .mockResolvedValue([
+          testResult({ id: "passed-1", status: "passed" }),
+          testResult({ id: "failed-1", status: "failed" }),
+        ]),
+      allNewTestResults: vi.fn().mockResolvedValue([]),
+      testsStatistic: vi.fn().mockResolvedValue({ total: 2, passed: 1, failed: 1 }),
+      retriesByTr: vi.fn().mockResolvedValue([]),
+      globalExitCode: vi.fn().mockResolvedValue(exitCode),
+      allGlobalErrors: vi.fn().mockResolvedValue([]),
+      qualityGateResults: vi.fn().mockResolvedValue([]),
+    };
+    const summary = await createPluginSummary({
+      name: "summary-name",
+      plugin: "summary-plugin",
+      store: store as any,
+      history: { readHistory: vi.fn().mockResolvedValue([]) } as unknown as AllureHistory,
+      meta: {},
+    });
+
+    expect(summary.status).toBe("passed");
+    expect(summary.exitCode).toEqual(exitCode);
+    expect(summary.stats).toEqual({ total: 2, passed: 1, failed: 1 });
+  });
+
   it("createPluginSummary includes exitCode and globalErrorsCount when set", async () => {
     const exitCode = { original: 0, actual: 0 };
     const store = {
-      allCheckResults: vi.fn().mockResolvedValue([]),
       allTestResults: vi.fn().mockResolvedValue([testResult({ status: "failed" })]),
       allNewTestResults: vi.fn().mockResolvedValue([]),
       testsStatistic: vi.fn().mockResolvedValue({ total: 1, failed: 1 }),
       retriesByTr: vi.fn().mockResolvedValue([]),
       globalExitCode: vi.fn().mockResolvedValue(exitCode),
       allGlobalErrors: vi.fn().mockResolvedValue([{ message: "err-1" }, { message: "err-2" }]),
+      qualityGateResults: vi.fn().mockResolvedValue([]),
     };
     const summary = await createPluginSummary({
       name: "summary-name",
@@ -378,6 +479,16 @@ describe("summary utils", () => {
       ).toBe("failed");
     });
 
+    it("returns passed when Allure resolved the run exit code to 0 despite failed tests", () => {
+      expect(
+        resolveReportStatus({
+          globalErrorsCount: 0,
+          exitCode: { original: 1, actual: 0 },
+          testStatuses: ["passed", "failed", "broken"],
+        }),
+      ).toBe("passed");
+    });
+
     it("returns passed when there are no signals of failure", () => {
       expect(
         resolveReportStatus({
@@ -393,5 +504,41 @@ describe("summary utils", () => {
         }),
       ).toBe("passed");
     });
+  });
+});
+
+describe("getRunSummary", () => {
+  it("should keep the whole span as start and stop but leave the time between distant runs out of the duration", () => {
+    const day = 24 * 60 * 60 * 1000;
+
+    expect(
+      getRunSummary([
+        { start: day, stop: day + 500 },
+        { start: 1000, stop: 2000 },
+      ]),
+    ).toEqual({ start: 1000, stop: day + 500, duration: 1500 });
+  });
+
+  it("spans from the earliest start to the latest stop", () => {
+    expect(
+      getRunSummary([
+        { start: 2000, stop: 3000 },
+        { start: 1000, stop: 1500 },
+        { start: 2500, stop: 5000 },
+      ]),
+    ).toEqual({ start: 1000, stop: 5000, duration: 4000 });
+  });
+
+  it("ignores results without timings", () => {
+    expect(getRunSummary([{ start: undefined, stop: 10 }, { start: 5 }, { start: 1, stop: 2 }])).toEqual({
+      start: 1,
+      stop: 2,
+      duration: 1,
+    });
+  });
+
+  it("returns undefined when nothing has timings", () => {
+    expect(getRunSummary([])).toBeUndefined();
+    expect(getRunSummary([{ start: 1 }, { start: undefined, stop: 2000 }])).toBeUndefined();
   });
 });

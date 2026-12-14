@@ -24,6 +24,8 @@
     "globalErrors": "Գլոբալ սխալներ",
     "qualityGates": "Որակի դարպասներ",
     "categories": "Կատեգորիաներ",
+    "resultFailures": "Չլուծված խնդիրներ · {{failed}} ձախողված, {{broken}} խափանված (ընդամենը՝ {{total}})",
+    "categoryFailures": "{{total}} խմբերից {{affected}}-ում կան չլուծված խնդիրներ",
     "resolutionCategories": "Resolutions"
   },
   "search": {
@@ -303,10 +305,40 @@
         "history": "{{timestamp, timestamp_date}}"
       }
     },
+    "trendDetails": {
+      "comparisonCount": "{{count, number}} համեմատության հիման վրա",
+      "growthRate": {
+        "rising": "Թեստերի քանակն ամեն գործարկման ընթացքում աճում է {{value, number(maximumFractionDigits: 1)}}-ով",
+        "falling": "Թեստերի քանակն ամեն գործարկման ընթացքում նվազում է {{value, number(maximumFractionDigits: 1)}}-ով",
+        "steady": "Թեստերի քանակը կայուն է"
+      },
+      "growthShift": {
+        "rising": "Զուտ աճն ամեն գործարկման հետ ավելանում է {{value, number(maximumFractionDigits: 1)}}-ով",
+        "falling": "Զուտ աճն ամեն գործարկման հետ նվազում է {{value, number(maximumFractionDigits: 1)}}-ով",
+        "steady": "Թեստերի քանակի փոփոխման տեմպը կայուն է"
+      },
+      "statusRate": {
+        "rising": "Միտումը հօգուտ շտկումների է ({{value, number(maximumFractionDigits: 1)}} մեկ գործարկման հաշվով)",
+        "falling": "Միտումը հօգուտ հետընթացների և խափանումների է ({{value, number(maximumFractionDigits: 1)}} մեկ գործարկման հաշվով)",
+        "steady": "Միտումը ցույց է տալիս կայուն հավասարակշռություն շտկումների և վատթարացումների միջև"
+      },
+      "statusShift": {
+        "rising": "Շտկումների և վատթարացումների հաշվեկշիռն ամեն գործարկման հետ բարելավվում է {{value, number(maximumFractionDigits: 1)}}-ով",
+        "falling": "Շտկումների և վատթարացումների հաշվեկշիռն ամեն գործարկման հետ վատթարանում է {{value, number(maximumFractionDigits: 1)}}-ով",
+        "steady": "Մեկ գործարկման հաշվով շտկումների և վատթարացումների հաշվեկշիռը կայուն է"
+      },
+      "netChange": "Զուտ փոփոխությունն այս գործարկման ընթացքում",
+      "cumulativeChange": "Կուտակային զուտ փոփոխություն",
+      "observed": "Դիտարկված արժեք",
+      "estimate": "Միտման գնահատական",
+      "number": "{{value, number(signDisplay: exceptZero; maximumFractionDigits: 1)}}",
+      "noChanges": "Փոփոխություններ չկան"
+    },
     "statusTransitions": {
       "title": "Վիճակի անցումներ",
       "legend": {
-        "trend": "Ուղղման գործակից"
+        "cumulativeTrend": "Կուտակային միտում",
+        "diffTrend": "Փոփոխության միտում ըստ գործարկումների"
       },
       "transitions": {
         "new": "$t(transitions:new, capitalize)",
@@ -366,11 +398,16 @@
         "removedunknown": "Հdelaysdelays $t(statuses:unknown)"
       },
       "legend": {
-        "trend": "Աճի միտում"
+        "cumulativeTrend": "Կուտակային միտում",
+        "diffTrend": "Փոփոխության միտում ըստ գործարկումների"
       },
       "no-history": "$t(empty:no-history-results)",
       "no-results": "$t(empty:no-results)",
       "tooltips": {
+        "newTests": "Նոր թեստեր",
+        "removedTests": "Հեռացված թեստեր",
+        "number": "{{value, number}}",
+        "statusCount": "{{status}}: {{count}}",
         "current": "Վdelays delaysdelays ({{timestamp, timestamp_long_no_seconds}})",
         "history": "Հdelaysdelays {{timestamp, timestamp_long_no_seconds}}"
       },
@@ -440,8 +477,29 @@
       }
     },
     "metrics": {
+      "tableView": "Աղյուսակ",
+      "timelineView": "Ժամանակային սանդղակ",
+      "timelineDescription": "Շերտերը ցույց են տալիս գրանցված սկզբի և ավարտի միջակայքերը և կարող են համընկնել։ Հիերարխիան խմբավորում է չափումների բանալիները, ոչ թե առանձին կանչերը։ Բենչմարքի միջակայքը ներառում է ամբողջ գործարկումը, իսկ արժեքը միջին ուշացումն է։",
+      "timelineHelp": "Գծապատկերի մասին",
+      "resetZoom": "Վերականգնել մասշտաբը",
+      "zoomHint": "Սեղմեք գոտու վրա՝ դրա ժամանակային միջակայքը մեծացնելու համար։",
+      "invalidIntervals": "Անվավեր միջակայքերով բացառված չափումներ՝ {{count}}",
+      "noIntervals": "Վավեր ժամանակային միջակայքերով չափումներ չկան։",
+      "noMeasurement": "Չափում չկա",
+      "good": "Բարելավում",
+      "bad": "Վատթարացում",
+      "neutral": "Անփոփոխ / համեմատություն չկա",
+      "interval": "Միջակայք",
+      "previousValue": "Նախորդ միջին",
       "title": "Արտադրողականության մետրիկաներ",
       "phaseSummary": "Մետրիկաների ամփոփում",
+      "search": "Որոնել ըստ անվան կամ բանալու",
+      "favorites": "Ընտրյալներ",
+      "clearSearch": "Մաքրել որոնումը",
+      "addFavorite": "Ավելացնել {{name}}-ը ընտրյալներին",
+      "removeFavorite": "Հեռացնել {{name}}-ը ընտրյալներից",
+      "noFavorites": "Չափանիշն ընտրյալներին ավելացնելու համար սեղմեք դրա կողքի աստղը։",
+      "noMatches": "Համապատասխան չափանիշներ չկան",
       "currentValues": "Ընթացիկ արժեքներ",
       "historyTitle": "Մետրիկայի պատմություն",
       "noHistory": "Այս մետրիկայի համար պատմություն դեռ չկա",
@@ -478,7 +536,31 @@
       "slice": "{{count}} թեստ (բոլոր թեստերի {{percent}}%-ը)"
     },
     "retry": "Կրկին փորձել",
-    "loadError": "Չհաջողվեց բեռնել գծապատկերը"
+    "loadError": "Չհաջողվեց բեռնել գծապատկերը",
+    "durationTrend": {
+      "title": "Տևողության միտում",
+      "duration": "Տևողություն",
+      "value": "{{duration, format_duration}}"
+    },
+    "retriesTrend": {
+      "title": "Կրկնությունների միտում",
+      "run": "Թեստեր",
+      "retry": "Կրկնություններ"
+    },
+    "categoriesTrend": {
+      "title": "Կատեգորիաների միտում"
+    },
+    "runTrend": {
+      "empty": "Ցուցադրելու ոչինչ չկա",
+      "tooltips": {
+        "current": "Վերջին հաշվետվություն ({{timestamp, timestamp_long_no_seconds}})",
+        "history": "Հաշվետվություն՝ {{timestamp, timestamp_long_no_seconds}}"
+      },
+      "ticks": {
+        "current": "Վերջին",
+        "history": "{{timestamp, timestamp_date}}"
+      }
+    }
   },
   "transitions": {
     "description": {

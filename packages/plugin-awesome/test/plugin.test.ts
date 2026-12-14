@@ -1,13 +1,19 @@
 import { gunzipSync } from "node:zlib";
 
-import type { EnvironmentIdentity, Statistic, TestResult } from "@allurereport/core-api";
+import type {
+  AllureQualityGateResult,
+  EnvironmentIdentity,
+  Statistic,
+  TestEnvGroup,
+  TestResult,
+} from "@allurereport/core-api";
+import { gzipReportDataPrefix } from "@allurereport/core-api";
 import { collectGitHead } from "@allurereport/git";
 import type { AllureStore, PluginContext, ReportFiles } from "@allurereport/plugin-api";
 import { readReportStaticAssets } from "@allurereport/plugin-api/static-assets";
 import { epic, feature, label, story } from "allure-js-commons";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { AllureCheckResult } from "../../core-api/src/model.js";
 import AwesomePlugin from "../src/index.js";
 
 // the report must not depend on the git repository the tests are run in
@@ -85,16 +91,19 @@ const fixtures: any = {
       status: "skipped",
     },
   },
-  checkResults: [
+  qualityGateResults: [
     {
-      name: "foo",
       status: "passed",
+      key: "approval",
+      source: { type: "manual" },
     },
     {
-      name: "bar",
       status: "failed",
+      key: "lint",
+      source: { type: "command", command: "npm run lint" },
+      details: { stderr: "lint failed" },
     },
-  ] as AllureCheckResult[],
+  ] satisfies AllureQualityGateResult[],
   context: {
     reportUuid: "report-uuid",
   } as PluginContext,
@@ -112,10 +121,10 @@ const fixtures: any = {
       return trs;
     },
     allNewTestResults: () => Promise.resolve([]),
-    allCheckResults: () => Promise.resolve([]),
     retriesByTr: () => Promise.resolve([]),
     globalExitCode: () => Promise.resolve(undefined),
     allGlobalErrors: () => Promise.resolve([]),
+    qualityGateResults: () => Promise.resolve([]),
     testsStatistic: async (filter: (tr: TestResult) => boolean) => {
       const all = await fixtures.store.allTestResults();
 
@@ -147,7 +156,7 @@ describe("plugin", () => {
         newTests: [],
         flakyTests: [],
         retryTests: [],
-        checks: [],
+        hasComparisonHistory: false,
         meta: {
           reportId: fixtures.context.reportUuid,
           singleFile: false,
@@ -175,8 +184,8 @@ describe("plugin", () => {
         },
         newTests: [],
         flakyTests: [],
+        hasComparisonHistory: false,
         retryTests: [],
-        checks: [],
         filtered: true,
         meta: {
           reportId: fixtures.context.reportUuid,
@@ -186,46 +195,29 @@ describe("plugin", () => {
       });
     });
 
-    it("should returns info for all check results in the store", async () => {
+    it("should return compact unified quality gate results in the summary", async () => {
       const plugin = new AwesomePlugin({ reportName: "Sample report" });
       const info = await plugin.info(fixtures.context, {
         ...fixtures.store,
-        allCheckResults: () => Promise.resolve(fixtures.checkResults),
+        qualityGateResults: () => Promise.resolve(fixtures.qualityGateResults),
       });
 
-      expect(info).toEqual({
-        createdAt: 0,
-        duration: 0,
-        name: "Sample report",
-        plugin: "Awesome",
-        status: "failed",
-        stats: {
-          passed: 1,
-          failed: 1,
-          broken: 1,
-          skipped: 1,
-          unknown: 1,
-          total: 5,
-        },
-        newTests: [],
-        flakyTests: [],
-        retryTests: [],
-        checks: [
-          {
-            name: fixtures.checkResults[0].name,
-            status: fixtures.checkResults[0].status,
-          },
-          {
-            name: fixtures.checkResults[1].name,
-            status: fixtures.checkResults[1].status,
-          },
-        ],
-        meta: {
-          reportId: fixtures.context.reportUuid,
-          singleFile: false,
-          withTestResultsLinks: true,
-        },
-      });
+      expect(info).toEqual(
+        expect.objectContaining({
+          qualityGateResults: [
+            {
+              status: "passed",
+              key: "approval",
+              source: { type: "manual" },
+            },
+            {
+              status: "failed",
+              key: "lint",
+              source: { type: "command", command: "npm run lint" },
+            },
+          ],
+        }),
+      );
     });
 
     it("should add single file mode flag to the summary meta", async () => {
@@ -667,6 +659,27 @@ describe("plugin", () => {
         }),
       ]);
       expect(JSON.parse(addedFiles.get("widgets/default/search-index.json")!.toString("utf-8"))).toEqual([]);
+      expect(JSON.parse(addedFiles.get("widgets/resolution-categories.json")!.toString("utf-8"))).toMatchObject({
+        groups: [
+          expect.objectContaining({
+            resolution: "accepted",
+            testResults: [expect.objectContaining({ nodeId: "tr-staging" })],
+          }),
+        ],
+      });
+      expect(JSON.parse(addedFiles.get("widgets/staging/resolution-categories.json")!.toString("utf-8"))).toMatchObject(
+        {
+          groups: [
+            expect.objectContaining({
+              resolution: "accepted",
+              testResults: [expect.objectContaining({ nodeId: "tr-staging" })],
+            }),
+          ],
+        },
+      );
+      expect(JSON.parse(addedFiles.get("widgets/default/resolution-categories.json")!.toString("utf-8"))).toEqual({
+        groups: [],
+      });
     });
 
     it("should keep env-specific widgets separated by environment id when allEnvironments exposes one shared display name", async () => {
@@ -789,6 +802,34 @@ describe("plugin", () => {
         resolutions: {
           issues: 1,
         },
+      });
+      expect(JSON.parse(addedFiles.get("widgets/resolution-categories.json")!.toString("utf-8"))).toMatchObject({
+        groups: expect.arrayContaining([
+          expect.objectContaining({
+            resolution: "muted",
+            testResults: [expect.objectContaining({ nodeId: "tr-qa-a" })],
+          }),
+          expect.objectContaining({
+            resolution: "issue",
+            testResults: [expect.objectContaining({ nodeId: "tr-qa-b" })],
+          }),
+        ]),
+      });
+      expect(JSON.parse(addedFiles.get("widgets/qa_a/resolution-categories.json")!.toString("utf-8"))).toMatchObject({
+        groups: [
+          expect.objectContaining({
+            resolution: "muted",
+            testResults: [expect.objectContaining({ nodeId: "tr-qa-a" })],
+          }),
+        ],
+      });
+      expect(JSON.parse(addedFiles.get("widgets/qa_b/resolution-categories.json")!.toString("utf-8"))).toMatchObject({
+        groups: [
+          expect.objectContaining({
+            resolution: "issue",
+            testResults: [expect.objectContaining({ nodeId: "tr-qa-b" })],
+          }),
+        ],
       });
       expect(store.environmentIdByTrId).toHaveBeenCalledWith("tr-qa-a");
       expect(store.environmentIdByTrId).toHaveBeenCalledWith("tr-qa-b");
@@ -987,7 +1028,34 @@ describe("plugin", () => {
       output: "/tmp/out",
     });
 
-    /** Extract the allureReportData key→base64-value map embedded in index.html */
+    it("should write test environment groups to report data files", async () => {
+      const group: TestEnvGroup = {
+        id: "login",
+        name: "logs in",
+        status: "passed",
+        testResultsByEnv: { staging: "tr-staging" },
+      };
+      const store: AllureStore = {
+        ...makeSingleFileStore([]),
+        allTestEnvGroups: vi.fn().mockResolvedValue([group]),
+      };
+      const files = new Map<string, Buffer>();
+      const context = makeSingleFileContext({
+        addFile: vi.fn(async (path: string, data: Buffer) => {
+          files.set(path, data);
+          return path;
+        }),
+      });
+      const plugin = new AwesomePlugin({ charts: [], singleFile: false });
+
+      await plugin.start(context);
+      await plugin.done(context, store);
+
+      const file = files.get("data/test-env-groups/login.json");
+      expect(file && JSON.parse(file.toString("utf8"))).toEqual(group);
+    });
+
+    /** Extract the allureReportData entries embedded in index.html. */
     const extractEmbeddedData = (html: string): Record<string, string> => {
       const data: Record<string, string> = {};
       const pattern = /d\(("(?:[^"\\]|\\.)*"),("(?:[^"\\]|\\.)*")\)/g;
@@ -1000,6 +1068,12 @@ describe("plugin", () => {
       return data;
     };
 
+    const decodeEmbeddedJson = (value: string) => {
+      const compressed = value.startsWith(gzipReportDataPrefix);
+      const bytes = Buffer.from(compressed ? value.slice(gzipReportDataPrefix.length) : value, "base64");
+      return JSON.parse((compressed ? gunzipSync(bytes) : bytes).toString("utf8"));
+    };
+
     const extractReportOptions = (html: string) => {
       const match = html.match(/window\.allureReportOptions = (\{.*?\})\s*<\/script>/s);
 
@@ -1008,7 +1082,73 @@ describe("plugin", () => {
       return JSON.parse(match![1]);
     };
 
-    it("should copy every emitted multi-file asset", async () => {
+    it.each([
+      [false, false],
+      [false, true],
+      [true, false],
+      [true, true],
+    ])(
+      "selects a final snapshot but retains live/update scripts and resets on start (realTime=%s, singleFile=%s)",
+      async (realTime, singleFile) => {
+        const files = new Map<string, Buffer>();
+        const reportFiles: ReportFiles = {
+          addFile: async (name, data) => {
+            files.set(name, data);
+            return name;
+          },
+        };
+        const context = { ...makeSingleFileContext(reportFiles), realTime };
+        const store = makeSingleFileStore([]);
+        const plugin = new AwesomePlugin({ singleFile, charts: [] });
+        const assets = await readReportStaticAssets(new URL("../dist/static/report.tar", import.meta.url));
+        const scripts = () =>
+          !singleFile
+            ? [...files.keys()].filter((name) => name.endsWith(".js")).sort()
+            : Object.keys(
+                JSON.parse(
+                  files
+                    .get("index.html")!
+                    .toString()
+                    .match(/<script id="allure-single-file-assets" type="application\/json">([^<]+)<\/script>/)![1],
+                ),
+              ).sort();
+        const allScripts = [...assets.files.keys()].filter((name) => name.endsWith(".js")).sort();
+        const baseScripts = assets.featureAssets!.base.filter((name) => name.endsWith(".js")).sort();
+        await plugin.start(context);
+        await plugin.done(context, store);
+        expect(scripts()).toEqual(realTime ? allScripts : baseScripts);
+        await plugin.update(context, store);
+        expect(scripts()).toEqual(allScripts);
+        await plugin.done(context, store);
+        expect(scripts()).toEqual(allScripts);
+        files.clear();
+        await plugin.start({ ...context, realTime: false });
+        await plugin.done({ ...context, realTime: false }, store);
+        expect(scripts()).toEqual(baseScripts);
+      },
+    );
+
+    it("keeps configured chart renderers when only the charts section is hidden", async () => {
+      const files = new Set<string>();
+      const writer: ReportFiles = {
+        addFile: async (name) => {
+          files.add(name);
+          return name;
+        },
+      };
+      const plugin = new AwesomePlugin({ sections: ["timeline"] });
+      const context = makeSingleFileContext(writer);
+      await plugin.start(context);
+      await plugin.done(context, makeSingleFileStore([]));
+      for (const renderer of ["pie", "bar", "treemap", "heatmap", "funnel"]) {
+        expect(
+          [...files].some((file) => file.startsWith(`chart-${renderer}-`)),
+          renderer,
+        ).toBe(true);
+      }
+    });
+
+    it("should copy only base assets to a directory without charts or attachments", async () => {
       const addedFiles = new Map<string, Buffer>();
       const reportFiles: ReportFiles = {
         addFile: vi.fn(async (path: string, data: Buffer) => {
@@ -1019,18 +1159,21 @@ describe("plugin", () => {
       const testResults = [
         { id: "tr-1", name: "passed test", status: "passed", environment: "default", labels: [] },
       ] as unknown as TestResult[];
-      const plugin = new AwesomePlugin();
+      const plugin = new AwesomePlugin({ charts: [] });
       const staticAssets = await readReportStaticAssets(new URL("../dist/static/report.tar", import.meta.url));
 
       await plugin.start(makeSingleFileContext(reportFiles));
       await plugin.done(makeSingleFileContext(reportFiles), makeSingleFileStore(testResults));
 
-      for (const fileName of staticAssets.files.keys()) {
+      expect([...addedFiles.keys()].filter((name) => staticAssets.files.has(name)).sort()).toEqual(
+        [...staticAssets.featureAssets!.base].sort(),
+      );
+      for (const fileName of staticAssets.featureAssets!.base) {
         expect(addedFiles.has(fileName), `"${fileName}" must be copied to the report`).toBe(true);
       }
     });
 
-    it("should embed all required widget files as valid base64 JSON with posix keys", async () => {
+    it("should retain all scripts in live reports and embed widget files with posix keys", async () => {
       const testResults: TestResult[] = [
         {
           id: "tr-1",
@@ -1052,6 +1195,7 @@ describe("plugin", () => {
       const plugin = new AwesomePlugin({ singleFile: true });
 
       await plugin.start(makeSingleFileContext(reportFiles));
+      await plugin.update(makeSingleFileContext(reportFiles), makeSingleFileStore(testResults));
       await plugin.done(makeSingleFileContext(reportFiles), makeSingleFileStore(testResults));
 
       const indexHtml = addedFiles.get("index.html")?.toString("utf-8") ?? "";
@@ -1104,24 +1248,19 @@ describe("plugin", () => {
 
       // Every value must decode to valid JSON
       for (const [key, value] of Object.entries(embeddedData)) {
-        const decoded = Buffer.from(value, "base64").toString("utf-8");
-
-        expect(() => JSON.parse(decoded), `"${key}" value must be valid JSON`).not.toThrow();
+        expect(() => decodeEmbeddedJson(value), `"${key}" value must be valid JSON`).not.toThrow();
       }
 
       // widgets/environments.json must include the default environment identity
-      const envsRaw = embeddedData["widgets/environments.json"];
-      const envs = JSON.parse(Buffer.from(envsRaw, "base64").toString("utf-8")) as EnvironmentIdentity[];
+      const envs = decodeEmbeddedJson(embeddedData["widgets/environments.json"]) as EnvironmentIdentity[];
 
       expect(envs).toContainEqual({ id: "default", name: "default" });
 
-      const envMetaRaw = embeddedData["widgets/allure_environment.json"];
-      const envMeta = JSON.parse(Buffer.from(envMetaRaw, "base64").toString("utf-8"));
+      const envMeta = decodeEmbeddedJson(embeddedData["widgets/allure_environment.json"]);
 
       expect(envMeta).toEqual([]);
 
-      const treeFiltersRaw = embeddedData["widgets/tree-filters.json"];
-      const treeFilters = JSON.parse(Buffer.from(treeFiltersRaw, "base64").toString("utf-8")) as {
+      const treeFilters = decodeEmbeddedJson(embeddedData["widgets/tree-filters.json"]) as {
         tags: string[];
         categories: string[];
       };
@@ -1389,7 +1528,7 @@ describe("plugin", () => {
       await plugin.done(makeSingleFileContext(reportFiles), store);
 
       const embeddedData = extractEmbeddedData(addedFiles.get("index.html")?.toString("utf-8") ?? "");
-      const decode = (path: string) => JSON.parse(Buffer.from(embeddedData[path], "base64").toString("utf-8"));
+      const decode = (path: string) => decodeEmbeddedJson(embeddedData[path]);
 
       expect(decode("widgets/statistic.json")).toMatchObject({ retries: 2, retriesStatusChange: 1 });
       expect(decode("widgets/staging/statistic.json")).toMatchObject({

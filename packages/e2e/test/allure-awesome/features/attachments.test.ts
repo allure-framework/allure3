@@ -18,6 +18,8 @@ let testResultPage: TestResultPage;
 
 test.describe("attachments", () => {
   test.beforeEach(async ({ browserName, page }) => {
+    await page.route("https://www.googletagmanager.com/**", (route) => route.abort());
+
     await label("env", browserName);
     await epic("coverage");
     await feature("attachments");
@@ -37,7 +39,6 @@ test.describe("attachments", () => {
         reportConfig: {
           name: "Allure report with attachments",
           appendHistory: true,
-          knownIssuesPath: undefined,
         },
         testResults: [
           {
@@ -94,7 +95,6 @@ test.describe("attachments", () => {
         reportConfig: {
           name: "Allure report with attachments",
           appendHistory: true,
-          knownIssuesPath: undefined,
         },
         testResults: [
           {
@@ -176,7 +176,6 @@ test.describe("attachments", () => {
         reportConfig: {
           name: "Allure report with attachments",
           appendHistory: true,
-          knownIssuesPath: undefined,
         },
         testResults: [
           {
@@ -260,7 +259,6 @@ test.describe("attachments", () => {
         reportConfig: {
           name: "Allure report with attachments",
           appendHistory: true,
-          knownIssuesPath: undefined,
         },
         testResults: [
           {
@@ -342,7 +340,6 @@ test.describe("attachments", () => {
         reportConfig: {
           name: "Allure report with attachments",
           appendHistory: true,
-          knownIssuesPath: undefined,
         },
         testResults: [
           {
@@ -440,7 +437,6 @@ test.describe("attachments", () => {
         reportConfig: {
           name: "Allure report with Mermaid attachments",
           appendHistory: true,
-          knownIssuesPath: undefined,
         },
         testResults: [
           {
@@ -609,7 +605,6 @@ test.describe("attachments", () => {
         reportConfig: {
           name: "Allure report with HTTP Exchange attachments",
           appendHistory: true,
-          knownIssuesPath: undefined,
         },
         testResults: [
           {
@@ -740,7 +735,6 @@ test.describe("attachments", () => {
         reportConfig: {
           name: "Allure report with Playwright trace attachment",
           appendHistory: true,
-          knownIssuesPath: undefined,
         },
         testResults: [
           {

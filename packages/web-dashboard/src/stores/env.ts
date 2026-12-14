@@ -2,21 +2,25 @@ import type { EnvironmentIdentity } from "@allurereport/core-api";
 import {
   errorMessageFromUnknown,
   fetchReportJsonData,
+  getReportStorageKey,
   loadFromLocalStorage,
   migrateStoredEnvironmentSelection,
   normalizeEnvironmentsWidget,
+  writeLocalStorage,
 } from "@allurereport/web-commons";
 import { effect, signal } from "@preact/signals";
 
 import type { StoreSignalState } from "@/stores/types";
 
-export const environmentsStore = signal<StoreSignalState<EnvironmentIdentity[]>>({
+export const environmentsStore = signal<StoreSignalState<EnvironmentIdentity[]> & { data: EnvironmentIdentity[] }>({
   loading: false,
   error: undefined,
   data: [],
 });
 
-export const currentEnvironment = signal<string>(loadFromLocalStorage<string>("currentEnvironment", ""));
+export const currentEnvironment = signal<string>(
+  loadFromLocalStorage<string>(getReportStorageKey("currentEnvironment"), ""),
+);
 
 export const setCurrentEnvironment = (env: string) => {
   currentEnvironment.value = env;
@@ -50,5 +54,5 @@ export const fetchEnvironments = async () => {
 };
 
 effect(() => {
-  localStorage.setItem("currentEnvironment", JSON.stringify(currentEnvironment.value));
+  writeLocalStorage(getReportStorageKey("currentEnvironment"), JSON.stringify(currentEnvironment.value));
 });

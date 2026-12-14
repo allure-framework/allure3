@@ -35,6 +35,9 @@ import lineChartsTimeline from "@/assets/svg/line-charts-timeline.svg";
 import lineDevBug2 from "@/assets/svg/line-dev-bug-2.svg";
 import lineDevCodeSquare from "@/assets/svg/line-dev-code-square.svg";
 import lineDevDataflow3 from "@/assets/svg/line-dev-dataflow-3.svg";
+import lineDevGitBranch from "@/assets/svg/line-dev-git-branch.svg";
+import lineDevGitCommit from "@/assets/svg/line-dev-git-commit.svg";
+import lineDevGitPullRequest from "@/assets/svg/line-dev-git-pull-request.svg";
 import lineFilesClipboardCheck from "@/assets/svg/line-files-clipboard-check.svg";
 import lineFilesFile2 from "@/assets/svg/line-files-file-2.svg";
 import lineFilesFileAttachment2 from "@/assets/svg/line-files-file-attachment-2.svg";
@@ -70,6 +73,7 @@ import lineShapesDotCircle from "@/assets/svg/line-shapes-dot-circle.svg";
 import lineShapesMoon from "@/assets/svg/line-shapes-moon.svg";
 import lineShapesSun from "@/assets/svg/line-shapes-sun.svg";
 import lineShapesThemeAuto from "@/assets/svg/line-shapes-theme-auto.svg";
+import lineStar from "@/assets/svg/line-star.svg";
 import lineTimeClockStopwatch from "@/assets/svg/line-time-clock-stopwatch.svg";
 import playwrightLogo from "@/assets/svg/playwright-logo.svg";
 import reportLogo from "@/assets/svg/report-logo.svg";
@@ -78,6 +82,7 @@ import solidCheckCircle from "@/assets/svg/solid-check-circle.svg";
 import solidHelpCircle from "@/assets/svg/solid-help-circle.svg";
 import solidMinusCircle from "@/assets/svg/solid-minus-circle.svg";
 import solidPlusCircle from "@/assets/svg/solid-plus-circle.svg";
+import solidStar from "@/assets/svg/solid-star.svg";
 import solidXCircle from "@/assets/svg/solid-x-circle.svg";
 import spinner from "@/assets/svg/spinner.svg";
 import testNew from "@/assets/svg/test-new.svg";
@@ -89,7 +94,9 @@ import styles from "./styles.scss";
 type SvgIconComponent = ComponentType<SVGAttributes<SVGSVGElement>>;
 type SvgIconSource = SvgIconComponent | string;
 
-const iconComponents = {
+const iconComponents: Partial<Record<string, ComponentType<SVGAttributes<SVGSVGElement>> | string>> = {
+  "line-star": lineStar,
+  "solid-star": solidStar,
   "amazon": amazon,
   "arrows-chevron-down": arrowsChevronDown,
   "azure": azure,
@@ -124,6 +131,9 @@ const iconComponents = {
   "line-dev-bug-2": lineDevBug2,
   "line-dev-code-square": lineDevCodeSquare,
   "line-dev-dataflow-3": lineDevDataflow3,
+  "line-dev-git-pull-request": lineDevGitPullRequest,
+  "line-dev-git-commit": lineDevGitCommit,
+  "line-dev-git-branch": lineDevGitBranch,
   "line-files-clipboard-check": lineFilesClipboardCheck,
   "line-files-file-2": lineFilesFile2,
   "line-files-file-attachment-2": lineFilesFileAttachment2,
@@ -175,6 +185,8 @@ const iconComponents = {
 } satisfies Record<string, SvgIconSource>;
 
 export const allureIcons = {
+  lineStar: "line-star",
+  solidStar: "solid-star",
   amazon: "amazon",
   arrowsChevronDown: "arrows-chevron-down",
   azure: "azure",
@@ -209,6 +221,9 @@ export const allureIcons = {
   lineDevBug2: "line-dev-bug-2",
   lineDevCodeSquare: "line-dev-code-square",
   lineDevDataflow3: "line-dev-dataflow-3",
+  lineDevGitPullRequest: "line-dev-git-pull-request",
+  lineDevGitCommit: "line-dev-git-commit",
+  lineDevGitBranch: "line-dev-git-branch",
   lineFilesClipboardCheck: "line-files-clipboard-check",
   lineFilesFile2: "line-files-file-2",
   lineFilesFileAttachment2: "line-files-file-attachment-2",

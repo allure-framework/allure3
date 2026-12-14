@@ -44,7 +44,8 @@ describe("report context", () => {
     const awesomeDir = join(output, "awesome");
     const classicDir = join(output, "classic");
     const widgetsDir = join(output, "awesome", "widgets");
-    const registry: TestResultRegistry = {
+    // This raw on-disk fixture deliberately contains malformed registry entries.
+    const registry = {
       byId: {
         "1": { id: "1", name: "passed", duration: 10, status: "passed", environment: "ubuntu" },
         "2": { id: "2", name: "failed", duration: 20, status: "failed", environment: "ubuntu" },
@@ -172,8 +173,9 @@ describe("report context", () => {
     ]);
     expect(context.qualityGate).toEqual([
       expect.objectContaining({
-        success: false,
-        rule: "maxFailures",
+        status: "failed",
+        key: "maxFailures",
+        source: { type: "rule" },
       }),
     ]);
   });
@@ -225,12 +227,10 @@ describe("report context", () => {
       artifacts: [{ name: "dump.zip", path: "dumps/linux.zip" }],
       qualityGate: [
         {
-          success: false,
-          expected: 0,
-          actual: 1,
-          rule: "maxFailures",
-          message: "Failed tests exceed threshold",
-          testResults: ["2"],
+          status: "failed",
+          key: "maxFailures",
+          source: { type: "rule" },
+          details: { expected: 0, actual: 1, message: "Failed tests exceed threshold", testResults: ["2"] },
         },
       ],
     });
@@ -259,8 +259,8 @@ describe("report context", () => {
     expect(context.artifacts).toEqual([{ name: "dump.zip", path: "dumps/linux.zip" }]);
     expect(context.qualityGate).toEqual([
       expect.objectContaining({
-        success: false,
-        rule: "maxFailures",
+        status: "failed",
+        key: "maxFailures",
       }),
     ]);
   });
@@ -369,15 +369,20 @@ describe("report context", () => {
     await writeJson(join(output, "quality-gate.json"), {
       ubuntu: [
         {
-          success: false,
-          expected: 0,
-          actual: 1,
-          rule: "maxFailures",
-          message: "Failed tests exceed threshold",
-          testResults: ["1"],
+          status: "failed",
+          key: "maxFailures",
+          source: { type: "rule" },
+          details: { expected: 0, actual: 1, message: "Failed tests exceed threshold", testResults: ["1"] },
         },
       ],
-      windows: [{ success: true, expected: 1, actual: 1, rule: "minTestsCount", message: "ok", testResults: [] }],
+      windows: [
+        {
+          status: "passed",
+          key: "minTestsCount",
+          source: { type: "rule" },
+          details: { expected: 1, actual: 1, message: "ok", testResults: [] },
+        },
+      ],
     });
 
     const context = await createReportContext(output);
@@ -385,15 +390,20 @@ describe("report context", () => {
     expect(context.qualityGate).toEqual({
       ubuntu: [
         {
-          success: false,
-          expected: 0,
-          actual: 1,
-          rule: "maxFailures",
-          message: "Failed tests exceed threshold",
-          testResults: ["1"],
+          status: "failed",
+          key: "maxFailures",
+          source: { type: "rule" },
+          details: { expected: 0, actual: 1, message: "Failed tests exceed threshold", testResults: ["1"] },
         },
       ],
-      windows: [{ success: true, expected: 1, actual: 1, rule: "minTestsCount", message: "ok", testResults: [] }],
+      windows: [
+        {
+          status: "passed",
+          key: "minTestsCount",
+          source: { type: "rule" },
+          details: { expected: 1, actual: 1, message: "ok", testResults: [] },
+        },
+      ],
     });
   });
 });

@@ -24,6 +24,8 @@
     "globalErrors": "Global Errors",
     "qualityGates": "Quality Gates",
     "categories": "Categories",
+    "resultFailures": "Unresolved failures · {{failed}} failed, {{broken}} broken ({{total}} total)",
+    "categoryFailures": "{{affected}} of {{total}} with unresolved failures",
     "resolutionCategories": "Resolutions"
   },
   "search": {
@@ -370,10 +372,41 @@
         "history": "{{timestamp, timestamp_date}}"
       }
     },
+    "trendDetails": {
+      "comparisonCount_one": "Based on {{count, number}} comparison",
+      "comparisonCount_other": "Based on {{count, number}} comparisons",
+      "growthRate": {
+        "rising": "The test base is growing by {{value, number(maximumFractionDigits: 1)}} per run",
+        "falling": "The test base is shrinking by {{value, number(maximumFractionDigits: 1)}} per run",
+        "steady": "The test base size is stable"
+      },
+      "growthShift": {
+        "rising": "Net growth increases by {{value, number(maximumFractionDigits: 1)}} with each run",
+        "falling": "Net growth decreases by {{value, number(maximumFractionDigits: 1)}} with each run",
+        "steady": "The rate of change in test count is steady"
+      },
+      "statusRate": {
+        "rising": "The trend favors fixes ({{value, number(maximumFractionDigits: 1)}} per run)",
+        "falling": "The trend favors regressions and malfunctions ({{value, number(maximumFractionDigits: 1)}} per run)",
+        "steady": "The trend shows a stable balance between fixes and setbacks"
+      },
+      "statusShift": {
+        "rising": "The balance of fixes and setbacks improves by {{value, number(maximumFractionDigits: 1)}} with each run",
+        "falling": "The balance of fixes and setbacks worsens by {{value, number(maximumFractionDigits: 1)}} with each run",
+        "steady": "The balance of fixes and setbacks per run is steady"
+      },
+      "netChange": "Net change this run",
+      "cumulativeChange": "Cumulative net change",
+      "observed": "Observed",
+      "estimate": "Trend estimate",
+      "number": "{{value, number(signDisplay: exceptZero; maximumFractionDigits: 1)}}",
+      "noChanges": "No changes"
+    },
     "statusTransitions": {
       "title": "Status transitions",
       "legend": {
-        "trend": "Fix rate"
+        "cumulativeTrend": "Cumulative trend",
+        "diffTrend": "Per-run change trend"
       },
       "transitions": {
         "new": "$t(transitions:new, capitalize)",
@@ -433,11 +466,16 @@
         "removedunknown": "Removed $t(statuses:unknown)"
       },
       "legend": {
-        "trend": "Growth trend"
+        "cumulativeTrend": "Cumulative trend",
+        "diffTrend": "Per-run change trend"
       },
       "no-history": "$t(empty:no-history-results)",
       "no-results": "$t(empty:no-results)",
       "tooltips": {
+        "newTests": "New tests",
+        "removedTests": "Removed tests",
+        "number": "{{value, number}}",
+        "statusCount": "{{status}}: {{count}}",
         "current": "Latest report ({{timestamp, timestamp_long_no_seconds}})",
         "history": "Report from {{timestamp, timestamp_long_no_seconds}}"
       },
@@ -507,8 +545,29 @@
       }
     },
     "metrics": {
-      "title": "Performance metrics",
+      "tableView": "Table",
+      "timelineView": "Timeline",
+      "timelineDescription": "Bars show recorded start/stop intervals and may overlap. Hierarchy groups metric keys, not individual calls. Benchmark intervals cover the whole run; their values are mean latency.",
+      "timelineHelp": "About this chart",
+      "resetZoom": "Reset zoom",
+      "zoomHint": "Click a bar to zoom into its time interval.",
+      "invalidIntervals": "Excluded measurements with invalid intervals: {{count}}",
+      "noIntervals": "No measurements with valid time intervals.",
+      "noMeasurement": "No measurement",
+      "good": "Improved",
+      "bad": "Regressed",
+      "neutral": "Unchanged / no comparison",
+      "interval": "Interval",
+      "previousValue": "Previous average",
+      "title": "Metrics",
       "phaseSummary": "Metric summary",
+      "search": "Search by name or key",
+      "favorites": "Favorites",
+      "clearSearch": "Clear search",
+      "addFavorite": "Add {{name}} to favorites",
+      "removeFavorite": "Remove {{name}} from favorites",
+      "noFavorites": "Use the star next to a metric to add it to favorites.",
+      "noMatches": "No matching metrics",
       "currentValues": "Current values",
       "historyTitle": "Metric history",
       "noHistory": "No history for this metric yet",
@@ -546,7 +605,31 @@
       "slice": "{{count}} tests ({{percent}}% of all tests)"
     },
     "retry": "Retry",
-    "loadError": "Failed to load chart"
+    "loadError": "Failed to load chart",
+    "durationTrend": {
+      "title": "Duration trend",
+      "duration": "Duration",
+      "value": "{{duration, format_duration}}"
+    },
+    "retriesTrend": {
+      "title": "Retries trend",
+      "run": "Tests",
+      "retry": "Retries"
+    },
+    "categoriesTrend": {
+      "title": "Categories trend"
+    },
+    "runTrend": {
+      "empty": "There is nothing to show",
+      "tooltips": {
+        "current": "Latest report ({{timestamp, timestamp_long_no_seconds}})",
+        "history": "Report from {{timestamp, timestamp_long_no_seconds}}"
+      },
+      "ticks": {
+        "current": "Latest",
+        "history": "{{timestamp, timestamp_date}}"
+      }
+    }
   },
   "transitions": {
     "description": {

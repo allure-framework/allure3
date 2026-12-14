@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 
+import type { ReportTree } from "@allurereport/plugin-api";
 import { expect, test } from "@playwright/test";
 import { epic, feature, label, Stage, Status, story } from "allure-js-commons";
 
@@ -162,6 +163,19 @@ test.describe("resolutions from result", () => {
   test("should filter failed tab to unresolved failures", async ({ page }) => {
     await page.goto(bootstrap.url);
 
+    const results = page.getByTestId("nav-tab-results");
+    const categories = page.getByTestId("nav-tab-categories");
+    const failureColor = await page
+      .getByTestId("tab-failed")
+      .getByTestId("counter")
+      .evaluate((el) => getComputedStyle(el).backgroundColor);
+    await expect(results.getByTestId("counter")).toHaveText("2");
+    await expect(results.getByTestId("counter")).toHaveCSS("background-color", failureColor);
+    await expect(results).toHaveAccessibleDescription("Unresolved failures · 2 failed, 0 broken (7 total)");
+    await expect(categories.getByTestId("counter")).toHaveText("1");
+    await expect(categories.getByTestId("counter")).toHaveCSS("background-color", failureColor);
+    await expect(categories).toHaveAccessibleDescription("1 of 2 with unresolved failures");
+
     await expect(treePage.metadataFailedLocator).toContainText("2");
 
     await treePage.clickTreeTab("failed");
@@ -185,6 +199,26 @@ test.describe("resolutions from result", () => {
     await expect(treePage.getLeafByTitle(mutedKnownTestName)).not.toBeVisible();
     await expect(treePage.getLeafByTitle(activeMutedTestName)).not.toBeVisible();
     await expect(treePage.getLeafByTitle(outdatedMutedTestName)).not.toBeVisible();
+  });
+
+  test("opens every counted unresolved failure in reports without resolution buckets", async ({ page }) => {
+    let servedLegacyTree = false;
+    await page.route("**/widgets/*/tree.json*", async (route) => {
+      const response = await route.fetch();
+      const tree: ReportTree = await response.json();
+      for (const leaf of Object.values(tree.leavesById)) {
+        delete leaf.resolutionStatus;
+      }
+      servedLegacyTree = true;
+      await route.fulfill({ json: tree });
+    });
+    await page.goto(bootstrap.url);
+    await expect(page.getByTestId("tab-failed").getByTestId("counter")).toHaveText("2");
+    await treePage.clickTreeTab("failed");
+    await expect(treePage.leafLocator).toHaveCount(2);
+    await expect(treePage.getLeafByTitle(plainFailedTestName)).toBeVisible();
+    await expect(treePage.getLeafByTitle(outdatedMutedTestName)).toBeVisible();
+    expect(servedLegacyTree).toBe(true);
   });
 
   test("should show accepted resolution icon for known broken leaf", async ({ page }) => {

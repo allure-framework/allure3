@@ -3,10 +3,13 @@ import { randomUUID } from "node:crypto";
 import { defaultChartsConfig } from "@allurereport/charts-api";
 import {
   type AttachmentLink,
+  type AllureQualityGateResult,
   type EnvironmentIdentity,
   type EnvironmentItem,
   type HistoryTestResultUrlResolver,
+  type LabelMatcher,
   type MetricSample,
+  type MetricHierarchyNode,
   type ResolutionCategory,
   type Statistic,
   type TestEnvGroup,
@@ -51,7 +54,6 @@ import type {
   PluginContext,
   PluginGlobalError,
   PluginGlobals,
-  QualityGateValidationResult,
   ReportFiles,
   ResultFile,
   ReportResolutionCategories,
@@ -60,7 +62,6 @@ import type {
   TestResultRelatedData,
 } from "@allurereport/plugin-api";
 import {
-  collapseTreeGroups,
   createTreeByLabels,
   createTreeByLabelsAndTitlePath,
   createTreeByTitlePath,
@@ -73,6 +74,7 @@ import {
   copyReportStaticAssets,
   getReportStaticAsset,
   readReportStaticAssets,
+  selectReportStaticFiles,
 } from "@allurereport/plugin-api/static-assets";
 import { generateCharts, getPieChartValues } from "@allurereport/web-commons";
 import Handlebars from "handlebars";
@@ -159,7 +161,7 @@ export const generateTestResults = async (
   trs: TestResult[],
   options: {
     pluginId: string;
-    hideLabels?: readonly (string | RegExp)[];
+    hideLabels?: readonly LabelMatcher[];
     ideaLinks?: boolean | IdeaLinksOptions;
     related?: TestResultRelatedData;
     resolveHistoryUrl?: HistoryTestResultUrlResolver;
@@ -305,22 +307,6 @@ export const generateSearchIndex = async (
   await writer.writeWidget(filename, searchDocuments);
 };
 
-export const getRunSummary = (testResults: Pick<TestResult, "start" | "stop">[]): ReportRunSummary | undefined => {
-  let start = Infinity;
-  let stop = -Infinity;
-
-  for (const { start: s, stop: e } of testResults) {
-    if (typeof s === "number" && Number.isFinite(s) && typeof e === "number" && Number.isFinite(e)) {
-      start = Math.min(start, s);
-      stop = Math.max(stop, e);
-    }
-  }
-
-  return Number.isFinite(start) && Number.isFinite(stop)
-    ? { start, stop, duration: Math.max(0, stop - start) }
-    : undefined;
-};
-
 export const generateTree = async (
   writer: AwesomeDataWriter,
   treeFilename: string,
@@ -349,7 +335,13 @@ const generateTreeData = (
   if (labels.length === 0) {
     tree = buildTreeByTitlePath(visibleTests);
   } else if (appendTitlePath && labels.length) {
-    tree = buildTreeByLabelsAndTitlePathCombined(visibleTests, labels);
+    tree = createTreeByLabelsAndTitlePath<ReportTestResult, ReportTreeLeaf, ReportTreeGroup>(
+      visibleTests,
+      labels,
+      leafFactory,
+      undefined,
+      (group, leaf) => incrementStatistic(group.statistic, leaf.status),
+    );
   } else {
     tree = buildTreeByLabels(visibleTests, labels);
   }
@@ -453,20 +445,6 @@ const buildTreeByTitlePath = (tests: ReportTestResult[]): TreeData<ReportTreeLea
     groupsById: mergedGroupsById,
   };
 };
-
-const buildTreeByLabelsAndTitlePathCombined = (
-  tests: ReportTestResult[],
-  labels: string[],
-): TreeData<ReportTreeLeaf, ReportTreeGroup> =>
-  collapseTreeGroups(
-    createTreeByLabelsAndTitlePath<ReportTestResult, ReportTreeLeaf, ReportTreeGroup>(
-      tests,
-      labels,
-      leafFactory,
-      undefined,
-      (group: ReportTreeGroup, leaf: ReportTreeLeaf) => incrementStatistic(group.statistic, leaf.status),
-    ),
-  );
 
 const leafFactory = ({
   id,
@@ -744,11 +722,12 @@ export const generateGlobals = async (
   }
 
   await writer.writeWidget("globals.json", globals);
+  return globals;
 };
 
 export const generateQualityGateResults = async (
   writer: AwesomeDataWriter,
-  qualityGateResults: Record<string, QualityGateValidationResult[]> = {},
+  qualityGateResults: Record<string, AllureQualityGateResult[]> = {},
   options: {
     tests?: ReportTestResult[];
     labels?: string[];
@@ -761,7 +740,7 @@ export const generateQualityGateResults = async (
     Object.entries(qualityGateResults).map(([environment, results]) => [
       environment,
       results.map((result) => {
-        const relatedTests = [...new Set(result.testResults ?? [])]
+        const relatedTests = [...new Set(result.details?.testResults ?? [])]
           .map((testResultId) => testsById.get(testResultId))
           .filter((test): test is ReportTestResult => Boolean(test));
 
@@ -786,6 +765,7 @@ export const generateStaticFiles = async (
     allureVersion: string;
     reportFiles: ReportFiles;
     reportDataFiles: ReportFile[];
+    requiredAssetFeatures?: readonly string[];
     reportUuid: string;
     reportName: string;
     overviewHref?: string;
@@ -819,6 +799,7 @@ export const generateStaticFiles = async (
   } = payload;
   const staticAssets = await readReportStaticAssets(reportStaticArchive);
   const { manifest } = staticAssets;
+  const selectedFiles = selectReportStaticFiles(staticAssets, payload.requiredAssetFeatures);
   const headTags: string[] = [];
   const bodyTags: string[] = [];
   const sections: string[] = payload.sections?.length ? payload.sections : ["charts", "timeline"];
@@ -826,6 +807,7 @@ export const generateStaticFiles = async (
   if (!payload.singleFile) {
     for (const key in manifest) {
       const fileName = manifest[key];
+      if (!selectedFiles.has(fileName)) continue;
 
       if (key.includes(".woff")) {
         headTags.push(createFontLinkTag(fileName));
@@ -840,7 +822,7 @@ export const generateStaticFiles = async (
       }
     }
 
-    await copyReportStaticAssets(staticAssets, reportFiles);
+    await copyReportStaticAssets({ ...staticAssets, files: selectedFiles }, reportFiles);
   } else {
     const mainJs = manifest["main.js"];
     const mainCss = manifest["main.css"];
@@ -851,7 +833,7 @@ export const generateStaticFiles = async (
       headTags.push(createStylesLinkTag(`data:text/css;base64,${mainCssContent.toString("base64")}`));
     }
 
-    bodyTags.push(createSingleFileScripts(staticAssets.files, mainJs));
+    bodyTags.push(createSingleFileScripts(selectedFiles, mainJs));
   }
 
   const now = Date.now();
@@ -912,7 +894,14 @@ export const generateAllCharts = async (
 ): Promise<void> => {
   const { charts = defaultChartsConfig, filter } = options;
 
-  const generatedChartsData = await generateCharts(charts, store, context.reportName, randomUUID, filter);
+  const generatedChartsData = await generateCharts(
+    charts,
+    store,
+    context.reportName,
+    randomUUID,
+    filter,
+    context.categories,
+  );
 
   if (Object.keys(generatedChartsData.general).length > 0) {
     await writer.writeWidget("charts.json", generatedChartsData);
@@ -921,6 +910,7 @@ export const generateAllCharts = async (
 
 export type AwesomeMetricsWidget = {
   current: MetricSample[];
+  hierarchy?: readonly MetricHierarchyNode[];
   history: {
     uuid: string;
     name: string;
@@ -934,6 +924,7 @@ export const generateMetricsWidget = async (
   writer: AwesomeDataWriter,
   store: AllureStore,
   reportUuid: string,
+  hierarchy?: readonly MetricHierarchyNode[],
 ): Promise<boolean> => {
   const current = await store.allMetrics();
 
@@ -954,6 +945,7 @@ export const generateMetricsWidget = async (
   await writer.writeWidget("metrics.json", {
     current,
     history,
+    ...(hierarchy?.length ? { hierarchy } : {}),
   } satisfies AwesomeMetricsWidget);
   return true;
 };

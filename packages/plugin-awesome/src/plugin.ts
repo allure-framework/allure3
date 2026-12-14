@@ -1,3 +1,4 @@
+import { defaultChartsConfig } from "@allurereport/charts-api";
 import {
   incrementStatistic,
   hasRetriesStatusChange,
@@ -14,16 +15,19 @@ import {
   type ReportExecutorInfo,
   type ReportRunSummary,
   type Plugin,
+  type PluginExpressionFields,
   type PluginContext,
   type PluginSummary,
   createPluginSummary,
+  generateTimeline,
+  getRunSummary,
 } from "@allurereport/plugin-api";
 import { preciseTreeLabels } from "@allurereport/plugin-api";
 import { generateHistoryDataPoints } from "@allurereport/plugin-api/internal/report";
-import { validateChartsOptions } from "@allurereport/web-commons";
+import { collectChartAssetFeatures, validateChartsOptions } from "@allurereport/web-commons";
 
+import { collectViewerAssetFeatures } from "./assetRequirements.js";
 import { applyCategoriesToTestResults, generateCategories } from "./categories.js";
-import { generateTimeline } from "./generateTimeline.js";
 import {
   generateAllCharts,
   generateAttachmentsFiles,
@@ -43,7 +47,6 @@ import {
   generateTree,
   generateTreeFilters,
   generateVariables,
-  getRunSummary,
 } from "./generators.js";
 import type { AwesomePluginOptions } from "./model.js";
 import { type AwesomeDataWriter, InMemoryReportDataWriter, ReportFileDataWriter } from "./writer.js";
@@ -103,11 +106,6 @@ const statisticByTestResults = (
 
 type PluginPerformance = {
   measure<T>(name: string, fn: () => Promise<T>): Promise<T>;
-  count(
-    name: string,
-    value?: number,
-    metadata?: { title: string; unit: string; group: string; groupTitle: string; better: "neutral" },
-  ): void;
 };
 
 type PerfAwarePluginContext = PluginContext & {
@@ -115,6 +113,15 @@ type PerfAwarePluginContext = PluginContext & {
 };
 
 export class AwesomePlugin implements Plugin {
+  static readonly configExpressions = {
+    filter: "testFilter",
+    reportName: "name",
+    charts: { items: { title: "name" } },
+  } as const satisfies PluginExpressionFields;
+
+  // Updating runs retain all assets through done; only start resets this policy.
+  #retainAllAssets = false;
+
   #writer: AwesomeDataWriter | undefined;
 
   constructor(readonly options: AwesomePluginOptions = {}) {
@@ -174,29 +181,6 @@ export class AwesomePlugin implements Plugin {
         qualityGateResults: await store.qualityGateResultsByEnvironmentId(),
       };
     });
-    if (perf && attachments.length > 0) {
-      perf.count("attachments.count", attachments.length, {
-        title: "Attachments",
-        unit: "attachments",
-        group: "workload",
-        groupTitle: "Workload",
-        better: "neutral",
-      });
-      perf.count(
-        "attachmentBytes",
-        attachments.reduce(
-          (total, attachment) => total + ("contentLength" in attachment ? (attachment.contentLength ?? 0) : 0),
-          0,
-        ),
-        {
-          title: "Attachment bytes",
-          unit: "bytes",
-          group: "workload",
-          groupTitle: "Workload",
-          better: "neutral",
-        },
-      );
-    }
     const envIdByTrId = new Map<string, string>();
 
     await measure("environmentMap", async () => {
@@ -273,7 +257,7 @@ export class AwesomePlugin implements Plugin {
       }
     }
     await measure("charts", () => generateAllCharts(this.#writer!, store, this.options, context));
-    const hasMetrics = await generateMetricsWidget(this.#writer!, store, context.reportUuid);
+    const hasMetrics = await generateMetricsWidget(this.#writer!, store, context.reportUuid, context.metricHierarchy);
 
     const convertedTrs = await measure("convert", () =>
       generateTestResults(this.#writer!, store, allTrs, {
@@ -285,15 +269,6 @@ export class AwesomePlugin implements Plugin {
         resolutionEvaluatedAt,
       }),
     );
-    if (perf) {
-      perf.count("convertedTestResults.count", convertedTrs.length, {
-        title: "Converted test results",
-        unit: "test results",
-        group: "workload",
-        groupTitle: "Workload",
-        better: "neutral",
-      });
-    }
 
     await measure("categories", async () => {
       applyCategoriesToTestResults(convertedTrs, categories);
@@ -310,13 +285,13 @@ export class AwesomePlugin implements Plugin {
     const hasGroupBy = groupBy.length > 0;
 
     await measure("timeline", () =>
-      generateTimeline(
-        this.#writer!,
-        allTrs,
-        this.options,
-        envIdByTrId,
-        new Map(environments.map(({ id, name }) => [id, name])),
-      ),
+      generateTimeline(this.#writer!, allTrs, {
+        minDuration: this.options.timeline?.minDuration,
+        environments: {
+          idByTrId: envIdByTrId,
+          nameById: new Map(environments.map(({ id, name }) => [id, name])),
+        },
+      }),
     );
 
     const treeLabels = hasGroupBy
@@ -398,7 +373,7 @@ export class AwesomePlugin implements Plugin {
       labels: treeLabels,
       appendTitlePath,
     });
-    await measure("globals", () =>
+    const globals = await measure("globals", () =>
       generateGlobals(this.#writer!, {
         globalAttachments,
         globalAttachmentsByEnv,
@@ -409,18 +384,18 @@ export class AwesomePlugin implements Plugin {
       }),
     );
 
-    const reportDataFiles = !singleFile
-      ? []
-      : perf
-        ? await perf.measure("singleFileReportFiles", async () =>
-            (this.#writer as InMemoryReportDataWriter).reportFiles(),
-          )
-        : (this.#writer as InMemoryReportDataWriter).reportFiles();
+    const reportDataFiles = singleFile
+      ? await measure("singleFileReportFiles", () => (this.#writer as InMemoryReportDataWriter).reportFiles())
+      : [];
 
     const configuredSections = this.options.sections ?? ["charts", "timeline"];
     const sections = hasMetrics
       ? [...new Set([...configuredSections, "metrics"])]
       : configuredSections.filter((section) => section !== "metrics");
+
+    const chartFeatures = !this.#retainAllAssets
+      ? collectChartAssetFeatures(this.options.charts ?? defaultChartsConfig)
+      : undefined;
 
     await measure("staticFiles", () =>
       generateStaticFiles({
@@ -438,11 +413,19 @@ export class AwesomePlugin implements Plugin {
         runSummary,
         runSummaryByEnv,
         reportDataFiles,
+        requiredAssetFeatures: chartFeatures
+          ? [
+              ...chartFeatures,
+              ...(hasMetrics ? ["chart-metrics-timeline"] : []),
+              ...collectViewerAssetFeatures(convertedTrs, attachments, globals),
+            ]
+          : undefined,
       }),
     );
   };
 
   start = async (context: PluginContext) => {
+    this.#retainAllAssets = context.realTime === true;
     const { singleFile } = this.options;
 
     if (singleFile) {
@@ -456,6 +439,7 @@ export class AwesomePlugin implements Plugin {
   };
 
   update = async (context: PluginContext, store: AllureStore) => {
+    this.#retainAllAssets = true;
     await this.#generateAfterStart(context, store);
   };
 

@@ -1,7 +1,7 @@
 import * as console from "node:console";
 import { randomUUID } from "node:crypto";
 
-import { type AllureCheckResult, type AllurePerformanceResult, notNull } from "@allurereport/core-api";
+import { type AllureMetricResult, ExpressionError, normalizeQualityGateResult, notNull } from "@allurereport/core-api";
 import type {
   RawGlobalAttachment,
   RawGlobalError,
@@ -131,11 +131,24 @@ const isAllure2AttachmentFileName = (fileName: string): boolean => {
   return suffix === "" || suffix.startsWith(".");
 };
 
+const QUALITY_GATE_RESULT_FILE_SUFFIX = "-quality-gate.json";
+
+/**
+ * @deprecated Kept only for reading AllureCheckResult files created before unified quality gate results.
+ */
+const LEGACY_CHECK_RESULT_FILE_SUFFIX = "-check.json";
+
+const isQualityGateResultFileName = (fileName: string): boolean =>
+  fileName.endsWith(QUALITY_GATE_RESULT_FILE_SUFFIX) || fileName.endsWith(LEGACY_CHECK_RESULT_FILE_SUFFIX);
+
+// Keep reading the deprecated -perf.json and performance.json result formats.
+const isMetricResultFile = (fileName: string): boolean =>
+  fileName.endsWith("-metric.json") || fileName.endsWith("-perf.json") || fileName === "performance.json";
+
 const matchesAllure2File = (fileName: string): boolean => {
+  if (isQualityGateResultFileName(fileName)) return true;
   if (fileName.endsWith("-result.json")) return true;
-  if (fileName.endsWith("-check.json")) return true;
-  if (fileName.endsWith("-perf.json")) return true;
-  if (fileName === "performance.json") return true;
+  if (isMetricResultFile(fileName)) return true;
   if (fileName.endsWith("-container.json")) return true;
   if (fileName.endsWith("-globals.json")) return true;
   if (isAllure2AttachmentFileName(fileName)) return true;
@@ -152,12 +165,17 @@ export const allure2: ResultsReader = {
   read: async (visitor, data) => {
     const originalFileName = data.getOriginalFileName();
 
-    if (originalFileName.endsWith("-check.json")) {
+    if (isQualityGateResultFileName(originalFileName)) {
       try {
         const parsed = await data.asJson<unknown>();
 
         if (parsed && isStringAnyRecord(parsed)) {
-          await processCheckResult(visitor, parsed, originalFileName);
+          await processQualityGateResult(
+            visitor,
+            parsed,
+            originalFileName,
+            originalFileName.endsWith(LEGACY_CHECK_RESULT_FILE_SUFFIX),
+          );
         }
 
         return true;
@@ -167,7 +185,7 @@ export const allure2: ResultsReader = {
       }
     }
 
-    if (originalFileName.endsWith("-perf.json") || originalFileName === "performance.json") {
+    if (isMetricResultFile(originalFileName)) {
       try {
         const results = await data.asJson<unknown>();
 
@@ -175,7 +193,7 @@ export const allure2: ResultsReader = {
           return false;
         }
 
-        await visitor.visitMetrics(results as AllurePerformanceResult[], { readerId, metadata: { originalFileName } });
+        await visitor.visitMetrics(results as AllureMetricResult[], { readerId, metadata: { originalFileName } });
 
         return true;
       } catch (e) {
@@ -194,6 +212,9 @@ export const allure2: ResultsReader = {
 
         return true;
       } catch (e) {
+        if (e instanceof ExpressionError) {
+          throw e;
+        }
         console.error("error parsing", originalFileName, e);
         return false;
       }
@@ -349,6 +370,10 @@ const processTestResult = async (visitor: ResultsVisitor, result: Partial<TestRe
 
     description: ensureString(result.description),
     descriptionHtml: ensureString(result.descriptionHtml),
+    precondition: ensureString(result.precondition),
+    preconditionHtml: ensureString(result.preconditionHtml),
+    expectedResult: ensureString(result.expectedResult),
+    expectedResultHtml: ensureString(result.expectedResultHtml),
 
     status: convertStatus(result.status),
     message,
@@ -379,30 +404,19 @@ const processTestResult = async (visitor: ResultsVisitor, result: Partial<TestRe
   });
 };
 
-const processCheckResult = async (
+const processQualityGateResult = async (
   visitor: ResultsVisitor,
-  result: Partial<AllureCheckResult>,
+  result: Record<string, any>,
   originalFileName: string,
+  legacy: boolean,
 ) => {
-  const tags = Array.isArray(result.tags) ? result.tags.map((tag) => ensureString(tag)).filter(notNull) : [];
-  const details: Record<string, any> = isStringAnyRecord(result.details) ? result.details : {};
-  const message = ensureString(details.message);
-  const error = ensureString(details.error);
+  const normalizedResult = normalizeQualityGateResult(result, {
+    ...(legacy ? { legacyCheckFallbackKey: originalFileName.replace(/-check\.json$/, "") } : {}),
+  });
 
-  await visitor.visitCheckResult(
-    {
-      id: ensureString(result.id, ""),
-      name: ensureString(result.name, originalFileName.replace(/-check\.json$/, "")),
-      status: convertCheckStatus(result.status),
-      ...(tags.length ? { tags } : {}),
-      details: {
-        command: ensureString(details.command, ""),
-        ...(message ? { message } : {}),
-        ...(error ? { error } : {}),
-      },
-    },
-    { readerId, metadata: { originalFileName } },
-  );
+  if (normalizedResult) {
+    await visitor.visitQualityGateResult(normalizedResult, { readerId, metadata: { originalFileName } });
+  }
 };
 
 const processExecutor = async (visitor: ResultsVisitor, result: Partial<ExecutorInfo>) => {
@@ -547,10 +561,6 @@ const processGlobals = async (visitor: ResultsVisitor, globals: Globals) => {
   );
 };
 
-const convertCheckStatus = (status: unknown): AllureCheckResult["status"] => {
-  return status === "passed" ? "passed" : "failed";
-};
-
 const convertStatus = (status: Status | string | null | undefined): RawTestStatus => {
   switch ((status ?? "unknown").toLowerCase()) {
     case "failed":
@@ -652,7 +662,7 @@ const convertGlobalError = ({ environment, ...error }: GlobalStatusDetails): Raw
 const convertLabel = ({ name, value }: Label): RawTestLabel => {
   return {
     name: ensureString(name),
-    value: ensureString(value),
+    ...(value === undefined || value === null ? {} : { value: String(value) }),
   };
 };
 

@@ -1,17 +1,24 @@
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { constants, existsSync } from "node:fs";
+import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import process from "node:process";
+import { dirname, join, resolve } from "node:path";
 
 import { Logger } from "@allurereport/cli-commons";
 import {
   AllureReport,
+  isFileNotFoundError,
   QualityGateState,
   filterFailedQualityGateResults,
   stringifyQualityGateResults,
 } from "@allurereport/core";
-import { createTestPlan, formatDuration, type TestResult } from "@allurereport/core-api";
+import {
+  ExpressionError,
+  createTestPlan,
+  formatDuration,
+  type AllureQualityGateResult,
+  type TestResult,
+} from "@allurereport/core-api";
 import type { Watcher } from "@allurereport/directory-watcher";
 import {
   allureResultsDirectoriesWatcher,
@@ -19,21 +26,24 @@ import {
   newFilesInDirectoryWatcher,
 } from "@allurereport/directory-watcher";
 import { formatProcessLogAttachmentName } from "@allurereport/plugin-agent";
-import type { ExitCode, QualityGateValidationResult } from "@allurereport/plugin-api";
+import type { ExitCode } from "@allurereport/plugin-api";
 import { BufferResultFile, PathResultFile } from "@allurereport/reader-api";
 import { KnownError } from "@allurereport/service";
 
 import { runProcess, terminationOf } from "../../utils/index.js";
 import { logError } from "../../utils/logs.js";
-import { stopProcessTree } from "../../utils/process.js";
+import { supervisorDiagnosticsEnabled } from "../../utils/supervisor/diagnostics.js";
+import { ProcessSupervisor } from "../../utils/supervisor/index.js";
+import { createLiveIngestionFailureHandler } from "./liveIngestionFailure.js";
 import { allureResultsDirectoriesGlobWatcher } from "./resultsDiscovery.js";
 
 export type TestProcessResult = {
   code: number | null;
   stdout: string;
   stderr: string;
-  qualityGateResults: QualityGateValidationResult[];
+  qualityGateResults: AllureQualityGateResult[];
   fastFailed: boolean;
+  interrupted?: boolean;
 };
 
 export type RunLogsMode = "pipe" | "inherit" | "ignore";
@@ -46,6 +56,12 @@ type RunAttempt = {
 const runLogger = new Logger("AllureRun");
 const qualityGateLogger = new Logger("QualityGate");
 const rerunLogger = new Logger("AllureRerun");
+
+const logRunDiagnostic = (message: string) => {
+  if (supervisorDiagnosticsEnabled()) {
+    runLogger.debug(message);
+  }
+};
 
 export const executeNestedAllureCommand = async (params: {
   command: string;
@@ -107,199 +123,225 @@ export const runTests = async (params: {
     attempt = { current: 1, total: 1 },
     resultsPatterns = [],
   } = params;
+  const failureHandler = createLiveIngestionFailureHandler();
   let testProcessStarted = false;
+  let qualityGateUnsub: ReturnType<typeof allureReport.realtimeSubscriber.onTestResults> | undefined;
+  let qualityGateResults: AllureQualityGateResult[] = [];
+  let fastFailTriggered = false;
+  let supervisor!: ProcessSupervisor;
+  let code!: number | null;
+  const errors: unknown[] = [];
   const allureResultsWatchers: Map<string, Watcher> = new Map();
   const processWatcher = delayedFileProcessingWatcher(
     async (path) => {
-      await allureReport.readResult(new PathResultFile(path));
+      await failureHandler.read(() => allureReport.readResult(new PathResultFile(path)));
     },
     {
       indexDelay: 200,
       minProcessingDelay: 1_000,
     },
   );
-  const allureResultsWatch = attachResultsDirectoryWatchers({
-    cwd,
-    resultsPatterns,
-    onUpdate: async (newAllureResults, deletedAllureResults) => {
-      for (const delAr of deletedAllureResults) {
-        const watcher = allureResultsWatchers.get(delAr);
+  let allureResultsWatch: Watcher | undefined;
 
-        if (watcher) {
-          await watcher.abort();
+  try {
+    allureResultsWatch = attachResultsDirectoryWatchers({
+      cwd,
+      resultsPatterns,
+      onUpdate: async (newAllureResults, deletedAllureResults) => {
+        for (const delAr of deletedAllureResults) {
+          const watcher = allureResultsWatchers.get(delAr);
+
+          if (watcher) {
+            await watcher.abort();
+          }
+
+          allureResultsWatchers.delete(delAr);
         }
 
-        allureResultsWatchers.delete(delAr);
-      }
+        for (const newAr of newAllureResults) {
+          if (allureResultsWatchers.has(newAr)) {
+            continue;
+          }
 
-      for (const newAr of newAllureResults) {
-        if (allureResultsWatchers.has(newAr)) {
-          continue;
+          const watcher = newFilesInDirectoryWatcher(
+            newAr,
+            async (path) => {
+              await processWatcher.addFile(path);
+            },
+            {
+              // the initial scan is preformed before we start the test process.
+              // all the watchers created before the test process
+              // should ignore initial results.
+              ignoreInitial: !testProcessStarted,
+              indexDelay: 300,
+            },
+          );
+
+          allureResultsWatchers.set(newAr, watcher);
+
+          await watcher.initialScan();
         }
+      },
+    });
 
-        const watcher = newFilesInDirectoryWatcher(
-          newAr,
-          async (path) => {
-            await processWatcher.addFile(path);
-          },
-          {
-            // the initial scan is preformed before we start the test process.
-            // all the watchers created before the test process
-            // should ignore initial results.
-            ignoreInitial: !testProcessStarted,
-            indexDelay: 300,
-          },
-        );
+    await allureResultsWatch.initialScan();
 
-        allureResultsWatchers.set(newAr, watcher);
+    supervisor = new ProcessSupervisor(command, {
+      logger: runLogger,
+      arguments: commandArgs,
+      workingDirectory: cwd,
+      environmentVariables,
+      outputMode: logs,
+      silent,
+      outputEncoding: "utf-8",
+    });
 
-        await watcher.initialScan();
+    testProcessStarted = true;
+
+    const beforeProcess = Date.now();
+    const commandLine = [command, ...commandArgs].join(" ");
+    const rerunsEnabled = attempt.total > 1;
+
+    if (logProcessExit) {
+      if (rerunsEnabled) {
+        runLogger.info(`Attempt ${attempt.current}/${attempt.total} started: ${commandLine}`);
+      } else {
+        runLogger.info(`Running: ${commandLine}`);
       }
-    },
-  });
-
-  await allureResultsWatch.initialScan();
-
-  testProcessStarted = true;
-
-  const beforeProcess = Date.now();
-  const commandLine = [command, ...commandArgs].join(" ");
-  const rerunsEnabled = attempt.total > 1;
-
-  if (logProcessExit) {
-    if (rerunsEnabled) {
-      runLogger.info(`Attempt ${attempt.current}/${attempt.total} started: ${commandLine}`);
-    } else {
-      runLogger.info(`Running: ${commandLine}`);
     }
-  }
 
-  const testProcess = runProcess({
-    command,
-    commandArgs,
-    cwd,
-    environmentVariables,
-    logs,
-  });
+    await supervisor.start();
 
-  const qualityGateState = new QualityGateState();
-  let qualityGateUnsub: ReturnType<typeof allureReport.realtimeSubscriber.onTestResults> | undefined;
-  let qualityGateResults: QualityGateValidationResult[] = [];
-  let fastFailTriggered = false;
-  let testProcessStdout = "";
-  let testProcessStderr = "";
+    const qualityGateState = new QualityGateState();
 
-  if (withQualityGate) {
-    qualityGateUnsub = allureReport.realtimeSubscriber.onTestResults(async (testResults) => {
-      if (fastFailTriggered) {
-        return;
-      }
-
-      const trs = await Promise.all(testResults.map((tr) => allureReport.store.testResultById(tr)));
-      const filteredTrs = trs.filter((tr) => tr !== undefined);
-
-      if (!filteredTrs.length) {
-        return;
-      }
-
-      const { results, fastFailed } = await allureReport.validate({
-        trs: filteredTrs,
-        state: qualityGateState,
-        environment,
-      });
-
-      // process only fast-failed checks here
-      if (!fastFailed) {
-        return;
-      }
-
-      qualityGateUnsub?.();
-
-      fastFailTriggered = true;
-      qualityGateResults = results;
-      qualityGateUnsub = undefined;
-
-      const failedRules = filterFailedQualityGateResults(results).map(({ rule }) => rule);
-      const failedRulesMessage = failedRules.length > 0 ? `: ${failedRules.join(", ")}` : "";
-      const stopTarget = rerunsEnabled ? `attempt ${attempt.current}/${attempt.total}` : "test process";
-
-      qualityGateLogger.info(`Fast-fail triggered${failedRulesMessage}; stopping ${stopTarget}`);
-
-      try {
-        await stopProcessTree(testProcess.pid!);
-      } catch (err) {
-        if ((err as Error).message.includes("kill ESRCH")) {
+    if (withQualityGate) {
+      qualityGateUnsub = allureReport.realtimeSubscriber.onTestResults(async (testResults) => {
+        if (fastFailTriggered) {
           return;
         }
 
-        throw err;
-      }
-    });
-  }
+        const trs = await Promise.all(testResults.map((tr) => allureReport.store.testResultById(tr)));
+        const filteredTrs = trs.filter((tr) => tr !== undefined);
 
-  if (logs === "pipe") {
-    testProcess.stdout?.setEncoding("utf8").on?.("data", (data: string) => {
-      testProcessStdout += data;
+        if (!filteredTrs.length) {
+          return;
+        }
 
-      if (silent) {
-        return;
-      }
+        const { results, fastFailed } = await allureReport.validate({
+          trs: filteredTrs,
+          state: qualityGateState,
+          environment,
+        });
 
-      process.stdout.write(data);
-    });
-    testProcess.stderr?.setEncoding("utf8").on?.("data", async (data: string) => {
-      testProcessStderr += data;
+        // process only fast-failed checks here
+        if (!fastFailed) {
+          return;
+        }
 
-      if (silent) {
-        return;
-      }
+        qualityGateUnsub?.();
 
-      process.stderr.write(data);
-    });
-  }
+        fastFailTriggered = true;
+        qualityGateResults = results;
+        qualityGateUnsub = undefined;
 
-  const code = await terminationOf(testProcess);
-  const afterProcess = Date.now();
+        const failedRules = filterFailedQualityGateResults(results).map(({ key }) => key);
+        const failedRulesMessage = failedRules.length > 0 ? `: ${failedRules.join(", ")}` : "";
+        const stopTarget = rerunsEnabled ? `attempt ${attempt.current}/${attempt.total}` : "test process";
 
-  if (logProcessExit && rerunsEnabled) {
-    const duration = formatDuration(afterProcess - beforeProcess);
+        qualityGateLogger.info(`Fast-fail triggered${failedRulesMessage}; stopping ${stopTarget}`);
 
-    if (fastFailTriggered) {
-      runLogger.info(`Attempt ${attempt.current}/${attempt.total} stopped by Quality Gate after ${duration}`);
-    } else if (code !== null) {
-      runLogger.info(`Attempt ${attempt.current}/${attempt.total} finished with code ${code} after ${duration}`);
-    } else {
-      runLogger.warn(`Attempt ${attempt.current}/${attempt.total} terminated after ${duration}`);
+        await supervisor.stop({ escalate: true });
+      });
     }
+
+    const outcome = await Promise.race([supervisor.exitCode, failureHandler.failed]);
+    if (outcome instanceof ExpressionError) {
+      await supervisor
+        .stop({ escalate: true })
+        .catch((error) => logError("Failed to stop the test process after an expression failure", error));
+    }
+
+    code = outcome instanceof ExpressionError ? null : outcome;
+    logRunDiagnostic(`supervisor exitCode resolved: code=${code}`);
+    const afterProcess = Date.now();
+
+    if (supervisor.interrupted) {
+      allureReport.realtimeDispatcher.sendGlobalError({
+        environment,
+        message:
+          supervisor.interrupted == "stopped"
+            ? "The test run was interrupted. Some tests may not have run."
+            : "The test run was forcibly terminated. Some tests may not have run, and teardown hooks " +
+              "or fixture cleanup may not have completed.",
+      });
+    }
+
+    if (logProcessExit && rerunsEnabled) {
+      const duration = formatDuration(afterProcess - beforeProcess);
+
+      if (fastFailTriggered) {
+        runLogger.info(`Attempt ${attempt.current}/${attempt.total} stopped by Quality Gate after ${duration}`);
+      } else if (code !== null) {
+        runLogger.info(`Attempt ${attempt.current}/${attempt.total} finished with code ${code} after ${duration}`);
+      } else {
+        runLogger.warn(`Attempt ${attempt.current}/${attempt.total} terminated after ${duration}`);
+      }
+    }
+  } catch (error) {
+    errors.push(error);
+  } finally {
+    const cleanup = async (action: () => unknown) => {
+      try {
+        await action();
+      } catch (error) {
+        errors.push(error);
+      }
+    };
+
+    // Stop discovery before draining directory watchers and queued result files.
+    logRunDiagnostic("stopping results discovery");
+    await cleanup(() => allureResultsWatch?.abort());
+    logRunDiagnostic(`draining results directory watchers: count=${allureResultsWatchers.size}`);
+    for (const watcher of allureResultsWatchers.values()) {
+      await cleanup(() => watcher.abort());
+    }
+    allureResultsWatchers.clear();
+    logRunDiagnostic("draining result file processing");
+    await cleanup(() => processWatcher.abort());
+    await cleanup(() => qualityGateUnsub?.());
+
+    const error = failureHandler.getError();
+    if (error) {
+      errors.push(error);
+    }
+    logRunDiagnostic("results watcher cleanup complete");
   }
 
-  await allureResultsWatch.abort();
-
-  for (const [ar, watcher] of allureResultsWatchers) {
-    await watcher.abort();
-
-    allureResultsWatchers.delete(ar);
+  if (errors.length) {
+    throw errors.length === 1
+      ? errors[0]
+      : new AggregateError(
+          errors,
+          `Multiple errors occurred during test execution or cleanup. First error: ${String(errors[0])}`,
+        );
   }
-
-  await processWatcher.abort();
-
-  qualityGateUnsub?.();
 
   return {
     code,
-    stdout: testProcessStdout,
-    stderr: testProcessStderr,
+    stdout: await supervisor.stdout,
+    stderr: await supervisor.stderr,
     qualityGateResults,
     fastFailed: fastFailTriggered,
+    interrupted: supervisor.interrupted !== undefined,
   };
 };
 
 const relatedQualityGateTestResults = async (
   allureReport: AllureReport,
-  qualityGateResults: QualityGateValidationResult[],
+  qualityGateResults: AllureQualityGateResult[],
 ): Promise<TestResult[]> => {
   const testResultIds = new Set(
-    filterFailedQualityGateResults(qualityGateResults).flatMap(({ testResults }) => testResults),
+    filterFailedQualityGateResults(qualityGateResults).flatMap(({ details }) => details?.testResults ?? []),
   );
   const testResults = await Promise.all([...testResultIds].map((id) => allureReport.store.testResultById(id)));
 
@@ -348,6 +390,37 @@ const publishProcessGlobals = (params: {
   }
 };
 
+const preserveAttachments = async (allureReport: AllureReport, directory: string) => {
+  const preservedAttachments = new Map<PathResultFile, string>();
+
+  for (const attachment of await allureReport.store.allAttachments()) {
+    const content = await allureReport.store.attachmentContentById(attachment.id);
+
+    if (
+      !(content instanceof PathResultFile) ||
+      dirname(content.path) === directory ||
+      preservedAttachments.has(content)
+    ) {
+      continue;
+    }
+
+    const path = join(directory, randomUUID());
+
+    try {
+      await copyFile(content.path, path, constants.COPYFILE_FICLONE);
+    } catch (error) {
+      if (isFileNotFoundError(error)) {
+        continue;
+      }
+      throw error;
+    }
+
+    preservedAttachments.set(content, path);
+  }
+
+  return preservedAttachments;
+};
+
 export const executeAllureRun = async (params: {
   allureReport: AllureReport;
   cwd: string;
@@ -389,8 +462,9 @@ export const executeAllureRun = async (params: {
     original: 0,
     actual: undefined,
   };
-  let qualityGateResults: QualityGateValidationResult[] = [];
+  let qualityGateResults: AllureQualityGateResult[] = [];
   let testProcessResult: TestProcessResult | null = null;
+  let attachmentsDirectory: string | undefined;
 
   try {
     testProcessResult = await runTests({
@@ -429,7 +503,7 @@ export const executeAllureRun = async (params: {
       });
     }
 
-    for (let rerun = 0; rerun < maxRerun && testProcessResult; rerun++) {
+    for (let rerun = 0; rerun < maxRerun && testProcessResult && !testProcessResult.interrupted; rerun++) {
       const nextAttempt: RunAttempt = {
         current: rerun + 2,
         total: totalAttempts,
@@ -483,6 +557,9 @@ export const executeAllureRun = async (params: {
         });
       }
 
+      // The replayed command may clean results from earlier attempts.
+      attachmentsDirectory ??= await mkdtemp(join(tmpdir(), "allure-run-attachments-"));
+      const preservedAttachments = await preserveAttachments(allureReport, attachmentsDirectory);
       const tmpDir = fullRerun ? undefined : await mkdtemp(join(tmpdir(), "allure-run-"));
       const testPlanPath = tmpDir ? resolve(tmpDir, `${rerun}-testplan.json`) : undefined;
 
@@ -513,6 +590,12 @@ export const executeAllureRun = async (params: {
           resultsPatterns,
         });
       } finally {
+        for (const [content, path] of preservedAttachments) {
+          if (!existsSync(content.path)) {
+            content.path = path;
+          }
+        }
+
         if (tmpDir) {
           await rm(tmpDir, { recursive: true, force: true });
         }
@@ -568,7 +651,10 @@ export const executeAllureRun = async (params: {
 
     globalExitCode.original = testProcessResult?.code ?? -1;
 
-    if (withQualityGate) {
+    if (testProcessResult?.interrupted) {
+      const { code } = testProcessResult;
+      globalExitCode.actual = code !== null && code !== 0 ? code : 1;
+    } else if (withQualityGate) {
       globalExitCode.actual = filterFailedQualityGateResults(qualityGateResults).length > 0 ? 1 : 0;
     }
   } catch (error) {
@@ -607,7 +693,27 @@ export const executeAllureRun = async (params: {
 
   allureReport.realtimeDispatcher.sendGlobalExitCode(globalExitCode);
 
-  await allureReport.done();
+  logRunDiagnostic("finalizing report");
+
+  try {
+    await allureReport.done();
+  } catch (error) {
+    // an unexpected failure keeps propagating, so the command cleans up and fails as before
+    if (!(error instanceof KnownError)) {
+      throw error;
+    }
+
+    // e.g. a plugin failed the report generation on purpose, such as a metrics push with `failOnPushError`;
+    // the same precedence as the store uses for the report: a non-zero code (e.g. 130 on interruption) is kept
+    globalExitCode.actual ||= 1;
+    runLogger.error(error.message);
+  } finally {
+    if (attachmentsDirectory) {
+      await rm(attachmentsDirectory, { recursive: true, force: true });
+    }
+  }
+
+  logRunDiagnostic("report finalization complete");
 
   return {
     globalExitCode,

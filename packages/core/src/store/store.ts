@@ -2,14 +2,17 @@ import { extname } from "node:path";
 
 /* eslint max-lines: off */
 import {
-  type AllureCheckResult,
   type AllureHistory,
-  type AllurePerformanceResult,
+  type AllureMetricResult,
+  type AllureQualityGateResult,
   type AttachmentLink,
   type AttachmentLinkLinked,
   type DefaultLabelsConfig,
   DEFAULT_ENVIRONMENT,
+  ExpressionError,
   DEFAULT_ENVIRONMENT_IDENTITY,
+  UNRESOLVED_ENVIRONMENT,
+  type DynamicEnvironmentResolver,
   type EnvironmentIdentity,
   type EnvironmentsConfig,
   type FlakyDetectionConfig,
@@ -19,7 +22,7 @@ import {
   type ResolutionIssue,
   type ResolutionsConfig,
   type MetricSample,
-  type PerformanceConfig,
+  type MetricsConfig,
   type ReportVariables,
   type Statistic,
   type TestCase,
@@ -42,6 +45,7 @@ import {
   ordinal,
   reverse,
   resolveMetricSamples,
+  validateMetricsConfig,
   validateEnvironmentId,
   validateEnvironmentName,
 } from "@allurereport/core-api";
@@ -50,7 +54,6 @@ import {
   type AllureStoreDump,
   type ExitCode,
   type PluginGlobalError,
-  type QualityGateValidationResult,
   type RealtimeEventsDispatcher,
   type RealtimeSubscriber,
   type ResultFile,
@@ -70,15 +73,18 @@ import { createResolutionIssue, getResolutionByRules, isIgnoredFailure } from ".
 import {
   environmentIdentityById,
   normalizeEnvironmentDescriptorMap,
+  resolveDynamicEnvironmentIdentity,
+  type DynamicEnvironmentIdentity,
   resolveEnvironmentIdentity,
   resolveStoredEnvironmentIdentity,
   validateAllowedEnvironmentId,
 } from "../utils/environment.js";
 import { createFlakyDetector } from "../utils/flaky.js";
 import { getStatusTransition } from "../utils/new.js";
-import { measurePerfAggregateSync, PERF_METRIC_NAMES } from "../utils/perf.js";
 import { testFixtureResultRawToState, testResultRawToState } from "./convert.js";
 import { RetrySubstore } from "./retrySubstore.js";
+
+const DYNAMIC_ENVIRONMENTS_WARN_THRESHOLD = 50;
 
 const index = <T>(indexMap: Map<string, T[]>, key: string | null | undefined, ...items: T[]) => {
   if (key) {
@@ -144,6 +150,12 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
   readonly #defaultLabels: DefaultLabelsConfig = {};
   readonly #environment: EnvironmentIdentity | undefined;
   readonly #environmentsConfig: EnvironmentsConfig = {};
+  readonly #dynamicEnvironments: DynamicEnvironmentResolver | undefined;
+  // the original values of the dynamic environments by id, to reject different values normalized to the same id
+  readonly #dynamicEnvironmentSources: Map<string, string> = new Map();
+  readonly #dynamicEnvironmentIds: Set<string> = new Set();
+  readonly #unusableDynamicEnvironmentValues: Set<string> = new Set();
+  #dynamicEnvironmentsWarned = false;
   readonly #reportVariables: ReportVariables = {};
   readonly #realtimeDispatcher?: RealtimeEventsDispatcher;
   readonly #realtimeSubscriber?: RealtimeSubscriber;
@@ -167,10 +179,9 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
   #processGlobalErrors: PluginGlobalError[] = [];
   #processGlobalErrorsByEnv: Map<string, PluginGlobalError[]> = new Map();
   #globalExitCode: ExitCode | undefined;
-  #checkResultsById: Map<string, AllureCheckResult> = new Map();
-  #qualityGateResults: QualityGateValidationResult[] = [];
+  #qualityGateResults: AllureQualityGateResult[] = [];
   #metrics: MetricSample[] = [];
-  #performance: PerformanceConfig = {};
+  #metricsConfig: MetricsConfig = {};
   #historyPoints: HistoryDataPoint[] = [];
   #historyLookup?: ReturnType<typeof createHistoryTestResultLookup>;
   #environments: EnvironmentIdentity[] = [];
@@ -185,8 +196,11 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
     environment?: string;
     allowedEnvironments?: string[];
     environmentsConfig?: EnvironmentsConfig;
+    dynamicEnvironments?: DynamicEnvironmentResolver;
     reportVariables?: ReportVariables;
-    performance?: PerformanceConfig;
+    metrics?: MetricsConfig;
+    /** @deprecated Use metrics. */
+    performance?: MetricsConfig;
   }) {
     const {
       history,
@@ -198,8 +212,9 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
       environment,
       allowedEnvironments,
       environmentsConfig = {},
+      dynamicEnvironments,
       reportVariables = {},
-      performance = {},
+      metrics: metricsConfig = params?.performance ?? {},
     } = params ?? {};
     const errors: string[] = [];
     const {
@@ -219,6 +234,16 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
     );
 
     errors.push(...forcedEnvironment.errors);
+
+    if (
+      dynamicEnvironments &&
+      (UNRESOLVED_ENVIRONMENT in normalizedEnvironmentsConfig ||
+        forcedEnvironment.identity?.id === UNRESOLVED_ENVIRONMENT)
+    ) {
+      errors.push(
+        `the environment id ${JSON.stringify(UNRESOLVED_ENVIRONMENT)} is reserved for the dynamic environments fallback`,
+      );
+    }
 
     const resolvedEnvironment = forcedEnvironment.identity;
 
@@ -241,12 +266,14 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
     this.#history = history;
     this.#detectFlaky = createFlakyDetector(flakyDetection);
     this.#resolutionsConfig = resolutionsConfig;
-    this.#performance = performance;
+    validateMetricsConfig(metricsConfig);
+    this.#metricsConfig = metricsConfig;
 
     this.#realtimeDispatcher = realtimeDispatcher;
     this.#realtimeSubscriber = realtimeSubscriber;
     this.#defaultLabels = defaultLabels;
     this.#environmentsConfig = normalizedEnvironmentsConfig;
+    this.#dynamicEnvironments = dynamicEnvironments;
     this.#environment = resolvedEnvironment;
     this.#reportVariables = reportVariables;
     this.#allowedEnvironmentIds = new Set(allowedEnvironments ?? []);
@@ -254,37 +281,11 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
 
     this.#addEnvironments(environments);
 
-    this.#realtimeSubscriber?.onQualityGateResults((results: QualityGateValidationResult[]) => {
-      this.#qualityGateResults.push(...results);
-      this.#addEnvironments(
-        results
-          .map((result) => {
-            const aliasedEnvironmentId =
-              typeof result.environment === "string" ? this.#environmentIdByName(result.environment) : undefined;
+    this.#realtimeSubscriber?.onQualityGateResults((results: AllureQualityGateResult[]) => {
+      const normalizedResults = results.map((result) => this.#normalizeQualityGateResult(result));
 
-            if (aliasedEnvironmentId) {
-              const aliasedEnvironment =
-                this.#environments.find(({ id }) => id === aliasedEnvironmentId)?.name ?? aliasedEnvironmentId;
-
-              return {
-                id: aliasedEnvironmentId,
-                name: aliasedEnvironment,
-              };
-            }
-
-            return resolveStoredEnvironmentIdentity(
-              {
-                environmentName: result.environment,
-                labels: [],
-              },
-              this.#environmentsConfig,
-              {
-                forcedEnvironment: this.#environment,
-              },
-            );
-          })
-          .filter(Boolean) as EnvironmentIdentity[],
-      );
+      this.#qualityGateResults.push(...normalizedResults);
+      this.#addQualityGateEnvironments(normalizedResults);
     });
     this.#realtimeSubscriber?.onGlobalExitCode((exitCode: ExitCode) => {
       this.#globalExitCode = exitCode;
@@ -403,6 +404,101 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
     );
   }
 
+  #warnUnusableDynamicEnvironmentValue(value: string) {
+    if (this.#unusableDynamicEnvironmentValues.has(value)) {
+      return;
+    }
+
+    this.#unusableDynamicEnvironmentValues.add(value);
+    // eslint-disable-next-line no-console
+    console.warn(
+      `Allure: dynamic environment value ${JSON.stringify(value)} can not be used as an environment id, ` +
+        `the results with this value are put into the ${UNRESOLVED_ENVIRONMENT} environment`,
+    );
+  }
+
+  /**
+   * The original values are not a part of the dump, but the resolver is deterministic over the labels,
+   * so the mapping is rebuilt from the restored results to keep the collision checks working
+   */
+  #rebuildDynamicEnvironmentSources() {
+    if (!this.#dynamicEnvironments || this.#environment) {
+      return;
+    }
+
+    for (const testResult of this.#testResults.values()) {
+      const environmentId = this.#environmentIdByTestResult(testResult);
+
+      if (!environmentId) {
+        continue;
+      }
+
+      let dynamic: DynamicEnvironmentIdentity | undefined;
+
+      try {
+        const labels = testResult.labels.filter(
+          ({ name }) => name !== "ALLURE_ID" && name !== fallbackTestCaseIdLabelName,
+        );
+
+        // the same precedence as on ingest: a result matched by a static matcher was not assigned dynamically
+        if (Object.values(this.#environmentsConfig).some(({ matcher }) => matcher({ labels }))) {
+          continue;
+        }
+
+        dynamic = resolveDynamicEnvironmentIdentity(this.#dynamicEnvironments, { labels }, this.#environmentsConfig);
+      } catch (error) {
+        if (error instanceof ExpressionError) {
+          throw new ExpressionError(`${error.message} (restored test result ${JSON.stringify(testResult.id)})`, {
+            cause: error,
+          });
+        }
+        // the resolver can not handle this result anymore, there is nothing to rebuild from it
+        continue;
+      }
+
+      if (dynamic?.source === undefined || dynamic.id !== environmentId || dynamic.id === UNRESOLVED_ENVIRONMENT) {
+        continue;
+      }
+
+      // every restored result is compared with what is already known, so dumps restored one by one are checked too
+      this.#trackDynamicEnvironmentSource(dynamic.id, dynamic.source);
+      this.#dynamicEnvironmentIds.add(dynamic.id);
+    }
+  }
+
+  #trackDynamicEnvironmentSource(id: string, source: string) {
+    const knownSource = this.#dynamicEnvironmentSources.get(id);
+
+    if (knownSource !== undefined && knownSource !== source) {
+      throw new Error(
+        `dynamic environment values ${JSON.stringify(knownSource)} and ${JSON.stringify(source)} are both normalized to the environment id ${JSON.stringify(id)}`,
+      );
+    }
+
+    this.#dynamicEnvironmentSources.set(id, source);
+  }
+
+  #registerDynamicEnvironment(dynamic: DynamicEnvironmentIdentity): EnvironmentIdentity {
+    const { source, ...identity } = dynamic;
+
+    if (source !== undefined) {
+      this.#trackDynamicEnvironmentSource(identity.id, source);
+    }
+
+    this.#dynamicEnvironmentIds.add(identity.id);
+
+    if (!this.#dynamicEnvironmentsWarned && this.#dynamicEnvironmentIds.size > DYNAMIC_ENVIRONMENTS_WARN_THRESHOLD) {
+      this.#dynamicEnvironmentsWarned = true;
+      // eslint-disable-next-line no-console
+      console.warn(
+        `Allure: more than ${DYNAMIC_ENVIRONMENTS_WARN_THRESHOLD} dynamic environments were created. ` +
+          "Make sure dynamicEnvironments returns stable values with a small set of variants (not ids, timestamps or hostnames of short-lived agents)",
+      );
+    }
+
+    return identity;
+  }
+
   #addEnvironments(envs: EnvironmentIdentity[]) {
     if (this.#environments.length === 0) {
       this.#environments.push(DEFAULT_ENVIRONMENT_IDENTITY);
@@ -441,6 +537,11 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
       return;
     }
 
+    // the fallback environment of the dynamic environments is technical, like default
+    if (this.#dynamicEnvironments && environmentId === UNRESOLVED_ENVIRONMENT) {
+      return;
+    }
+
     const error = validateAllowedEnvironmentId(environmentId, this.#allowedEnvironmentIds, sourcePath);
 
     if (error) {
@@ -462,6 +563,7 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
     const identity = resolveStoredEnvironmentIdentity(params, this.#environmentsConfig, {
       forcedEnvironment: this.#environment,
       fallbackToMatch: options?.fallbackToMatch,
+      dynamicEnvironments: this.#dynamicEnvironments,
     });
     const environmentKey =
       identity?.id ??
@@ -710,7 +812,8 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
   }
 
   #applyHistoryFlags(result: TestResult, history: (HistoryTestResult | undefined)[]): void {
-    result.flaky = result.sourceMetadata?.reportedFlaky === true || this.#detectFlaky(result, history);
+    const current = { ...result, retries: this.#retriesByTr(result) };
+    result.flaky = result.sourceMetadata?.reportedFlaky === true || this.#detectFlaky(current, history);
     const resolvedHistory = history.filter((entry): entry is HistoryTestResult => entry !== undefined);
     result.transition = getStatusTransition(result, resolvedHistory);
   }
@@ -742,41 +845,67 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
     await this.#history.appendHistory(history);
   }
 
-  // check data
-
-  async addCheckResult(result: AllureCheckResult): Promise<void> {
-    this.#checkResultsById.set(result.id, {
-      ...result,
-      ...(result.tags?.length ? { tags: [...result.tags] } : {}),
-      details: {
-        command: result.details.command,
-        ...(result.details.message ? { message: result.details.message } : {}),
-        ...(result.details.error ? { error: result.details.error } : {}),
-      },
-    });
-  }
-
-  async allCheckResults(): Promise<AllureCheckResult[]> {
-    return Array.from(this.#checkResultsById.values()).map((result) => ({
-      ...result,
-      ...(result.tags ? { tags: [...result.tags] } : {}),
-      details: {
-        command: result.details.command,
-        ...(result.details.message ? { message: result.details.message } : {}),
-        ...(result.details.error ? { error: result.details.error } : {}),
-      },
-    }));
-  }
-
   // quality gate data
 
-  async qualityGateResults(): Promise<QualityGateValidationResult[]> {
-    return [...this.#qualityGateResults];
+  #resolveQualityGateEnvironment(result: AllureQualityGateResult): EnvironmentIdentity | undefined {
+    const aliasedEnvironmentId =
+      typeof result.environment === "string" ? this.#environmentIdByName(result.environment) : undefined;
+
+    if (aliasedEnvironmentId) {
+      return {
+        id: aliasedEnvironmentId,
+        name: this.#environments.find(({ id }) => id === aliasedEnvironmentId)?.name ?? aliasedEnvironmentId,
+      };
+    }
+
+    return resolveStoredEnvironmentIdentity(
+      {
+        environmentName: result.environment,
+        labels: [],
+      },
+      this.#environmentsConfig,
+      {
+        forcedEnvironment: this.#environment,
+      },
+    );
   }
 
-  async qualityGateResultsByEnv(): Promise<Record<string, QualityGateValidationResult[]>> {
+  #normalizeQualityGateResult(result: AllureQualityGateResult): AllureQualityGateResult {
+    const normalizedResult = structuredClone(result);
+
+    if (normalizedResult.environment !== undefined) {
+      return normalizedResult;
+    }
+
+    const environment = this.#resolveQualityGateEnvironment(normalizedResult);
+
+    if (environment && environment.id !== DEFAULT_ENVIRONMENT) {
+      normalizedResult.environment = environment.name;
+    }
+
+    return normalizedResult;
+  }
+
+  #addQualityGateEnvironments(results: AllureQualityGateResult[]) {
+    this.#addEnvironments(
+      results.map((result) => this.#resolveQualityGateEnvironment(result)).filter(Boolean) as EnvironmentIdentity[],
+    );
+  }
+
+  async addQualityGateResult(result: AllureQualityGateResult): Promise<void> {
+    const normalizedResult = this.#normalizeQualityGateResult(result);
+
+    this.#qualityGateResults.push(normalizedResult);
+    this.#addQualityGateEnvironments([normalizedResult]);
+  }
+
+  async qualityGateResults(): Promise<AllureQualityGateResult[]> {
+    return this.#qualityGateResults.map((result) => structuredClone(result));
+  }
+
+  async qualityGateResultsByEnv(): Promise<Record<string, AllureQualityGateResult[]>> {
     const resultsById = await this.qualityGateResultsByEnvironmentId();
-    const resultsByEnv = createDictionary<QualityGateValidationResult[]>();
+    const resultsByEnv = createDictionary<AllureQualityGateResult[]>();
 
     Object.entries(resultsById).forEach(([environmentId, results]) => {
       const environmentName = this.#environments.find(({ id }) => id === environmentId)?.name ?? environmentId;
@@ -787,10 +916,10 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
     return resultsByEnv;
   }
 
-  async qualityGateResultsByEnvironmentId(): Promise<Record<string, QualityGateValidationResult[]>> {
-    const resultsById = createDictionary<QualityGateValidationResult[]>();
+  async qualityGateResultsByEnvironmentId(): Promise<Record<string, AllureQualityGateResult[]>> {
+    const resultsById = createDictionary<AllureQualityGateResult[]>();
 
-    for (const result of this.#qualityGateResults) {
+    for (const result of await this.qualityGateResults()) {
       const aliasedEnvironmentId =
         typeof result.environment === "string" ? this.#environmentIdByName(result.environment) : undefined;
       const envIdentity =
@@ -828,6 +957,18 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
 
   async globalExitCode(): Promise<ExitCode | undefined> {
     return this.#globalExitCode;
+  }
+
+  /**
+   * Records an error that fails the report generation, e.g. a fatal plugin error: it becomes a global error and makes
+   * the stored exit code non-zero, so every report and summary written afterwards shows the failure
+   */
+  addFatalError(error: PluginGlobalError): void {
+    this.#addGlobalError(error);
+
+    if (this.#globalExitCode && !this.#globalExitCode.actual) {
+      this.#globalExitCode = { ...this.#globalExitCode, actual: 1 };
+    }
   }
 
   async allGlobalErrors(): Promise<TestError[]> {
@@ -888,11 +1029,11 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
 
   // visitor API
 
-  async visitCheckResult(result: AllureCheckResult): Promise<void> {
-    await this.addCheckResult(result);
+  async visitQualityGateResult(result: AllureQualityGateResult): Promise<void> {
+    await this.addQualityGateResult(result);
   }
 
-  async visitMetrics(metrics: AllurePerformanceResult[], context: ReaderContext = { readerId: "api" }): Promise<void> {
+  async visitMetrics(metrics: AllureMetricResult[], context: ReaderContext = { readerId: "api" }): Promise<void> {
     const source = context.metadata?.originalFileName;
 
     this.#metrics.push(
@@ -901,7 +1042,7 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
           ...metric,
           ...(source ? { source } : {}),
         })),
-        this.#performance,
+        this.#metricsConfig,
       ),
     );
   }
@@ -916,93 +1057,88 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
    */
   async visitTestResult(raw: RawTestResult, context: ReaderContext): Promise<void> {
     const attachmentLinks: AttachmentLink[] = [];
-    const testResult = measurePerfAggregateSync(PERF_METRIC_NAMES.storeVisitTestResultConvert, () =>
-      testResultRawToState(
-        {
-          testCases: this.#testCases,
-          attachments: this.#attachments,
-          visitAttachmentLink: (link) => attachmentLinks.push(link),
-        },
-        raw,
-        context,
-      ),
+    const testResult = testResultRawToState(
+      {
+        testCases: this.#testCases,
+        attachments: this.#attachments,
+        visitAttachmentLink: (link) => attachmentLinks.push(link),
+      },
+      raw,
+      context,
     );
-    measurePerfAggregateSync(PERF_METRIC_NAMES.storeVisitTestResultDefaultLabels, () => {
-      const defaultLabelsNames = Object.keys(this.#defaultLabels);
+    const defaultLabelsNames = Object.keys(this.#defaultLabels);
+    if (defaultLabelsNames.length) {
+      defaultLabelsNames.forEach((labelName) => {
+        if (!testResult.labels.find((label) => label.name === labelName)) {
+          const defaultLabelValue = this.#defaultLabels[labelName];
 
-      if (defaultLabelsNames.length) {
-        defaultLabelsNames.forEach((labelName) => {
-          if (!testResult.labels.find((label) => label.name === labelName)) {
-            const defaultLabelValue = this.#defaultLabels[labelName];
-
-            ([] as string[]).concat(defaultLabelValue as string[]).forEach((labelValue) => {
-              testResult.labels.push({
-                name: labelName,
-                value: labelValue,
-              });
+          ([] as string[]).concat(defaultLabelValue as string[]).forEach((labelValue) => {
+            testResult.labels.push({
+              name: labelName,
+              value: labelValue,
             });
-          }
-        });
-      }
-    });
-
-    const environmentIdentity = measurePerfAggregateSync(PERF_METRIC_NAMES.storeVisitTestResultEnvironment, () => {
-      const environmentMatcherLabels = testResult.labels.filter(
-        ({ name }) => name !== "ALLURE_ID" && name !== fallbackTestCaseIdLabelName,
-      );
-      const environmentMatch = this.#environment
-        ? undefined
-        : Object.entries(this.#environmentsConfig).find(([, { matcher }]) =>
-            matcher({ labels: environmentMatcherLabels }),
-          );
-      const namedEnvironmentIdentity =
-        this.#environment ??
-        (environmentMatch
-          ? {
-              id: environmentMatch[0],
-              name: environmentMatch[1].name ?? environmentMatch[0],
-            }
-          : undefined);
-      const identity = namedEnvironmentIdentity ?? DEFAULT_ENVIRONMENT_IDENTITY;
-
-      testResult.environment = identity.id;
-      this.#addEnvironments([identity]);
-
-      return identity;
-    });
-
-    measurePerfAggregateSync(PERF_METRIC_NAMES.storeVisitTestResultRetry, () => {
-      testResult.environmentHash = calculateEnvironmentHash(environmentIdentity.id);
-      testResult.retryHash = calculateRetryHash({
-        testCaseHash: testResult.testCaseHash,
-        parametersHash: testResult.parametersHash,
-        environmentHash: testResult.environmentHash,
-      });
-    });
-
-    if (this.#history) {
-      measurePerfAggregateSync(PERF_METRIC_NAMES.storeVisitTestResultHistory, () => {
-        const lookup = createHistoryTestResultLookup([testResult]);
-
-        this.#applyHistoryFlags(testResult, this.#historyFor(testResult, lookup));
+          });
+        }
       });
     }
 
-    measurePerfAggregateSync(PERF_METRIC_NAMES.storeVisitTestResultResolution, () => {
-      this.#classifyResolution(testResult);
+    const environmentMatcherLabels = testResult.labels.filter(
+      ({ name }) => name !== "ALLURE_ID" && name !== fallbackTestCaseIdLabelName,
+    );
+    const environmentMatch = this.#environment
+      ? undefined
+      : Object.entries(this.#environmentsConfig).find(([, { matcher }]) =>
+          matcher({ labels: environmentMatcherLabels }),
+        );
+    let namedEnvironmentIdentity: EnvironmentIdentity | undefined;
+
+    if (this.#environment) {
+      namedEnvironmentIdentity = this.#environment;
+    } else if (environmentMatch) {
+      namedEnvironmentIdentity = {
+        id: environmentMatch[0],
+        name: environmentMatch[1].name ?? environmentMatch[0],
+      };
+    } else {
+      const dynamic = resolveDynamicEnvironmentIdentity(
+        this.#dynamicEnvironments,
+        { labels: environmentMatcherLabels },
+        this.#environmentsConfig,
+        (value) => this.#warnUnusableDynamicEnvironmentValue(value),
+      );
+
+      if (dynamic) {
+        this.#assertAllowedEnvironmentId(dynamic.id, "dynamic environment");
+
+        namedEnvironmentIdentity = this.#registerDynamicEnvironment(dynamic);
+      }
+    }
+    const environmentIdentity = namedEnvironmentIdentity ?? DEFAULT_ENVIRONMENT_IDENTITY;
+    testResult.environment = environmentIdentity.id;
+    this.#addEnvironments([environmentIdentity]);
+
+    testResult.environmentHash = calculateEnvironmentHash(environmentIdentity.id);
+    testResult.retryHash = calculateRetryHash({
+      testCaseHash: testResult.testCaseHash,
+      parametersHash: testResult.parametersHash,
+      environmentHash: testResult.environmentHash,
     });
 
-    measurePerfAggregateSync(PERF_METRIC_NAMES.storeVisitTestResultIndexes, () => {
-      this.#testResults.set(testResult.id, testResult);
-      this.#historyLookup = undefined;
-      this.#setTestResultEnvironmentId(testResult, environmentIdentity.id);
-      this.#retrySubstore.recordIngestOrder(testResult.id);
-      this.#retrySubstore.upsert(testResult);
+    if (this.#history) {
+      const lookup = createHistoryTestResultLookup([testResult]);
+      this.#applyHistoryFlags(testResult, this.#historyFor(testResult, lookup));
+    }
 
-      index(this.indexTestResultByTestCase, testResult.testCase?.id, testResult);
-      index(this.indexTestResultByRetryHash, testResult.retryHash, testResult);
-      index(this.indexAttachmentByTestResult, testResult.id, ...attachmentLinks);
-    });
+    this.#classifyResolution(testResult);
+
+    this.#testResults.set(testResult.id, testResult);
+    this.#historyLookup = undefined;
+    this.#setTestResultEnvironmentId(testResult, environmentIdentity.id);
+    this.#retrySubstore.recordIngestOrder(testResult.id);
+    this.#retrySubstore.upsert(testResult);
+    index(this.indexTestResultByTestCase, testResult.testCase?.id, testResult);
+    index(this.indexTestResultByRetryHash, testResult.retryHash, testResult);
+    index(this.indexAttachmentByTestResult, testResult.id, ...attachmentLinks);
 
     this.#realtimeDispatcher?.sendTestResult(testResult.id);
   }
@@ -1028,37 +1164,28 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
   }
 
   async visitAttachmentFile(resultFile: ResultFile): Promise<void> {
-    const { id, originalFileName } = measurePerfAggregateSync(
-      PERF_METRIC_NAMES.storeVisitAttachmentFileMetadata,
-      () => {
-        const originalFileName = resultFile.getOriginalFileName();
-        const id = md5(originalFileName);
+    const originalFileName = resultFile.getOriginalFileName();
+    const id = md5(originalFileName);
+    this.#attachmentContents.set(id, resultFile);
+    const maybeLink = this.#attachments.get(id);
+    if (maybeLink) {
+      const link = maybeLink as AttachmentLinkLinked;
 
-        this.#attachmentContents.set(id, resultFile);
-        const maybeLink = this.#attachments.get(id);
-
-        if (maybeLink) {
-          const link = maybeLink as AttachmentLinkLinked;
-
-          link.missed = false;
-          link.ext = link.ext === undefined || link.ext === "" ? resultFile.getExtension() : link.ext;
-          link.contentType = link.contentType ?? resultFile.getContentType();
-          link.contentLength = resultFile.getContentLength();
-        } else {
-          this.#attachments.set(id, {
-            used: false,
-            missed: false,
-            id,
-            originalFileName,
-            ext: resultFile.getExtension(),
-            contentType: resultFile.getContentType(),
-            contentLength: resultFile.getContentLength(),
-          });
-        }
-
-        return { id, originalFileName };
-      },
-    );
+      link.missed = false;
+      link.ext = link.ext === undefined || link.ext === "" ? resultFile.getExtension() : link.ext;
+      link.contentType = link.contentType ?? resultFile.getContentType();
+      link.contentLength = resultFile.getContentLength();
+    } else {
+      this.#attachments.set(id, {
+        used: false,
+        missed: false,
+        id,
+        originalFileName,
+        ext: resultFile.getExtension(),
+        contentType: resultFile.getContentType(),
+        contentLength: resultFile.getContentLength(),
+      });
+    }
 
     for (const globalAttachmentId of [...this.#globalAttachmentIds, ...this.#processGlobalAttachmentIds]) {
       const globalAttachment = this.#attachments.get(globalAttachmentId);
@@ -1740,7 +1867,6 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
       metadata: mapToObject(this.#metadata),
       globalAttachmentIds: [...this.#globalAttachmentIds, ...this.#processGlobalAttachmentIds],
       globalErrors: [...this.#globalErrors, ...this.#processGlobalErrors],
-      checkResults: mapToObject(this.#checkResultsById),
       indexAttachmentByTestResult: {},
       indexTestResultByRetryHash: {},
       indexTestResultByTestCase: {},
@@ -1786,7 +1912,6 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
       environments,
       globalAttachmentIds = [],
       globalErrors = [],
-      checkResults,
       indexAttachmentByTestResult = {},
       indexAttachmentByFixture = {},
       indexFixturesByTestResult = {},
@@ -1896,7 +2021,6 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
 
     this.#retrySubstore.restoreIngestOrder(testResultIdsIngestOrder, (id) => this.#testResults.has(id));
 
-    updateMapWithRecord(this.#checkResultsById, checkResults);
     updateMapWithRecord(this.#attachments, attachments);
     updateMapWithRecord(this.#fixtures, fixtures);
 
@@ -1992,6 +2116,7 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
     });
     this.#rebuildIdentityIndexes();
     this.#rebuildEnvironmentIndexes();
+    this.#rebuildDynamicEnvironmentSources();
     this.#rebuildRetrySubstore();
 
     for (const testResult of this.#testResults.values()) {
@@ -2009,7 +2134,7 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
           fallbackToMatch: false,
         },
       );
-      this.#qualityGateResults.push(result);
+      this.#qualityGateResults.push(structuredClone(result));
     });
     this.#metrics.push(...metrics);
   }

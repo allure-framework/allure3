@@ -1,17 +1,19 @@
 import type {
   AllureHistory,
-  AllureCheckResult,
+  AllureQualityGateResult,
   CategoryDefinition,
   CiDescriptor,
   GlobalAttachmentLink,
   HistoryDataPoint,
+  LabelMatcher,
+  MetricHierarchyNode,
   Statistic,
   TestError,
   TestResult,
   TestStatus,
 } from "@allurereport/core-api";
+import type { NameContext } from "@allurereport/core-api/expression";
 
-import type { QualityGateValidationResult } from "./qualityGate.js";
 import type { ResultFile } from "./resultFile.js";
 import type { AllureStore } from "./store.js";
 
@@ -23,6 +25,26 @@ export interface PluginDescriptor {
 
 export interface PluginConstructorContext {
   enabled?: boolean;
+}
+
+export type PluginExpressionKind = "name" | "testFilter" | "qualityGateFilter";
+
+export interface PluginExpressionContext extends NameContext {
+  path: string;
+}
+
+export type PluginExpressionResolver = (source: string, context: PluginExpressionContext) => unknown;
+
+export type PluginExpressionFields = {
+  readonly [field: string]:
+    | PluginExpressionKind
+    | PluginExpressionResolver
+    | { readonly items: PluginExpressionFields };
+};
+
+export interface PluginConstructor {
+  new (options?: Record<string, any>, context?: PluginConstructorContext): Plugin;
+  readonly configExpressions?: PluginExpressionFields;
 }
 
 export interface ReportFiles {
@@ -44,7 +66,9 @@ export interface PluginContext {
   allureVersion: string;
   reportUuid: string;
   reportName: string;
-  hideLabels?: (string | RegExp)[];
+  hideLabels?: LabelMatcher[];
+  /** Configured metric-key structure, independent of observed samples and dump metadata. */
+  metricHierarchy?: readonly MetricHierarchyNode[];
   reportFiles: ReportFiles;
   reportUrl?: string;
   /**
@@ -69,11 +93,6 @@ export interface TestResultRegistry {
   byId: Record<string, TestResultSummary>;
 }
 
-/**
- * Reduced check result information that can be used in the summary
- */
-export type SummaryCheckResult = Pick<AllureCheckResult, "id" | "name" | "status">;
-
 export type { GlobalAttachmentLink } from "@allurereport/core-api";
 
 export interface PluginSummary {
@@ -95,10 +114,12 @@ export interface PluginSummary {
   duration: number;
   plugin?: string;
   pluginId?: string;
+  /** Whether prior run data was available when classifying new tests. */
+  hasComparisonHistory?: boolean;
   newTests?: string[];
   flakyTests?: string[];
   retryTests?: string[];
-  checks?: SummaryCheckResult[];
+  qualityGateResults?: Array<Pick<AllureQualityGateResult, "status" | "key" | "environment" | "source">>;
   createdAt?: number;
   /**
    * Process exit code for the run. Omitted when the store has no exit code.
@@ -191,7 +212,7 @@ export interface RealtimeSubscriber {
 
   onProcessGlobalsReset(listener: () => RealtimeListenerResult): () => void;
 
-  onQualityGateResults(listener: (payload: QualityGateValidationResult[]) => RealtimeListenerResult): () => void;
+  onQualityGateResults(listener: (payload: AllureQualityGateResult[]) => RealtimeListenerResult): () => void;
 
   onTestResults(listener: (trIds: string[]) => RealtimeListenerResult, options?: BatchOptions): () => void;
 
@@ -213,7 +234,7 @@ export interface RealtimeEventsDispatcher {
 
   sendProcessGlobalsReset(): void;
 
-  sendQualityGateResults(payload: QualityGateValidationResult[]): void;
+  sendQualityGateResults(payload: AllureQualityGateResult[]): void;
 
   sendTestResult(trId: string): void;
 
@@ -226,6 +247,13 @@ export interface Plugin {
   start?(context: PluginContext, store: AllureStore, realtime: RealtimeSubscriber): Promise<void>;
 
   update?(context: PluginContext, store: AllureStore): Promise<void>;
+
+  /**
+   * Runs for every plugin once all the results are collected, before any plugin `done`. Throw `PluginFatalError` here
+   * to fail the report generation: the error is recorded as a global error and the exit code before the reports and
+   * summaries are written, published or added to history, so they show the failure too
+   */
+  prepare?(context: PluginContext, store: AllureStore): Promise<void>;
 
   done?(context: PluginContext, store: AllureStore): Promise<void>;
 

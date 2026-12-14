@@ -1,38 +1,38 @@
-import { categoriesStore } from "@/stores/categories";
-import { resolutionCategoriesStore } from "@/stores/resolutionCategories";
+import { reportCategories } from "@/stores/categories";
+import { globalsStore } from "@/stores/globals";
+import { showQualityGateTab } from "@/stores/qualityGate";
+import { reportResolutionCategories } from "@/stores/resolutionCategories";
 import {
+  REPORT_ROOT_TAB,
+  type ReportRootTabId,
   navigateToPlainTestResult,
-  navigateToRoot,
   navigateToRootTabRoot,
   navigateToRootTabTestResult,
 } from "@/stores/router";
 import { currentTrId, trCurrentTab } from "@/stores/testResult";
 
-export const REPORT_ROOT_TAB = {
-  Results: "results",
-  Categories: "categories",
-  QualityGate: "qualityGate",
-  GlobalAttachments: "globalAttachments",
-  GlobalErrors: "globalErrors",
-  ResolutionCategories: "resolutionCategories",
-} as const;
-
-export type ReportRootTabId = (typeof REPORT_ROOT_TAB)[keyof typeof REPORT_ROOT_TAB];
-
 export const getAvailableReportRootTabs = (): ReportRootTabId[] => {
   const tabs: ReportRootTabId[] = [REPORT_ROOT_TAB.Results];
-  const categories = categoriesStore.value.data;
-  const resolutionCategories = resolutionCategoriesStore.value.data;
 
-  if (categories?.roots?.length) {
+  if (showQualityGateTab.value) {
+    tabs.unshift(REPORT_ROOT_TAB.QualityGate);
+  }
+
+  if (reportCategories.value?.roots?.length) {
     tabs.push(REPORT_ROOT_TAB.Categories);
   }
 
-  if (resolutionCategories?.groups.length) {
+  if (reportResolutionCategories.value?.groups.length) {
     tabs.push(REPORT_ROOT_TAB.ResolutionCategories);
   }
 
-  tabs.push(REPORT_ROOT_TAB.QualityGate, REPORT_ROOT_TAB.GlobalAttachments, REPORT_ROOT_TAB.GlobalErrors);
+  if (globalsStore.value.data?.attachments?.length) {
+    tabs.push(REPORT_ROOT_TAB.GlobalAttachments);
+  }
+
+  if (globalsStore.value.data?.errors?.length) {
+    tabs.push(REPORT_ROOT_TAB.GlobalErrors);
+  }
 
   return tabs;
 };
@@ -45,12 +45,8 @@ export const navigateToReportRootTab = (tab: ReportRootTabId) => {
   const testResultId = currentTrId.value;
   const trTab = trCurrentTab.value;
 
-  if (tab === REPORT_ROOT_TAB.Results) {
-    if (testResultId) {
-      navigateToPlainTestResult({ testResultId, tab: trTab });
-    } else {
-      navigateToRoot();
-    }
+  if (tab === REPORT_ROOT_TAB.Results && testResultId) {
+    navigateToPlainTestResult({ testResultId, tab: trTab });
     return;
   }
 
