@@ -3,9 +3,10 @@ import * as fs from "node:fs/promises";
 import { realpath } from "node:fs/promises";
 import { basename, resolve } from "node:path";
 
-import AdmZip from "adm-zip";
 import { Command, Option } from "clipanion";
 import { green, red } from "yoctocolors";
+
+import { extractZip } from "../../utils/zip.js";
 
 export class ResultsUnpackCommand extends Command {
   static paths = [["results", "unpack"]];
@@ -67,8 +68,8 @@ export class ResultsUnpackCommand extends Command {
         console.log(`Extracting ${resolvedPath} to ${outputDir}`);
 
         try {
-          const zip = new AdmZip(resolvedPath);
-          zip.extractAllTo(outputDir, true); // true means overwrite existing files
+          const content = await fs.readFile(resolvedPath);
+          await extractZip(new Uint8Array(content), outputDir);
 
           console.log(green(`Successfully extracted ${basename(resolvedPath)}`));
           successCount++;
