@@ -36,7 +36,7 @@ const CONTENT_TYPES: Record<string, string> = {
 const contentTypeByFilename = (filename: string) => CONTENT_TYPES[extname(filename)] ?? DEFAULT_UPLOAD_CONTENT_TYPE;
 
 const createUploadBlob = (content: Buffer, filename: string) =>
-  new Blob([content], { type: contentTypeByFilename(filename) });
+  new Blob([Uint8Array.from(content)], { type: contentTypeByFilename(filename) });
 
 const createReportFileUrl = (baseUrl: string, reportUuid: string, reportFilename: string) =>
   `${baseUrl}/api/test-report/view/${joinPosix(reportUuid, reportFilename)}`;
