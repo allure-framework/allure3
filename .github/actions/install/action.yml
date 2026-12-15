@@ -23,20 +23,7 @@ runs:
       if: ${{ env.ALLURE_CHECK_JOB != '' }}
       shell: bash
       run: npm install --global --no-audit --no-fund --ignore-scripts allure@3.34.1
-    - name: Check dependency installation
-      if: ${{ env.ALLURE_CHECK_JOB != '' }}
-      id: install
-      shell: bash
-      env:
-        YARN_ENABLE_HARDENED_MODE: ${{ inputs.yarn-hardened-mode }}
-      run: allure check --name "Install ($ALLURE_CHECK_JOB)" --dump="allure-results-$ALLURE_CHECK_JOB-install" -- "yarn install --immutable"
-    - name: Upload install dump
-      if: ${{ !cancelled() && contains(fromJSON('["success","failure"]'), steps.install.outcome) }}
-      uses: ./.github/actions/upload-dump
-      with:
-        dump: allure-results-${{ env.ALLURE_CHECK_JOB }}-install
     - name: Install dependencies
-      if: ${{ env.ALLURE_CHECK_JOB == '' }}
       shell: bash
       env:
         YARN_ENABLE_HARDENED_MODE: ${{ inputs.yarn-hardened-mode }}

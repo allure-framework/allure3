@@ -72,26 +72,10 @@ jobs:
       - parallel: &install-browsers
           - name: Install Playwright browsers
             timeout-minutes: 5
-            id: browsers
-            shell: bash
-            run: yarn allure check --name "Install browsers ($ALLURE_CHECK_JOB)" --dump="allure-results-$ALLURE_CHECK_JOB-browsers" -- "yarn playwright install chromium firefox webkit"
+            run: yarn playwright install chromium firefox webkit
           - name: Install playwright dependencies for e2e
             timeout-minutes: ${{ runner.os == 'Windows' && 15 || 5 }}
-            id: browser-deps
-            shell: bash
-            run: yarn allure check --name "Install browser dependencies ($ALLURE_CHECK_JOB)" --dump="allure-results-$ALLURE_CHECK_JOB-browser-deps" -- "yarn playwright install-deps"
-      - &upload-browsers
-        name: Upload browsers dump
-        if: ${{ !cancelled() && contains(fromJSON('["success","failure"]'), steps.browsers.outcome) }}
-        uses: ./.github/actions/upload-dump
-        with:
-          dump: allure-results-${{ env.ALLURE_CHECK_JOB }}-browsers
-      - &upload-browser-deps
-        name: Upload browser dependencies dump
-        if: ${{ !cancelled() && contains(fromJSON('["success","failure"]'), steps.browser-deps.outcome) }}
-        uses: ./.github/actions/upload-dump
-        with:
-          dump: allure-results-${{ env.ALLURE_CHECK_JOB }}-browser-deps
+            run: yarn playwright install-deps
       - name: Run tests
         id: tests
         shell: bash
@@ -149,8 +133,6 @@ jobs:
         with:
           yarn-hardened-mode: "0"
       - parallel: *install-browsers
-      - *upload-browsers
-      - *upload-browser-deps
       - name: Run tests
         id: tests
         shell: bash
