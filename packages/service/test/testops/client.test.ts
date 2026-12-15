@@ -1343,30 +1343,16 @@ describe("testops http client", () => {
   });
 
   describe("createNamedEnvs", () => {
-    it("should throw an error when session hasn't been created before", async () => {
+    it("requires a launch to register named environments", async () => {
       const client = new TestOpsClient({
         accessToken: fixtures.accessToken,
         projectId: fixtures.projectId,
         baseUrl: fixtures.endpoint,
       });
 
-      await expect(async () => await client.createNamedEnvs([{ id: "chrome", name: "Chrome" }])).rejects.toThrow(
-        "Session isn't created! Call createSession first",
+      await expect(client.createNamedEnvs([{ id: "chrome", name: "Chrome" }])).rejects.toThrow(
+        "Launch isn't created! Call createLaunch first",
       );
-    });
-
-    it("should throw an error when launch hasn't been created before", async () => {
-      AxiosMock.post.mockImplementation(() => {
-        return Promise.resolve({ data: {} });
-      });
-
-      const client = new TestOpsClient({
-        accessToken: fixtures.accessToken,
-        projectId: fixtures.projectId,
-        baseUrl: fixtures.endpoint,
-      });
-
-      await expect(async () => await client.createNamedEnvs([{ id: "chrome", name: "Chrome" }])).rejects.toThrow();
     });
 
     it("should post environments to /api/launch/named-env/bulk", async () => {
@@ -1386,10 +1372,6 @@ describe("testops http client", () => {
           return Promise.resolve({ data: fixtures.launch });
         }
 
-        if (url === "/api/upload/session") {
-          return Promise.resolve({ data: { id: 1 } });
-        }
-
         if (url === "/api/launch/named-env/bulk") {
           return Promise.resolve({ data: namedEnvs });
         }
@@ -1404,7 +1386,6 @@ describe("testops http client", () => {
       });
 
       await client.createLaunch(fixtures.launchName, fixtures.launchTags);
-      await client.createSession();
       await client.createNamedEnvs([
         { id: "chrome", name: "Chrome" },
         { id: "firefox", name: "Firefox" },

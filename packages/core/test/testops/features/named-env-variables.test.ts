@@ -58,7 +58,9 @@ const tr = (id: string, environment?: string) =>
     ...(environment ? { environment } : {}),
   }) as unknown as TestResult;
 
-const createPlugin = (options: { reopenClosedLaunch?: boolean } = {}) =>
+const createPlugin = (
+  options: { reopenClosedLaunch?: boolean; filter?: () => boolean; uploadTestResults?: boolean } = {},
+) =>
   new TestOpsPlugin({
     accessToken: "test",
     endpoint: "http://example.com",
@@ -189,6 +191,7 @@ describe("named environment variables", () => {
     const plugin = createPlugin();
 
     await plugin.start(context, store);
+    await plugin.update(context, store);
 
     expect(createSessionRequest).toHaveBeenCalledTimes(1);
     expect(sessionIdOf("1")).toBe(1);
@@ -205,7 +208,9 @@ describe("named environment variables", () => {
       reportVariables: { Stand: "staging" },
     });
 
-    await createPlugin().start(context, store);
+    const plugin = createPlugin();
+    await plugin.start(context, store);
+    await plugin.update(context, store);
 
     expect(createSessionRequest).toHaveBeenCalledTimes(1);
     expect(valueOf(sessionEnvironments()[0], "Stand")).toEqual([{ key: "Stand", value: "staging" }]);
@@ -220,6 +225,7 @@ describe("named environment variables", () => {
     const plugin = createPlugin();
 
     await plugin.start(context, store);
+    await plugin.update(context, store);
 
     // no result goes into the base session, so it isn't created
     expect(createSessionRequest).toHaveBeenCalledTimes(2);
@@ -238,7 +244,9 @@ describe("named environment variables", () => {
       envVariables: { chrome: { Browser: "chrome" } },
     });
 
-    await createPlugin().start(context, store);
+    const plugin = createPlugin();
+    await plugin.start(context, store);
+    await plugin.update(context, store);
 
     expect(createSessionRequest).toHaveBeenCalledTimes(2);
     expect(sessionEnvironmentOf("0")).toBeDefined();
@@ -252,7 +260,9 @@ describe("named environment variables", () => {
       envVariables: bothBrowsers,
     });
 
-    await createPlugin().start(context, store);
+    const plugin = createPlugin();
+    await plugin.start(context, store);
+    await plugin.update(context, store);
 
     expect(getLaunchRequest).toHaveBeenCalledTimes(1);
   });
@@ -266,7 +276,9 @@ describe("named environment variables", () => {
       envVariables: { firefox: { Browser: "firefox" } },
     });
 
-    await createPlugin().start(context, store);
+    const plugin = createPlugin();
+    await plugin.start(context, store);
+    await plugin.update(context, store);
 
     expect(valueOf(sessionEnvironmentOf("2"), "Browser")).toEqual([{ key: "Browser", value: "firefox" }]);
     expect(valueOf(sessionEnvironmentOf("2"), "CI_ONLY_VARIABLE")).toEqual([
@@ -282,7 +294,9 @@ describe("named environment variables", () => {
       reportVariables: { Stand: undefined, Region: null, Shard: 3, Matrix: { os: "linux" } },
     });
 
-    await createPlugin().start(context, store);
+    const plugin = createPlugin();
+    await plugin.start(context, store);
+    await plugin.update(context, store);
 
     const [base] = sessionEnvironments();
 
@@ -301,7 +315,9 @@ describe("named environment variables", () => {
       envVariables: { chrome: { Browser: "chrome", Stand: undefined } },
     });
 
-    await createPlugin().start(context, store);
+    const plugin = createPlugin();
+    await plugin.start(context, store);
+    await plugin.update(context, store);
 
     expect(valueOf(sessionEnvironmentOf("1"), "Stand")).toEqual([{ key: "Stand", value: "staging" }]);
     expect(valueOf(sessionEnvironmentOf("1"), "Browser")).toEqual([{ key: "Browser", value: "chrome" }]);
@@ -313,7 +329,9 @@ describe("named environment variables", () => {
       reportVariables: { Stand: "staging" },
     });
 
-    await createPlugin().start(context, store);
+    const plugin = createPlugin();
+    await plugin.start(context, store);
+    await plugin.update(context, store);
 
     expect(createSessionRequest).toHaveBeenCalledTimes(1);
     expect(valueOf(sessionEnvironments()[0], "Stand")).toEqual([{ key: "Stand", value: "staging" }]);
@@ -327,7 +345,9 @@ describe("named environment variables", () => {
       envVariables: { chrome: { Stand: "staging" } },
     });
 
-    await createPlugin().start(context, store);
+    const plugin = createPlugin();
+    await plugin.start(context, store);
+    await plugin.update(context, store);
 
     expect(createSessionRequest).toHaveBeenCalledTimes(1);
     expect(sessionIdOf("1")).toBe(1);
@@ -353,7 +373,9 @@ describe("named environment variables", () => {
       },
     ];
 
-    await createPlugin().start({ ...context, categories } as unknown as PluginContext, store);
+    const plugin = createPlugin();
+    await plugin.start(context, store);
+    await plugin.update({ ...context, categories } as unknown as PluginContext, store);
 
     const [result] = uploadTestResultsRequest.mock.calls[0][1].results;
 
@@ -366,29 +388,104 @@ describe("named environment variables", () => {
     expect(result.category.grouping).toEqual([expect.objectContaining({ key: "environment", value: "chrome" })]);
   });
 
-  test("should attach named environments to quality gate results on the first upload", async () => {
-    const { store, storeMock, uploadQualityGateResultsRequest } = setup({
-      trs: [tr("1", "chrome")],
-      envVariables: { chrome: { Browser: "chrome" } },
-    });
-
-    // core reports quality gate results by environment name
+  test("skips gates and leaves the launch open when the test session fails", async () => {
+    const { store, storeMock, failures, createSessionRequest, uploadQualityGateResultsRequest, closeLaunchRequest } =
+      setup({
+        trs: [tr("1", "chrome")],
+      });
+    const plugin = createPlugin();
+    failures.session = () => 400;
     storeMock.qualityGateResults.mockResolvedValue([
-      {
-        key: "maxFailures",
-        status: "failed",
-        source: { type: "rule" },
-        details: { message: "too many failures" },
-        environment: "Chrome",
-      },
+      { key: "maxFailures", status: "failed", source: { type: "rule" } },
     ] as any);
 
-    await createPlugin().start(context, store);
+    await plugin.start(context, store);
+    await plugin.done(context, store);
 
-    expect(uploadQualityGateResultsRequest.mock.calls[0][1].items).toEqual([
-      { name: "maxFailures", message: "too many failures", namedEnvId: 1 },
-    ]);
+    expect(createSessionRequest).toHaveBeenCalledTimes(1);
+    expect(storeMock.qualityGateResults).not.toHaveBeenCalled();
+    expect(uploadQualityGateResultsRequest).not.toHaveBeenCalled();
+    expect(closeLaunchRequest).not.toHaveBeenCalled();
   });
+
+  test("keeps the launch open when a gate environment cannot be registered", async () => {
+    const { store, storeMock, createNamedEnvsRequest, uploadQualityGateResultsRequest, closeLaunchRequest } = setup({
+      trs: [tr("1", "chrome")],
+    });
+    const plugin = createPlugin({ uploadTestResults: false });
+    storeMock.qualityGateResults.mockResolvedValue([
+      { key: "maxFailures", status: "failed", source: { type: "rule" }, environment: "Chrome" },
+    ] as any);
+    createNamedEnvsRequest.mockRejectedValue(new Error("Cannot register environment"));
+
+    await plugin.start(context, store);
+    await plugin.done(context, store);
+
+    expect(createNamedEnvsRequest).toHaveBeenCalled();
+    expect(uploadQualityGateResultsRequest).not.toHaveBeenCalled();
+    expect(closeLaunchRequest).not.toHaveBeenCalled();
+  });
+
+  test.each([true, false])(
+    "skips gates when all tests are filtered out (uploadTestResults: %s)",
+    async (uploadTestResults) => {
+      const { store, storeMock, uploadQualityGateResultsRequest } = setup({ trs: [tr("1", "chrome")] });
+      const plugin = createPlugin({ uploadTestResults, filter: () => false });
+      storeMock.qualityGateResults.mockResolvedValue([{ key: "coverage", status: "failed", source: { type: "rule" } }]);
+
+      await plugin.start(context, store);
+      await plugin.done(context, store);
+
+      expect(storeMock.qualityGateResults).not.toHaveBeenCalled();
+      expect(uploadQualityGateResultsRequest).not.toHaveBeenCalled();
+    },
+  );
+
+  test("skips gates when all matching tests were uploaded during updates", async () => {
+    const { store, storeMock, uploadTestResultsRequest } = setup({ trs: [tr("1", "chrome")] });
+    const plugin = createPlugin();
+
+    await plugin.start(context, store);
+    await plugin.update(context, store);
+    await plugin.done(context, store);
+
+    expect(uploadTestResultsRequest).toHaveBeenCalledTimes(1);
+    expect(storeMock.qualityGateResults).not.toHaveBeenCalled();
+  });
+
+  test.each([true, false])(
+    "attaches named environments to gates (uploadTestResults: %s)",
+    async (uploadTestResults) => {
+      const { store, storeMock, createNamedEnvsRequest, uploadQualityGateResultsRequest, uploadTestResultsRequest } =
+        setup({
+          trs: [tr("1", "chrome")],
+          envVariables: { chrome: { Browser: "chrome" } },
+        });
+
+      const plugin = createPlugin({ uploadTestResults });
+
+      // core reports quality gate results by environment name
+      storeMock.qualityGateResults.mockResolvedValue([
+        {
+          key: "maxFailures",
+          status: "failed",
+          source: { type: "rule" },
+          details: { message: "too many failures" },
+          environment: "Chrome",
+        },
+      ] as any);
+
+      await plugin.start(context, store);
+      await plugin.done(context, store);
+
+      expect(uploadTestResultsRequest).toHaveBeenCalledTimes(uploadTestResults ? 1 : 0);
+      expect(createNamedEnvsRequest).toHaveBeenCalledTimes(1);
+      expect(createNamedEnvsRequest.mock.calls[0][1].items).toEqual([{ externalId: "chrome", name: "Chrome" }]);
+      expect(uploadQualityGateResultsRequest.mock.calls[0][1].items).toEqual([
+        { name: "maxFailures", message: "too many failures", namedEnvId: 1 },
+      ]);
+    },
+  );
 
   test("should upload results into the base session when environment variables can't be resolved", async () => {
     const { store, storeMock, createSessionRequest, sessionIdOf } = setup({
@@ -398,7 +495,9 @@ describe("named environment variables", () => {
 
     storeMock.envVariablesByEnvironmentId.mockRejectedValue(new Error("Invalid environmentId"));
 
-    await createPlugin().start(context, store);
+    const plugin = createPlugin();
+    await plugin.start(context, store);
+    await plugin.update(context, store);
 
     expect(createSessionRequest).toHaveBeenCalledTimes(1);
     expect(sessionIdOf("1")).toBe(1);
@@ -460,6 +559,7 @@ describe("named environment variables", () => {
 
     failures.session = (browser) => (isChrome(browser) ? 400 : undefined);
     await plugin.start(context, store);
+    await plugin.update(context, store);
 
     failures.session = undefined;
     await plugin.done(context, store);
@@ -477,6 +577,7 @@ describe("named environment variables", () => {
 
     failures.session = (browser) => (isChrome(browser) ? 400 : undefined);
     await plugin.start(context, store);
+    await plugin.update(context, store);
 
     // a resource error defers the group in done; the finalization flush then uploads it
     failures.session = failTimes(423, 4, isChrome);
@@ -496,6 +597,7 @@ describe("named environment variables", () => {
     // a resource error suspends the queue, so the firefox group is deferred too
     failures.session = (browser) => (isChrome(browser) ? 423 : undefined);
     await plugin.start(context, store);
+    await plugin.update(context, store);
 
     expect(sessionIdOf("1")).toBeUndefined();
     expect(sessionIdOf("2")).toBeUndefined();
@@ -518,6 +620,7 @@ describe("named environment variables", () => {
     // a service error defers the base group without suspending the queue, so the chrome session is created
     failures.upload = failTimes(503, 16, isBase);
     await plugin.start(context, store);
+    await plugin.update(context, store);
 
     expect(sessionIdOf("0")).toBeUndefined();
     expect(sessionIdOf("1")).toBe(2);
@@ -539,7 +642,9 @@ describe("named environment variables", () => {
     // fails every chunk attempt of the first task run, so the whole task is retried
     failures.upload = failTimes(503, 4, isChrome);
 
-    await createPlugin().start(context, store);
+    const plugin = createPlugin();
+    await plugin.start(context, store);
+    await plugin.update(context, store);
 
     expect(sessionIdOf("1")).toBeDefined();
     expect(sessionEnvironments().filter((environment) => valueOf(environment, "Browser").length > 0)).toHaveLength(1);
@@ -553,6 +658,7 @@ describe("named environment variables", () => {
     const plugin = createPlugin();
 
     await plugin.start(realTimeContext, store);
+    await plugin.update(realTimeContext, store);
 
     setTestResults([tr("1", "chrome"), tr("2", "firefox"), tr("3", "chrome")]);
     createSessionRequest.mockClear();
@@ -575,7 +681,9 @@ describe("named environment variables", () => {
 
     getLaunchRequest.mockResolvedValue({ data: { closed: true } } as any);
 
-    await createPlugin({ reopenClosedLaunch: true }).start(context, store);
+    const plugin = createPlugin({ reopenClosedLaunch: true });
+    await plugin.start(context, store);
+    await plugin.update(context, store);
 
     expect(reopenLaunchRequest).toHaveBeenCalledTimes(1);
     expect(valueOf(sessionEnvironmentOf("1"), "Browser")).toEqual([{ key: "Browser", value: "chrome" }]);

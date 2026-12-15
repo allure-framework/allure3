@@ -2,7 +2,13 @@ import { env } from "node:process";
 
 import { applyAllureCiEnv, detect, isLocalCiDescriptor } from "@allurereport/ci";
 import { getGlobalLogLevel } from "@allurereport/cli-commons";
-import type { CiDescriptor, EnvironmentIdentity, GlobalAttachmentLink, TestError } from "@allurereport/core-api";
+import type {
+  CiDescriptor,
+  EnvironmentIdentity,
+  GlobalAttachmentLink,
+  TestError,
+  TestResult,
+} from "@allurereport/core-api";
 import { DEFAULT_ENVIRONMENT, getWorstStatus } from "@allurereport/core-api";
 import {
   type AllureStore,
@@ -40,12 +46,13 @@ export class TestOpsPlugin implements Plugin {
   } as const satisfies PluginExpressionFields;
 
   #logger = new Logger("TestOpsPlugin");
-  #ci: CiDescriptor;
+  #ci!: CiDescriptor;
   #client!: TestOpsClient;
   #uploader!: TestOpsUploader;
   #launchName: string = "";
   #launchTags: string[] = [];
   #autocloseLaunch: boolean = false;
+  #reopenClosedLaunch = false;
   #launchStarted: boolean = false;
   #launchId?: number;
   #gitFlow!: LaunchGitFlow;
@@ -55,6 +62,10 @@ export class TestOpsPlugin implements Plugin {
     readonly options: TestOpsPluginOptions,
     context: PluginConstructorContext = {},
   ) {
+    if (options.uploadTestResults === false && options.uploadQualityGateResults === false) {
+      return;
+    }
+
     applyAllureCiEnv();
     this.#ci = applyCiOverrides(detect());
     this.#enabledByConfig = context.enabled === true;
@@ -98,6 +109,7 @@ export class TestOpsPlugin implements Plugin {
     }
 
     this.#autocloseLaunch = autocloseLaunch;
+    this.#reopenClosedLaunch = reopenClosedLaunch;
     this.#launchId = launchId;
     const gitFlowOptions = resolveGitFlowOptions(options);
 
@@ -159,20 +171,16 @@ export class TestOpsPlugin implements Plugin {
     return true;
   }
 
-  async #upload(
+  async #testResultsUpload(
     store: AllureStore,
-    options = {} as {
-      context?: PluginContext;
-      stage: "start" | "update" | "done";
-    },
-  ) {
-    const { context, stage } = options;
-    const trsToUpload = await this.#trsToUpload(store);
-    const shouldUploadGlobalArtifacts = stage === "done" || !context?.realTime;
+    context: PluginContext,
+    trsToUpload: TestResult[],
+    includeGlobalArtifacts: boolean,
+  ): Promise<boolean> {
     let globalErrors: TestError[] = [];
     let globalAttachments: GlobalAttachmentLink[] = [];
 
-    if (shouldUploadGlobalArtifacts) {
+    if (includeGlobalArtifacts) {
       const [allGlobalErrors, allGlobalAttachments] = await Promise.all([
         store.allGlobalErrors(),
         store.allGlobalAttachments(),
@@ -181,28 +189,19 @@ export class TestOpsPlugin implements Plugin {
       globalAttachments = this.#uploader.pendingGlobalAttachments(allGlobalAttachments);
     }
 
-    if (trsToUpload.length === 0) {
-      if (stage == "update") {
-        this.#logger.verbose("No new test results to upload");
-      }
-
-      if (stage === "done") {
-        this.#logger.verbose("No test results to upload");
-      }
-
-      if (globalErrors.length === 0 && globalAttachments.length === 0) {
-        return;
-      }
+    if (!trsToUpload.length && !globalErrors.length && !globalAttachments.length) {
+      this.#logger.verbose("No new test results to upload");
+      return true;
     }
 
-    if (stage === "update" && trsToUpload.length > 0) {
+    if (trsToUpload.length > 0) {
       this.#logger.verbose(
         `Found ${bold(trsToUpload.length.toString())} new test ${trsToUpload.length > 1 ? "results" : "result"}, uploading…`,
       );
     }
 
     const environments = await store.allEnvironmentIdentities();
-    const contextCategories = context?.categories ?? [];
+    const contextCategories = context.categories ?? [];
     const trsEnrichedWithCategories = await enrichWithCategories(store, trsToUpload, contextCategories, (environment) =>
       this.#environmentIdOf(environment, environments),
     );
@@ -215,7 +214,7 @@ export class TestOpsPlugin implements Plugin {
     );
 
     if (!baseSession.ready) {
-      return;
+      return false;
     }
 
     await this.#uploader.uploadGlobalAttachments(globalAttachments, async (attachmentLink) => {
@@ -236,8 +235,8 @@ export class TestOpsPlugin implements Plugin {
     });
     await this.#uploader.uploadGlobalErrors(globalErrors);
 
-    if (trsToUpload.length === 0) {
-      return;
+    if (!trsToUpload.length) {
+      return true;
     }
 
     const categoriesError = await syncLaunchCategories(this.#client, trsEnrichedWithCategories, contextCategories);
@@ -249,7 +248,7 @@ export class TestOpsPlugin implements Plugin {
     const uploadOptions = {
       attachmentsResolver: attachmentsResolverFactory(store),
       fixturesResolver: fixturesResolverFactory(store),
-      silent: !!context?.realTime,
+      silent: !!context.realTime,
     };
 
     if (groups.base.length > 0) {
@@ -269,8 +268,37 @@ export class TestOpsPlugin implements Plugin {
       });
     }
 
-    // named environments are created while uploading test results, and quality gate items reference them
-    await this.#uploader.uploadQualityGateResults(await store.qualityGateResults());
+    return true;
+  }
+
+  async #qualityGateUpload(store: AllureStore) {
+    const qualityGateResults = await store.qualityGateResults();
+
+    if (!qualityGateResults.length) {
+      return true;
+    }
+
+    try {
+      if (this.options.uploadTestResults === false) {
+        await this.#client.ensureLaunchOpen(this.#reopenClosedLaunch);
+      }
+
+      const environments = await store.allEnvironmentIdentities();
+      const gateEnvironmentIds = new Set(
+        qualityGateResults.map(({ environment }) => this.#environmentIdOf(environment, environments)),
+      );
+      const missing = environments.filter(({ id }) => gateEnvironmentIds.has(id) && !this.#client.getNamedEnvFor(id));
+
+      if (missing.length > 0) {
+        await this.#client.createNamedEnvs(missing);
+      }
+    } catch (error) {
+      this.#logger.error(`Failed to prepare quality gate upload: ${String(error)}`);
+      return false;
+    }
+
+    await this.#uploader.uploadQualityGateResults(qualityGateResults);
+    return true;
   }
 
   /**
@@ -364,7 +392,7 @@ export class TestOpsPlugin implements Plugin {
     return filteredTrs;
   }
 
-  async start(context: PluginContext, store: AllureStore) {
+  async start(context: PluginContext, _store: AllureStore) {
     if (!this.enabled) {
       return;
     }
@@ -390,13 +418,11 @@ export class TestOpsPlugin implements Plugin {
       return;
     }
 
-    await this.#upload(store, { context, stage: "start" });
-
     this.#logger.info(`Allure TestOps Launch: ${this.#client.launchUrl}`);
   }
 
   async update(context: PluginContext, store: AllureStore) {
-    if (!this.enabled) {
+    if (!this.enabled || this.options.uploadTestResults === false) {
       return;
     }
 
@@ -407,7 +433,8 @@ export class TestOpsPlugin implements Plugin {
 
     this.#logger.verbose("Updating (uploading new results)…");
 
-    await this.#upload(store, { context, stage: "update" });
+    const trsToUpload = await this.#trsToUpload(store);
+    await this.#testResultsUpload(store, context, trsToUpload, !context.realTime);
   }
 
   async done(context: PluginContext, store: AllureStore) {
@@ -420,18 +447,21 @@ export class TestOpsPlugin implements Plugin {
       return;
     }
 
-    const allTrs = await store.allTestResults({
-      filter: this.options.filter,
-      includeRetries: false,
-    });
-
-    const worstStatus = getWorstStatus(allTrs.map(({ status }) => status));
-
     this.#logger.verbose("Finalizing upload…");
 
-    await this.#upload(store, { context, stage: "done" });
+    const allTrs = await store.allTestResults({ filter: this.options.filter, includeRetries: false });
+    const worstStatus = getWorstStatus(allTrs.map(({ status }) => status)) ?? "unknown";
+    const trsToUpload = await this.#trsToUpload(store);
+    const ready =
+      this.options.uploadTestResults === false || (await this.#testResultsUpload(store, context, trsToUpload, true));
 
-    await this.#uploader.finishUpload(this.#ci, worstStatus || "unknown", this.#autocloseLaunch);
+    let autocloseLaunch = this.#autocloseLaunch;
+    if (ready && trsToUpload.length > 0 && this.options.uploadQualityGateResults !== false) {
+      const gatesReady = await this.#qualityGateUpload(store);
+      autocloseLaunch = autocloseLaunch && gatesReady;
+    }
+
+    await this.#uploader.finishUpload(this.#ci, worstStatus, autocloseLaunch);
   }
 
   async info(context: PluginContext, store: AllureStore) {

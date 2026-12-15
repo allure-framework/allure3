@@ -195,6 +195,8 @@ Explicit configuration takes precedence over the environment variables in the ta
 | `launchTags` | Array of tag names for a new launch. Defaults to an empty array. | `ALLURE_LAUNCH_TAGS` (comma-separated) |
 | `launchId` | Positive integer ID of an existing launch to use when running outside a TestOps job run. | `ALLURE_LAUNCH_ID` |
 | `filter` | Select test results with a boolean CEL expression or a JavaScript predicate. Defaults to all results. | |
+| `uploadTestResults` | Upload test results, fixtures, categories, attachments (including global attachments), and global errors. Defaults to `true`. Set to `false` to send gates from restored results without uploading tests again. Disabling both upload options skips TestOps initialization. | |
+| `uploadQualityGateResults` | Upload failed quality gates at finalization if at least one eligible test matches `filter` and has not already been uploaded by this plugin instance. Defaults to `true`. The filter controls whether gates are sent, not how they are evaluated. | |
 | `autocloseLaunch` | Close the launch after uploads finish successfully. Defaults to `true`. | |
 | `reopenClosedLaunch` | Reopen a closed launch to continue uploading. Defaults to `false`. | `ALLURE_REOPEN_CLOSED_LAUNCH` |
 | `gitFlow` | Collect Git metadata for history linking on CI. Defaults to `false`. | `ALLURE_GIT_FLOW` |
