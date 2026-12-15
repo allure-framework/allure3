@@ -3,7 +3,7 @@ import { computed, effect } from "@preact/signals";
 
 import type { ReportOptions } from "../../types.js";
 import { currentQualityGateResults, qualityGateStore } from "./qualityGate";
-import { getAvailableReportRootTabs } from "./reportRootTabs";
+import { defaultTab, getAvailableReportRootTabs } from "./reportRootTabs";
 import {
   navigateToPlainTestResult,
   rootTabRoute,
@@ -34,10 +34,19 @@ const normalizeSection = (value: unknown): Section =>
 
 const defaultSection = normalizeSection(reportOptions?.defaultSection);
 
-const landingTab = () =>
-  !hasActiveTreeFilters.value && (qualityGateStore.value.error || currentQualityGateResults.value.length > 0)
+const landingTab = () => {
+  if (hasActiveTreeFilters.value) {
+    return REPORT_ROOT_TAB.Results;
+  }
+
+  if (defaultTab) {
+    return defaultTab;
+  }
+
+  return qualityGateStore.value.error || currentQualityGateResults.value.length > 0
     ? REPORT_ROOT_TAB.QualityGate
     : REPORT_ROOT_TAB.Results;
+};
 
 export const resolveReportLanding = () => {
   const { rootTab, testResultId, tab } = rootTabRoute.value.params;
