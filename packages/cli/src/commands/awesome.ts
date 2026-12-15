@@ -109,7 +109,10 @@ export class AwesomeCommand extends Command {
       return;
     }
 
-    const configuredAwesome = getPluginInstance(config, ({ plugin }) => plugin instanceof AwesomePlugin);
+    const configuredAwesome = getPluginInstance(
+      config,
+      ({ enabled, plugin }) => enabled && plugin instanceof AwesomePlugin,
+    );
     const defaultAwesomeOptions = {
       defaultTab: configuredAwesome?.options.defaultTab,
       singleFile: this.singleFile ?? false,

@@ -90,12 +90,15 @@ describe("awesome command", () => {
     });
   });
 
-  it("forwards the first Awesome plugin's default tab when generating a standalone report", async () => {
+  it.each([
+    { firstEnabled: true, expectedTab: "qualityGate" },
+    { firstEnabled: false, expectedTab: "results" },
+  ])("uses $expectedTab when the first plugin has enabled=$firstEnabled", async ({ firstEnabled, expectedTab }) => {
     (readConfig as Mock).mockResolvedValueOnce({
       plugins: [
         {
           id: "my-awesome-plugin1",
-          enabled: true,
+          enabled: firstEnabled,
           options: { defaultTab: "qualityGate" },
           plugin: new AwesomePlugin({ defaultTab: "qualityGate" }),
         },
@@ -117,8 +120,8 @@ describe("awesome command", () => {
         plugins: expect.arrayContaining([
           expect.objectContaining({
             id: "awesome",
-            options: expect.objectContaining({ defaultTab: "qualityGate" }),
-            plugin: expect.objectContaining({ options: expect.objectContaining({ defaultTab: "qualityGate" }) }),
+            options: expect.objectContaining({ defaultTab: expectedTab }),
+            plugin: expect.objectContaining({ options: expect.objectContaining({ defaultTab: expectedTab }) }),
           }),
         ]),
       }),
