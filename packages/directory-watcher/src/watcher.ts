@@ -49,7 +49,7 @@ export const findMatching = async (
           return false;
         }
 
-        const path = join(dirent.parentPath ?? dirent.path, dirent.name);
+        const path = join(directory, dirent.name);
 
         // shouldn't be looking in private folders
         if (dirent.name.at(0) === "." || dirent.name === "node_modules") {
@@ -111,7 +111,7 @@ const findFiles = async (
           return;
         }
 
-        const path = join(dirent.parentPath ?? dirent.path, dirent.name);
+        const path = join(directory, dirent.name);
 
         if (dirent.isDirectory()) {
           if (recursive && remainingDepth > 0) {

@@ -63,9 +63,13 @@ const encode = (message: HostRequest): Buffer => {
 const decode = (socket: Socket, onMessage: (message: ShallowKnown<HostResponse>) => void) => {
   let pending = Buffer.alloc(0);
   socket.on("data", (chunk) => {
-    pending = Buffer.concat([pending, chunk]);
-
     try {
+      if (typeof chunk === "string") {
+        throw new Error("Expected binary frame data.");
+      }
+
+      pending = Buffer.concat([pending, chunk]);
+
       while (pending.length >= 4) {
         const size = pending.readUInt32LE(0);
         if (!size || size > MAX_MESSAGE_BYTES) {

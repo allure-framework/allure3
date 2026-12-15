@@ -19,7 +19,7 @@ import { createUploadForm } from "./utils/upload.js";
 
 const UPLOAD_CONTENT_TYPE = "application/octet-stream";
 
-const createUploadBlob = (content: Buffer) => new Blob([content], { type: UPLOAD_CONTENT_TYPE });
+const createUploadBlob = (content: Buffer) => new Blob([Uint8Array.from(content)], { type: UPLOAD_CONTENT_TYPE });
 
 const createReportUrl = (baseUrl: string, reportUuid: string) => `${baseUrl}/${reportUuid}`;
 
