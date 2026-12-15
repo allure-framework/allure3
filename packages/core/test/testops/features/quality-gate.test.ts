@@ -1,6 +1,6 @@
 import type { AllureQualityGateResult, CiDescriptor } from "@allurereport/core-api";
 import { TestResult } from "@allurereport/core-api";
-import type { AllureStore, PluginState } from "@allurereport/plugin-api";
+import type { PluginState } from "@allurereport/plugin-api";
 import { epic, feature, label, story } from "allure-js-commons";
 import { beforeEach, describe, expect, test, vi } from "vite-plus/test";
 
@@ -24,18 +24,85 @@ beforeEach(async () => {
   handleBeforeEach();
 });
 
+const context = {
+  allureVersion: "3.0.0",
+  reportUuid: "test-uuid",
+  reportName: "Test Report",
+  output: "/tmp/out",
+  categories: [],
+  publish: true,
+  id: "test",
+  reportFiles: [] as any,
+  state: {} as PluginState,
+};
+
 describe("Quality Gate upload", () => {
+  const options = {
+    accessToken: "test",
+    endpoint: "http://example.com",
+    projectId: "12345",
+    launchName: "Test Launch",
+    launchTags: [],
+  };
+
+  test("skips initialization when both uploads are disabled", async () => {
+    const { startUploadRequest, createLaunchRequest } = mockRequests();
+    const plugin = new TestOpsPlugin({ ...options, uploadTestResults: false, uploadQualityGateResults: false });
+    const store = mockAllureStore();
+
+    await plugin.start(context, store);
+
+    expect(plugin.enabled).toBe(false);
+    expect(startUploadRequest).not.toHaveBeenCalled();
+    expect(createLaunchRequest).not.toHaveBeenCalled();
+  });
+
+  test("uploads only gates when test uploads are disabled", async () => {
+    const requests = mockRequests();
+    const plugin = new TestOpsPlugin({ ...options, uploadTestResults: false });
+    const store = mockAllureStore();
+    store.allTestResults.mockResolvedValue([{ id: "tr-1", status: "passed", steps: [] } as unknown as TestResult]);
+    store.allGlobalErrors.mockResolvedValue([{ message: "global error" }]);
+    store.allGlobalAttachments.mockResolvedValue([
+      { id: "attachment", name: "log", originalFileName: "log.txt", ext: "txt", missed: false, used: false },
+    ]);
+    store.qualityGateResults.mockResolvedValue([{ key: "coverage", status: "failed" } as AllureQualityGateResult]);
+
+    await plugin.start(context, store);
+    await plugin.update(context, store);
+    await plugin.done(context, store);
+
+    expect(store.allTestResults).toHaveBeenCalled();
+    expect(requests.uploadTestResultsRequest).not.toHaveBeenCalled();
+    expect(store.allGlobalErrors).not.toHaveBeenCalled();
+    expect(store.allGlobalAttachments).not.toHaveBeenCalled();
+    expect(requests.uploadQualityGateResultsRequest).toHaveBeenCalledTimes(1);
+    expect(requests.stopUploadRequest).toHaveBeenCalledTimes(1);
+  });
+
+  test("disables gate uploads independently of test result uploads", async () => {
+    const { uploadQualityGateResultsRequest, uploadTestResultsRequest } = mockRequests();
+    const plugin = new TestOpsPlugin({
+      ...options,
+      uploadQualityGateResults: false,
+    });
+    const store = mockAllureStore();
+    store.allTestResults.mockResolvedValue([{ id: "tr-1", status: "passed", steps: [] } as unknown as TestResult]);
+    store.qualityGateResults.mockResolvedValue([{ key: "coverage", status: "failed" } as AllureQualityGateResult]);
+
+    await plugin.start(context, store);
+    expect(store.allTestResults).not.toHaveBeenCalled();
+
+    await plugin.done(context, store);
+
+    expect(uploadTestResultsRequest).toHaveBeenCalled();
+    expect(store.qualityGateResults).not.toHaveBeenCalled();
+    expect(uploadQualityGateResultsRequest).not.toHaveBeenCalled();
+  });
+
   test("should upload only failed and unique quality gate results", async () => {
     const { uploadQualityGateResultsRequest } = mockRequests();
-    const plugin = new TestOpsPlugin({
-      accessToken: "test",
-      endpoint: "http://example.com",
-      projectId: "12345",
-      launchName: "Test Launch",
-      launchTags: [],
-      autocloseLaunch: true,
-      filter: () => true,
-    });
+    const plugin = new TestOpsPlugin(options);
 
     const store = mockAllureStore();
 
@@ -79,20 +146,10 @@ describe("Quality Gate upload", () => {
       } as AllureQualityGateResult,
     ]);
 
-    await plugin.start(
-      {
-        allureVersion: "3.0.0",
-        reportUuid: "test-uuid",
-        reportName: "Test Report",
-        output: "/tmp/out",
-        categories: [],
-        publish: true,
-        id: "test",
-        reportFiles: [] as any,
-        state: {} as PluginState,
-      },
-      store as unknown as AllureStore,
-    );
+    await plugin.start(context, store);
+    expect(store.qualityGateResults).not.toHaveBeenCalled();
+
+    await plugin.done(context, store);
 
     expect(uploadQualityGateResultsRequest).toHaveBeenCalledTimes(1);
     expect(uploadQualityGateResultsRequest).toHaveBeenCalledWith(
@@ -116,15 +173,7 @@ describe("Quality Gate upload", () => {
 
   test("should not upload quality gate when there are no failed results", async () => {
     const { uploadQualityGateResultsRequest } = mockRequests();
-    const plugin = new TestOpsPlugin({
-      accessToken: "test",
-      endpoint: "http://example.com",
-      projectId: "12345",
-      launchName: "Test Launch",
-      launchTags: [],
-      autocloseLaunch: true,
-      filter: () => true,
-    });
+    const plugin = new TestOpsPlugin(options);
 
     const store = mockAllureStore();
 
@@ -149,20 +198,8 @@ describe("Quality Gate upload", () => {
       } as AllureQualityGateResult,
     ]);
 
-    await plugin.start(
-      {
-        allureVersion: "3.0.0",
-        reportUuid: "test-uuid",
-        reportName: "Test Report",
-        output: "/tmp/out",
-        categories: [],
-        publish: true,
-        id: "test",
-        reportFiles: [] as any,
-        state: {} as PluginState,
-      },
-      store as unknown as AllureStore,
-    );
+    await plugin.start(context, store);
+    await plugin.done(context, store);
 
     expect(uploadQualityGateResultsRequest).not.toHaveBeenCalled();
   });
@@ -175,15 +212,7 @@ describe("Quality Gate upload", () => {
       response: { status: 503, data: {} },
     });
 
-    const plugin = new TestOpsPlugin({
-      accessToken: "test",
-      endpoint: "http://example.com",
-      projectId: "12345",
-      launchName: "Test Launch",
-      launchTags: [],
-      autocloseLaunch: true,
-      filter: () => true,
-    });
+    const plugin = new TestOpsPlugin(options);
 
     const store = mockAllureStore();
 
@@ -208,20 +237,8 @@ describe("Quality Gate upload", () => {
       } as AllureQualityGateResult,
     ]);
 
-    await plugin.start(
-      {
-        allureVersion: "3.0.0",
-        reportUuid: "test-uuid",
-        reportName: "Test Report",
-        output: "/tmp/out",
-        categories: [],
-        publish: true,
-        id: "test",
-        reportFiles: [] as any,
-        state: {} as PluginState,
-      },
-      store as unknown as AllureStore,
-    );
+    await plugin.start(context, store);
+    await plugin.done(context, store);
 
     expect(uploadQualityGateResultsRequest).toHaveBeenCalledTimes(2);
   });

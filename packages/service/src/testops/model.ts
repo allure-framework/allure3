@@ -210,6 +210,10 @@ export type TestOpsUploadOptions = {
   launchName: string;
   launchTags: string[];
   autocloseLaunch?: boolean;
+  /** Upload test results, fixtures, categories, attachments and global errors. Default: true */
+  uploadTestResults?: boolean;
+  /** Controls only the upload of failed quality gate results to TestOps. Default: true */
+  uploadQualityGateResults?: boolean;
   reopenClosedLaunch?: boolean;
   launchId?: number;
   /** When false, Git Flow metadata is never collected or sent. Default: false */

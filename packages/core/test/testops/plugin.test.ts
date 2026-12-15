@@ -440,7 +440,7 @@ describe("testops plugin", () => {
       store = new AllureStoreMock() as unknown as AllureStore;
     });
 
-    it("should create launch and session", async () => {
+    it("should initialize the launch without an upload session", async () => {
       AllureStoreMock.prototype.allTestResults.mockResolvedValue(fixtures.testResults.slice(0, 1));
       AllureStoreMock.prototype.attachmentsByTrId.mockResolvedValue([]);
       AllureStoreMock.prototype.attachmentContentById.mockResolvedValue(fixtures.attachmentContent);
@@ -449,8 +449,7 @@ describe("testops plugin", () => {
       await plugin.start({ reportName: "Test Launch" } as PluginContext, store);
 
       expect(TestOpsClientMock.prototype.createLaunch).toHaveBeenCalledWith("Allure Report", [], undefined);
-      expect(TestOpsClientMock.prototype.createSession).toHaveBeenCalledTimes(1);
-      expect(TestOpsClientMock.prototype.createSession).toHaveBeenCalledWith(env, false);
+      expect(TestOpsClientMock.prototype.createSession).not.toHaveBeenCalled();
     });
 
     it("should pass launchTags to createLaunch", async () => {
@@ -500,14 +499,23 @@ describe("testops plugin", () => {
       expect(TestOpsClientMock.prototype.attachToLaunch).toHaveBeenCalledWith(555);
       expect(TestOpsClientMock.prototype.createLaunch).not.toHaveBeenCalled();
     });
+  });
 
-    it("should create direct-token upload session when called from start", async () => {
+  describe("upload", () => {
+    beforeEach(() => {
+      (resolvePluginOptions as Mock).mockReturnValue(uploadOptions);
+      plugin = new TestOpsPlugin(uploadOptions);
+      store = new AllureStoreMock() as unknown as AllureStore;
+    });
+
+    it("should create direct-token upload session on update", async () => {
       AllureStoreMock.prototype.allTestResults.mockResolvedValue(fixtures.testResults.slice(0, 1));
       AllureStoreMock.prototype.attachmentsByTrId.mockResolvedValue([]);
       AllureStoreMock.prototype.attachmentContentById.mockResolvedValue(fixtures.attachmentContent);
       AllureStoreMock.prototype.fixturesByTrId.mockResolvedValue([]);
 
       await plugin.start({} as PluginContext, store);
+      await plugin.update({} as PluginContext, store);
 
       expect(TestOpsClientMock.prototype.createSession).toHaveBeenCalledWith(env, false);
     });
@@ -519,6 +527,7 @@ describe("testops plugin", () => {
       AllureStoreMock.prototype.fixturesByTrId.mockResolvedValue([]);
 
       await plugin.start({} as PluginContext, store);
+      await plugin.update({} as PluginContext, store);
 
       expect(TestOpsClientMock.prototype.uploadTestResults).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -538,6 +547,7 @@ describe("testops plugin", () => {
       AllureStoreMock.prototype.fixturesByTrId.mockResolvedValue([]);
 
       await plugin.start({} as PluginContext, store);
+      await plugin.update({} as PluginContext, store);
 
       expect(TestOpsClientMock.prototype.uploadTestResults).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -568,6 +578,7 @@ describe("testops plugin", () => {
       AllureStoreMock.prototype.fixturesByTrId.mockResolvedValue([]);
 
       await plugin.start({} as PluginContext, store);
+      await plugin.update({} as PluginContext, store);
 
       expect(TestOpsClientMock.prototype.createLaunch).toHaveBeenCalledTimes(1);
       expect(TestOpsClientMock.prototype.createSession).toHaveBeenCalledTimes(0);
@@ -583,6 +594,7 @@ describe("testops plugin", () => {
       AllureStoreMock.prototype.fixturesByTrId.mockResolvedValue([]);
 
       await plugin.start({} as PluginContext, store);
+      await plugin.update({} as PluginContext, store);
 
       expect(TestOpsClientMock.prototype.createSession).not.toHaveBeenCalled();
       expect(TestOpsClientMock.prototype.uploadTestResults).not.toHaveBeenCalled();
@@ -597,6 +609,7 @@ describe("testops plugin", () => {
       AllureStoreMock.prototype.fixturesByTrId.mockResolvedValue([]);
 
       await plugin.start({} as PluginContext, store);
+      await plugin.update({} as PluginContext, store);
 
       expect(TestOpsClientMock.prototype.uploadTestResults).toHaveBeenCalledWith(
         expect.objectContaining({ trs: [fixtures.testResults[0]] }),
@@ -612,6 +625,7 @@ describe("testops plugin", () => {
       AllureStoreMock.prototype.fixturesByTrId.mockResolvedValue([]);
 
       await plugin.start({} as PluginContext, store);
+      await plugin.update({} as PluginContext, store);
 
       const uploadCall = TestOpsClientMock.prototype.uploadTestResults.mock.calls[0][0];
 
@@ -629,6 +643,7 @@ describe("testops plugin", () => {
       AllureStoreMock.prototype.fixturesByTrId.mockResolvedValue([]);
 
       await plugin.start({} as PluginContext, store);
+      await plugin.update({} as PluginContext, store);
 
       const uploadCall = TestOpsClientMock.prototype.uploadTestResults.mock.calls[0][0];
 
@@ -659,6 +674,7 @@ describe("testops plugin", () => {
       AllureStoreMock.prototype.fixturesByTrId.mockResolvedValue([]);
 
       await plugin.start({} as PluginContext, store);
+      await plugin.update({} as PluginContext, store);
 
       expect(TestOpsClientMock.prototype.uploadTestResults).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -681,6 +697,7 @@ describe("testops plugin", () => {
       AllureStoreMock.prototype.fixturesByTrId.mockResolvedValue([]);
 
       await plugin.start({} as PluginContext, store);
+      await plugin.update({} as PluginContext, store);
 
       expect(TestOpsClientMock.prototype.uploadGlobalAttachments).toHaveBeenCalledTimes(1);
       expect(TestOpsClientMock.prototype.uploadGlobalAttachments).toHaveBeenCalledWith({
@@ -698,6 +715,7 @@ describe("testops plugin", () => {
       AllureStoreMock.prototype.fixturesByTrId.mockResolvedValue([]);
 
       await plugin.start({} as PluginContext, store);
+      await plugin.update({} as PluginContext, store);
 
       expect(TestOpsClientMock.prototype.uploadGlobalAttachments).not.toHaveBeenCalled();
     });
@@ -712,6 +730,7 @@ describe("testops plugin", () => {
       AllureStoreMock.prototype.fixturesByTrId.mockResolvedValue([]);
 
       await plugin.start({} as PluginContext, store);
+      await plugin.update({} as PluginContext, store);
 
       expect(TestOpsClientMock.prototype.uploadGlobalErrors).toHaveBeenCalledTimes(1);
       expect(TestOpsClientMock.prototype.uploadGlobalErrors).toHaveBeenCalledWith(globalErrors, expect.any(Function));
@@ -727,6 +746,7 @@ describe("testops plugin", () => {
       AllureStoreMock.prototype.fixturesByTrId.mockResolvedValue([]);
 
       await plugin.start({} as PluginContext, store);
+      await plugin.update({} as PluginContext, store);
 
       expect(TestOpsClientMock.prototype.uploadGlobalErrors).not.toHaveBeenCalled();
     });
@@ -740,6 +760,7 @@ describe("testops plugin", () => {
       AllureStoreMock.prototype.attachmentContentById.mockResolvedValue(fixtures.attachmentContent);
 
       await plugin.start({} as PluginContext, store);
+      await plugin.update({} as PluginContext, store);
 
       expect(TestOpsClientMock.prototype.createSession).toHaveBeenCalledWith(env, false);
       expect(TestOpsClientMock.prototype.uploadGlobalErrors).toHaveBeenCalledWith(globalErrors, expect.any(Function));
@@ -760,6 +781,7 @@ describe("testops plugin", () => {
       AllureStoreMock.prototype.fixturesByTrId.mockResolvedValue([]);
 
       await plugin.start({} as PluginContext, store);
+      await plugin.update({} as PluginContext, store);
 
       expect(AllureStoreMock.prototype.allEnvironmentIdentities).toHaveBeenCalled();
     });
@@ -780,6 +802,7 @@ describe("testops plugin", () => {
       AllureStoreMock.prototype.fixturesByTrId.mockResolvedValue([]);
 
       await plugin.start({} as PluginContext, store);
+      await plugin.update({} as PluginContext, store);
 
       expect(TestOpsClientMock.prototype.uploadTestResults).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -829,6 +852,7 @@ describe("testops plugin", () => {
         } as PluginContext;
 
         await plugin.start(context, store);
+        await plugin.update(context, store);
 
         expect(TestOpsClientMock.prototype.createLaunchCategoriesBulk).toHaveBeenCalledWith(123, [
           { externalId: "product-errors", name: "Product errors" },
@@ -852,6 +876,7 @@ describe("testops plugin", () => {
         } as PluginContext;
 
         await plugin.start(context, store);
+        await plugin.update(context, store);
 
         expect(TestOpsClientMock.prototype.createLaunchCategoriesBulk).toHaveBeenCalledWith(123, [
           { externalId: "product-errors", name: "Product errors", hide: false, expand: true },
@@ -904,6 +929,7 @@ describe("testops plugin", () => {
         const context = { categories: [categoryWithGroupBy] } as PluginContext;
 
         await plugin.start(context, store);
+        await plugin.update(context, store);
 
         expect(TestOpsClientMock.prototype.uploadTestResults).toHaveBeenCalledWith(
           expect.objectContaining({
@@ -956,6 +982,7 @@ describe("testops plugin", () => {
         ]);
 
         await plugin.start({} as PluginContext, store);
+        await plugin.update({} as PluginContext, store);
 
         expect(TestOpsClientMock.prototype.createLaunchCategoriesBulk).toHaveBeenCalledWith(123, [
           { externalId: "product-errors", name: "Product errors", hide: false, expand: true },
@@ -1007,6 +1034,7 @@ describe("testops plugin", () => {
         ]);
 
         await plugin.start({} as PluginContext, store);
+        await plugin.update({} as PluginContext, store);
 
         const uploadCall = TestOpsClientMock.prototype.uploadTestResults.mock.calls[0][0];
         expect(uploadCall.trs[0].category).toEqual({
@@ -1057,6 +1085,7 @@ describe("testops plugin", () => {
         ]);
 
         await plugin.start({ categories: [categoryWithEnvironmentGroup] } as PluginContext, store);
+        await plugin.update({ categories: [categoryWithEnvironmentGroup] } as PluginContext, store);
 
         const uploadCall = TestOpsClientMock.prototype.uploadTestResults.mock.calls[0][0];
         expect(uploadCall.trs[0].category?.grouping).toEqual([
@@ -1078,6 +1107,7 @@ describe("testops plugin", () => {
         AllureStoreMock.prototype.fixturesByTrId.mockResolvedValue([]);
 
         await plugin.start({ categories: [categoryProductErrors] } as PluginContext, store);
+        await plugin.update({ categories: [categoryProductErrors] } as PluginContext, store);
 
         expect(TestOpsClientMock.prototype.createLaunchCategoriesBulk).not.toHaveBeenCalled();
         expect(TestOpsClientMock.prototype.uploadTestResults).toHaveBeenCalledWith(
@@ -1097,6 +1127,7 @@ describe("testops plugin", () => {
         TestOpsClientMock.prototype.createLaunchCategoriesBulk.mockRejectedValue(new Error("Network error"));
 
         await plugin.start({ categories: [categoryProductErrors] } as PluginContext, store);
+        await plugin.update({ categories: [categoryProductErrors] } as PluginContext, store);
 
         expect(TestOpsClientMock.prototype.uploadTestResults).toHaveBeenCalledTimes(1);
       });
@@ -1126,6 +1157,7 @@ describe("testops plugin", () => {
         TestOpsClientMock.prototype.uploadTestResults.mockRejectedValueOnce(closedLaunchError);
 
         await plugin.start({ reportName: "Test Launch" } as PluginContext, store);
+        await plugin.update({ reportName: "Test Launch" } as PluginContext, store);
 
         expect(TestOpsClientMock.prototype.reopenLaunch).toHaveBeenCalledWith(TestOpsClientMock.prototype.launchId);
         expect(TestOpsClientMock.prototype.uploadTestResults).toHaveBeenCalledTimes(2);
@@ -1148,6 +1180,7 @@ describe("testops plugin", () => {
         TestOpsClientMock.prototype.uploadTestResults.mockRejectedValueOnce(closedLaunchError);
 
         await plugin.start({ reportName: "Test Launch" } as PluginContext, store);
+        await plugin.update({ reportName: "Test Launch" } as PluginContext, store);
 
         expect(TestOpsClientMock.prototype.reopenLaunch).not.toHaveBeenCalled();
         expect(TestOpsClientMock.prototype.uploadTestResults).toHaveBeenCalledTimes(2);
@@ -1240,7 +1273,6 @@ describe("testops plugin", () => {
     });
 
     it("should create new session", async () => {
-      // nothing to upload during start(), so the test result isn't marked as already uploaded
       AllureStoreMock.prototype.allTestResults.mockResolvedValue([]);
 
       await plugin.start({} as PluginContext, store);
@@ -1258,7 +1290,6 @@ describe("testops plugin", () => {
     });
 
     it("should upload test results", async () => {
-      // nothing to upload during start(), so the test result isn't marked as already uploaded
       AllureStoreMock.prototype.allTestResults.mockResolvedValue([]);
 
       await plugin.start({} as PluginContext, store);
@@ -1291,6 +1322,7 @@ describe("testops plugin", () => {
       AllureStoreMock.prototype.fixturesByTrId.mockResolvedValue([]);
 
       await plugin.start({} as PluginContext, store);
+      await plugin.update({} as PluginContext, store);
 
       vi.clearAllMocks();
 
@@ -1310,6 +1342,7 @@ describe("testops plugin", () => {
       AllureStoreMock.prototype.fixturesByTrId.mockResolvedValue([]);
 
       await plugin.start({} as PluginContext, store);
+      await plugin.update({} as PluginContext, store);
 
       expect(TestOpsClientMock.prototype.uploadTestResults).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1331,7 +1364,6 @@ describe("testops plugin", () => {
     });
 
     it("should announce newly found test results before uploading them", async () => {
-      // nothing to upload during start(), so the test results aren't marked as already uploaded
       AllureStoreMock.prototype.allTestResults.mockResolvedValue([]);
 
       await plugin.start({} as PluginContext, store);
@@ -1416,6 +1448,7 @@ describe("testops plugin", () => {
       AllureStoreMock.prototype.fixturesByTrId.mockResolvedValue([]);
 
       await plugin.start({} as PluginContext, store);
+      await plugin.update({} as PluginContext, store);
 
       expect(TestOpsClientMock.prototype.uploadGlobalAttachments).toHaveBeenCalledTimes(1);
 
@@ -1441,6 +1474,7 @@ describe("testops plugin", () => {
       AllureStoreMock.prototype.fixturesByTrId.mockResolvedValue([]);
 
       await plugin.start({} as PluginContext, store);
+      await plugin.update({} as PluginContext, store);
 
       vi.clearAllMocks();
       AllureStoreMock.prototype.allTestResults.mockResolvedValue(fixtures.testResults.slice(0, 2));
@@ -1462,6 +1496,7 @@ describe("testops plugin", () => {
       TestOpsClientMock.prototype.uploadGlobalAttachments.mockRejectedValueOnce(new Error("upload failed"));
 
       await plugin.start({} as PluginContext, store);
+      await plugin.update({} as PluginContext, store);
 
       AllureStoreMock.prototype.allTestResults.mockResolvedValue(fixtures.testResults.slice(0, 2));
 
@@ -1480,6 +1515,7 @@ describe("testops plugin", () => {
       AllureStoreMock.prototype.fixturesByTrId.mockResolvedValue([]);
 
       await plugin.start({} as PluginContext, store);
+      await plugin.update({} as PluginContext, store);
 
       expect(TestOpsClientMock.prototype.uploadGlobalErrors).toHaveBeenCalledTimes(1);
 
@@ -1502,6 +1538,7 @@ describe("testops plugin", () => {
       AllureStoreMock.prototype.fixturesByTrId.mockResolvedValue([]);
 
       await plugin.start({} as PluginContext, store);
+      await plugin.update({} as PluginContext, store);
 
       expect(TestOpsClientMock.prototype.uploadGlobalErrors).toHaveBeenCalledWith(
         [firstError, lastError],
@@ -1520,6 +1557,7 @@ describe("testops plugin", () => {
       AllureStoreMock.prototype.fixturesByTrId.mockResolvedValue([]);
 
       await plugin.start({} as PluginContext, store);
+      await plugin.update({} as PluginContext, store);
 
       vi.clearAllMocks();
       AllureStoreMock.prototype.allTestResults.mockResolvedValue(fixtures.testResults.slice(0, 2));
@@ -1543,6 +1581,7 @@ describe("testops plugin", () => {
       AllureStoreMock.prototype.fixturesByTrId.mockResolvedValue([]);
 
       await plugin.start({} as PluginContext, store);
+      await plugin.update({} as PluginContext, store);
 
       expect(TestOpsClientMock.prototype.uploadGlobalErrors).toHaveBeenCalledWith([errorA], expect.any(Function));
 
@@ -1586,6 +1625,7 @@ describe("testops plugin", () => {
       TestOpsClientMock.prototype.uploadGlobalErrors.mockRejectedValueOnce(new Error("upload failed"));
 
       await plugin.start({} as PluginContext, store);
+      await plugin.update({} as PluginContext, store);
 
       AllureStoreMock.prototype.allTestResults.mockResolvedValue(fixtures.testResults.slice(0, 2));
 
@@ -1622,7 +1662,6 @@ describe("testops plugin", () => {
 
       plugin = new TestOpsPlugin({ filter } as TestOpsPluginOptions);
 
-      // nothing to upload during start(), so the target result isn't marked as already uploaded
       AllureStoreMock.prototype.allTestResults.mockResolvedValue([]);
 
       await plugin.start({} as PluginContext, store);
@@ -1723,7 +1762,6 @@ describe("testops plugin", () => {
     });
 
     it("should create new session", async () => {
-      // nothing to upload during start(), so the test result isn't marked as already uploaded
       AllureStoreMock.prototype.allTestResults.mockResolvedValue([]);
 
       await plugin.start({} as PluginContext, store);
@@ -1741,7 +1779,6 @@ describe("testops plugin", () => {
     });
 
     it("should upload test results", async () => {
-      // nothing to upload during start(), so the test result isn't marked as already uploaded
       AllureStoreMock.prototype.allTestResults.mockResolvedValue([]);
 
       await plugin.start({} as PluginContext, store);
@@ -1982,7 +2019,6 @@ describe("testops plugin", () => {
 
       plugin = new TestOpsPlugin({ filter } as TestOpsPluginOptions);
 
-      // nothing to upload during start(), so the target result isn't marked as already uploaded
       AllureStoreMock.prototype.allTestResults.mockResolvedValue([]);
 
       await plugin.start({} as PluginContext, store);

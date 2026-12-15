@@ -566,6 +566,8 @@ const testOpsOptionKeys = [
   "launchName",
   "launchTags",
   "autocloseLaunch",
+  "uploadTestResults",
+  "uploadQualityGateResults",
   "reopenClosedLaunch",
   "launchId",
   "gitFlow",
