@@ -1,8 +1,5 @@
 import { env } from "node:process";
 
-import { defineConfig } from "allure";
-import { qualityGateDefaultRules } from "allure/rules";
-
 import { awesomeReportSizeMetrics, bundleSizeMetrics } from "./.github/allure-bundle-size.metrics.mjs";
 
 const { ALLURE_QUALITY_GATE, ALLURE_REQUIRE_NEW_TESTS, ALLURE_SERVICE_ACCESS_TOKEN, ALLURE_PR_TITLE } = env;
@@ -128,7 +125,6 @@ const config = {
                 ]
               : []),
           ],
-          use: [...qualityGateDefaultRules],
         },
       }
     : {}),
@@ -225,4 +221,5 @@ if (ALLURE_SERVICE_ACCESS_TOKEN) {
   };
 }
 
-export default defineConfig(config);
+// The released CLI also loads this config if the workspace build fails in CI.
+export default config;

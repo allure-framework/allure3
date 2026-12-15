@@ -9,6 +9,7 @@ permissions:
 
 env:
   GIT_DEPTH: 1
+  ALLURE_CHECK_JOB: bundle-size
 
 jobs:
   bundle-size:
@@ -57,11 +58,18 @@ jobs:
         uses: ./.github/actions/build
 
       - name: Measure bundle size
+        id: measure
         run: |
-          node ./scripts/allure-bundle-size.mjs --ci \
+          yarn allure check --name "Measure bundle size" --dump=allure-results-bundle-measure -- \
+            node ./scripts/allure-bundle-size.mjs --ci \
             --include-closure \
             --allure-results ./out/bundle-size-results \
             --output ./out/bundle-size.json
+      - name: Upload bundle size dump
+        if: ${{ !cancelled() && contains(fromJSON('["success","failure"]'), steps.measure.outcome) }}
+        uses: ./.github/actions/upload-dump
+        with:
+          dump: allure-results-bundle-measure
 
       - name: Select bundle size baseline
         if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
@@ -102,9 +110,15 @@ jobs:
         env:
           ALLURE_BUNDLE_BASELINE: ./out/bundle-size-baseline.json
         run: |
-          yarn allure generate ./out/bundle-size-results --clean \
+          yarn allure check --name "Bundle size budgets" --dump=allure-results-bundle-budgets -- \
+            yarn allure generate ./out/bundle-size-results --clean \
             --config .github/allure-bundle-size.config.mjs \
             --output ./out/bundle-size-report
+      - name: Upload bundle budget dump
+        if: ${{ !cancelled() && contains(fromJSON('["success","failure"]'), steps.budgets.outcome) }}
+        uses: ./.github/actions/upload-dump
+        with:
+          dump: allure-results-bundle-budgets
 
       - name: Hint baseline update command
         if: >-
@@ -127,6 +141,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: allure-bundle-size-report
+          overwrite: true
           path: |
             ./out/bundle-size-baseline.json
             ./out/bundle-size.json
