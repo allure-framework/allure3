@@ -47,8 +47,8 @@ export const SegmentTooltip: FunctionalComponent<{
         </div>
       )}
       <div>
-        {formatDuration(segment.timeRange[0].getTime() - offsetTime)}&nbsp;&mdash;&nbsp;
-        {formatDuration(segment.timeRange[1].getTime() - offsetTime)}
+        {formatDuration(segment.timeRange[0] - offsetTime)}&nbsp;&mdash;&nbsp;
+        {formatDuration(segment.timeRange[1] - offsetTime)}
       </div>
     </div>
   );

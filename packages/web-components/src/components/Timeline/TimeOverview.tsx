@@ -1,11 +1,11 @@
 import type { D3BrushEvent } from "d3-brush";
 import { brushX as d3BrushX } from "d3-brush";
-import type { ScaleTime } from "d3-scale";
+import type { ScaleLinear } from "d3-scale";
 import { select as d3Select } from "d3-selection";
 import type { FunctionComponent } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 
-import { d3AxisBottom, fitTimeTicks, minPositive, setTickValues, useStateRef } from "./utils.js";
+import { d3AxisBottom, fitTimeTicks, minPositive, useStateRef } from "./utils.js";
 
 import styles from "./styles.scss";
 
@@ -13,11 +13,11 @@ export type TimeOverviewProps = {
   width?: number;
   height?: number;
   margins?: { top: number; right: number; bottom: number; left: number };
-  scale: ScaleTime<number, number>;
-  domainRange: [Date, Date] | readonly [Date, Date];
-  currentSelection: [Date, Date] | readonly [Date, Date];
-  tickFormat: (domainValue: Date, index: number) => string;
-  onChange?: (selectionStart: Date, selectionEnd: Date) => void;
+  scale: ScaleLinear<number, number>;
+  domainRange: [number, number] | readonly [number, number];
+  currentSelection: [number, number] | readonly [number, number];
+  tickFormat: (domainValue: number, index: number) => string;
+  onChange?: (selectionStart: number, selectionEnd: number) => void;
   onReset?: () => void;
   transitionDuration?: number;
   /** Minimal distance in pixels between axis labels; unset keeps the default d3 tick count */
@@ -81,12 +81,12 @@ export const TimeOverview: FunctionComponent<TimeOverviewProps> = (props) => {
   const onResetRef = useRef(onReset);
 
   // Initialize D3 elements that don't depend on DOM or props
-  const xGridAxisRef = useRef(d3AxisBottom<Date>().tickFormat(() => ""));
-  const xAxisAxisRef = useRef(d3AxisBottom<Date>().tickPadding(0));
+  const xGridAxisRef = useRef(d3AxisBottom<number>().tickFormat(() => ""));
+  const xAxisAxisRef = useRef(d3AxisBottom<number>().tickPadding(0));
   const brushBehaviorRef = useRef(
     d3BrushX<SVGGElement>()
       .handleSize(HANDLE_SIZE)
-      .on("end", (event: D3BrushEvent<Date>) => {
+      .on("end", (event: D3BrushEvent<SVGGElement>) => {
         if (!event.sourceEvent || !scaleRef.current || !onChangeRef.current) {
           return;
         }
@@ -122,10 +122,9 @@ export const TimeOverview: FunctionComponent<TimeOverviewProps> = (props) => {
     // Update axes
     const fittedTicks = fitTimeTicks(scale, 7, minTickSpacing);
 
-    setTickValues(xAxisAxisRef.current.scale(scale).tickFormat(tickFormat), fittedTicks);
+    xAxisAxisRef.current.scale(scale).tickFormat(tickFormat).tickValues(fittedTicks);
 
-    setTickValues(xGridAxisRef.current.scale(scale).tickSize(-brushHeight), fittedTicks);
-    xGridAxisRef.current.ticks(7);
+    xGridAxisRef.current.scale(scale).tickSize(-brushHeight).tickValues(fittedTicks);
 
     // Update margins transform
     d3Select(brusherMarginsRef.current).attr("transform", `translate(${margins.left},${margins.top})`);
@@ -165,8 +164,8 @@ export const TimeOverview: FunctionComponent<TimeOverviewProps> = (props) => {
 
       // Update brush selection
       const selection = [
-        scale(currentSelection?.[0] ?? domainRange[0].getTime()),
-        scale(currentSelection?.[1] ?? domainRange[1].getTime()),
+        scale(currentSelection?.[0] ?? domainRange[0]),
+        scale(currentSelection?.[1] ?? domainRange[1]),
       ] as [number, number];
 
       brushBehaviorRef.current.move(brushSelection as any, selection);

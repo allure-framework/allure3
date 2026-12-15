@@ -20,8 +20,8 @@ export const GroupTooltip: FunctionalComponent<{
     const groupSegments = segments.filter((d) => d.groupId === groupId);
 
     for (const segment of groupSegments) {
-      groupStart = Math.min(groupStart, segment.timeRange[0].getTime());
-      groupStop = Math.max(groupStop, segment.timeRange[1].getTime());
+      groupStart = Math.min(groupStart, segment.timeRange[0]);
+      groupStop = Math.max(groupStop, segment.timeRange[1]);
     }
 
     return [groupStart, groupStop] as const;

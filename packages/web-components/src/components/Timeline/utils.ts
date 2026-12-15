@@ -1,11 +1,11 @@
 import { type Axis, axisBottom, axisLeft, axisTop } from "d3-axis";
-import type { ScaleTime } from "d3-scale";
+import { type ScaleLinear, scaleUtc } from "d3-scale";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { FixtureLabels, TimelineChartData, TimelineData, TimelineDataGroup } from "./types";
 
 type ZoomEventProps = {
-  zoomX: [Date | null, Date | null] | null;
+  zoomX: [number | null, number | null] | null;
   zoomY: [number | null, number | null] | null;
   redraw?: boolean;
 };
@@ -21,36 +21,41 @@ export class ZoomEvent extends CustomEvent<ZoomEventProps> {
 /**
  * Picks time axis ticks so that neighbouring labels are at least `minSpacing` pixels apart.
  * Starts from `preferredCount` and asks the scale for fewer ticks until they fit its range.
- * Returns `null` when `minSpacing` is not set, so the axis keeps its own tick generation.
  */
 export const fitTimeTicks = (
-  scale: Pick<ScaleTime<number, number>, "range" | "ticks">,
+  scale: Pick<ScaleLinear<number, number>, "domain" | "range">,
   preferredCount: number,
   minSpacing?: number,
-): Date[] | null => {
+): number[] => {
+  const [start, stop] = scale.domain();
+  // Only the axis labels use whole-millisecond UTC ticks. Bar and brush coordinates retain the exact domain.
+  const first = Math.ceil(start);
+  const last = Math.floor(stop);
+
+  if (first > last) {
+    return [start];
+  }
+
+  const utc = scaleUtc().domain([first, last]);
+  const ticks = (count: number) => utc.ticks(count).map(Number);
+
   if (!minSpacing || minSpacing <= 0) {
-    return null;
+    return ticks(preferredCount);
   }
 
   const [rangeStart, rangeEnd] = scale.range();
   const maxCount = Math.max(1, Math.floor(Math.abs(rangeEnd - rangeStart) / minSpacing) + 1);
 
   for (let count = Math.min(preferredCount, maxCount); count > 1; count--) {
-    const ticks = scale.ticks(count);
+    const values = ticks(count);
 
-    if (ticks.length <= maxCount) {
-      return ticks;
+    if (values.length <= maxCount) {
+      return values;
     }
   }
 
-  return scale.ticks(1).slice(0, maxCount);
+  return ticks(1).slice(0, maxCount);
 };
-
-/**
- * Sets fitted tick values on the axis, or lets it generate its own ticks when there are none.
- */
-export const setTickValues = <T>(axis: Axis<T>, values: T[] | null): Axis<T> =>
-  values ? axis.tickValues(values) : axis.tickValues(null);
 
 export const d3AxisBottom = <T>(): Axis<T> => {
   // @ts-expect-error axis functions can be called without scale initially
@@ -67,62 +72,10 @@ export const d3AxisLeft = <T>(): Axis<T> => {
   return axisLeft();
 };
 
-export type ZoomX =
-  | readonly [Date, Date]
-  | readonly [Date, null]
-  | readonly [null, Date]
-  | readonly [null, null]
-  | null;
-export type ZoomY =
-  | readonly [number, number]
-  | readonly [number, null]
-  | readonly [null, number]
-  | readonly [null, null]
-  | null;
+export type ZoomRange = readonly [number | null, number | null] | null;
 
-export const isZoomXEqual = (zoomA: ZoomX, zoomB: ZoomX) => {
-  // If both are null
-  if (!zoomA && !zoomB) {
-    return true;
-  }
-
-  // some are null
-  if (!zoomA && zoomB) {
-    return false;
-  }
-  if (zoomA && !zoomB) {
-    return false;
-  }
-
-  const zoomA0 = zoomA?.[0]?.getTime() ?? undefined;
-  const zoomA1 = zoomA?.[1]?.getTime() ?? undefined;
-  const zoomB0 = zoomB?.[0]?.getTime() ?? undefined;
-  const zoomB1 = zoomB?.[1]?.getTime() ?? undefined;
-
-  return zoomA0 === zoomB0 && zoomA1 === zoomB1;
-};
-
-export const isZoomYEqual = (zoomA: ZoomY, zoomB: ZoomY) => {
-  // Both are null
-  if (!zoomA && !zoomB) {
-    return true;
-  }
-
-  // some are null
-  if (!zoomA && zoomB) {
-    return false;
-  }
-  if (zoomA && !zoomB) {
-    return false;
-  }
-
-  const zoomA0 = zoomA?.[0] ?? undefined;
-  const zoomA1 = zoomA?.[1] ?? undefined;
-  const zoomB0 = zoomB?.[0] ?? undefined;
-  const zoomB1 = zoomB?.[1] ?? undefined;
-
-  return zoomA0 === zoomB0 && zoomA1 === zoomB1;
-};
+export const isZoomEqual = (a: ZoomRange, b: ZoomRange) =>
+  a === b || (a !== null && b !== null && a[0] === b[0] && a[1] === b[1]);
 
 /**
  * Exports state value to ref to use in closures
@@ -184,8 +137,7 @@ export const toTimelineData = (
       continue;
     }
 
-    const coincident =
-      !fixture && segments.find(({ timeRange }) => timeRange[0].getTime() === start && timeRange[1].getTime() === stop);
+    const coincident = !fixture && segments.find(({ timeRange }) => timeRange[0] === start && timeRange[1] === stop);
 
     if (coincident) {
       coincident.labelGroup.push(name);
@@ -196,7 +148,7 @@ export const toTimelineData = (
       id,
       label: name,
       labelGroup: [name],
-      timeRange: [new Date(start!), new Date(stop)],
+      timeRange: [start!, stop],
       val: duration!,
       status: item.status,
       isRetry: fixture ? false : item.isRetry,

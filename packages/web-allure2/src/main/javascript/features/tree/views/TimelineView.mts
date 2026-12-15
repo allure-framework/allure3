@@ -200,13 +200,18 @@ class TimelineView extends BaseChartView {
   }
 
   doShow() {
-    const { width: elementWidth } = this.el.getBoundingClientRect();
-    this.width = elementWidth > 2 * PADDING ? elementWidth - 2 * PADDING : elementWidth;
+    this.setupViewport();
+
+    const { width } = this.svgChart.node()!.getBoundingClientRect();
+
+    this.width = Math.max(0, width - 2 * PADDING);
+
     const domain = [this.treeData.time.start || 0, this.treeData.time.stop || 0] as [number, number];
+
     this.chartX.domain(domain).range([0, this.width]);
     this.brushX.domain(domain).range([0, this.width]);
-    this.setupViewport();
     this.setupSlider();
+
     let height = 10;
     const group = this.svgChart.select<SVGGElement>(".timeline__plot");
     height += this.drawTestGroups(this.data, height, group, true);
@@ -300,7 +305,9 @@ class TimelineView extends BaseChartView {
         .attr("data-fixture-type", (d) => d.fixture?.type ?? null)
         .attr("aria-label", getTimelineResultLinkLabel);
       const barLinks = links.filter((d: TimelineTreeNode) => !isZeroDurationResult(d));
-      const dotLinks = links.filter((d: TimelineTreeNode) => isZeroDurationResult(d));
+      const dotLinks = links
+        .filter((d: TimelineTreeNode) => isZeroDurationResult(d))
+        .classed("timeline__link_zero", true);
       const bars = barLinks
         .append("rect")
         .attr("class", getTimelineItemClassName)
@@ -327,34 +334,38 @@ class TimelineView extends BaseChartView {
   }
 
   onBrushChange(event: import("d3-brush").D3BrushEvent<unknown>) {
-    const selection = event.selection;
     const start = (d: TimelineTreeNode) => Math.max(0, Math.min(this.chartX(d.time?.start || 0), this.width));
     const stop = (d: TimelineTreeNode) => Math.max(0, Math.min(this.chartX(d.time?.stop || 0), this.width));
-    if (selection) {
-      const brushRange = selection as [number, number];
-      this.chartX.domain(brushRange.map((value) => this.brushX.invert(value)) as [number, number]);
-      this.svgChart
-        .selectAll<SVGRectElement, TimelineTreeNode>("rect.timeline__item")
-        .attr("x", (d) => start(d))
-        .attr("width", (d) => stop(d) - start(d));
-      this.svgChart
-        .selectAll<SVGCircleElement, TimelineTreeNode>("circle.timeline__item_zero")
-        .attr("cx", (d) => start(d));
-      this.svgBrush
-        .select<SVGGElement>(".timeline__brush__axis_x")
-        .call(
-          this.xBrushAxis as unknown as (
-            selection: import("d3-selection").Selection<SVGGElement, unknown, null, undefined>,
-          ) => void,
-        );
-      this.svgChart
-        .select<SVGGElement>(".timeline__chart__axis_x")
-        .call(
-          this.xChartAxis as unknown as (
-            selection: import("d3-selection").Selection<SVGGElement, unknown, null, undefined>,
-          ) => void,
-        );
-    }
+    const selection = event.selection as [number, number] | null;
+    const [from, to] = selection ? selection.map((x) => this.brushX.invert(x)) : this.brushX.domain();
+
+    this.chartX.domain([from, to]);
+    this.svgChart
+      .selectAll<SVGRectElement, TimelineTreeNode>("rect.timeline__item")
+      .attr("x", (d) => start(d))
+      .attr("width", (d) => stop(d) - start(d));
+    this.svgChart
+      .selectAll<SVGAElement, TimelineTreeNode>("a.timeline__link_zero")
+      .attr("display", (d) => {
+        const time = d.time?.start ?? 0;
+        return time < from || time > to ? "none" : null;
+      })
+      .select("circle")
+      .attr("cx", (d) => start(d));
+    this.svgBrush
+      .select<SVGGElement>(".timeline__brush__axis_x")
+      .call(
+        this.xBrushAxis as unknown as (
+          selection: import("d3-selection").Selection<SVGGElement, unknown, null, undefined>,
+        ) => void,
+      );
+    this.svgChart
+      .select<SVGGElement>(".timeline__chart__axis_x")
+      .call(
+        this.xChartAxis as unknown as (
+          selection: import("d3-selection").Selection<SVGGElement, unknown, null, undefined>,
+        ) => void,
+      );
     this.svgBrush.selectAll(".handle").attr("y", 0).attr("height", BAR_HEIGHT);
   }
 

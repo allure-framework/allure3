@@ -74,8 +74,9 @@
     /* stroke-opacity: 1; */
   }
 
-  & .segment {
-    /* stroke: none; */
+  & .segmentLink:focus-visible {
+    outline: 2px solid var(--color-intent-primary-bg);
+    outline-offset: 2px;
   }
 
   & .group,

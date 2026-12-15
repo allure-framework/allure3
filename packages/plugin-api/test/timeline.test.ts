@@ -145,6 +145,10 @@ describe("createTimelineFixtureData", () => {
         fixture: {
           type: "before",
           lane: 0,
+          locationsByEnvironment: {
+            qa: { host: "host-1", thread: "thread-1", lane: 0 },
+            prod: { host: "host-1", thread: "worker-2", lane: 0 },
+          },
           owners: [
             { id: "a", name: a.name, environment: "qa" },
             { id: "b", name: b.name, environment: "prod" },
@@ -199,6 +203,30 @@ describe("createTimelineFixtureData", () => {
     ]);
   });
 
+  it("allocates separate lanes when filtering moves overlapping setups onto the same worker", () => {
+    const qa = mockTestResult({ id: "qa", environment: "qa" });
+    const prod = mockTestResult({
+      id: "prod",
+      environment: "prod",
+      labels: [
+        { name: "host", value: "prod-host" },
+        { name: "thread", value: "worker" },
+      ],
+    });
+    const local = { ...setup, id: "qa-only", start: 10 };
+    const [shared, qaOnly] = createTimelineFixtureData([qa, prod], {
+      fixturesByTrId: new Map([
+        ["qa", [setup, local]],
+        ["prod", [setup]],
+      ]),
+      environments: { idByTrId: new Map() },
+    });
+
+    expect(shared.fixture.locationsByEnvironment?.qa).toEqual({ host: "host-1", thread: "thread-1", lane: 0 });
+    expect(qaOnly.fixture.lane).toBe(0);
+    expect(qaOnly.fixture.locationsByEnvironment?.qa).toEqual({ host: "host-1", thread: "thread-1", lane: 1 });
+  });
+
   it("retains every included owner while using the location of the owner with both labels", () => {
     const a = mockTestResult({ id: "a", environment: "qa", labels: [{ name: "host", value: "host-2" }] });
     const b = mockTestResult({ id: "b", environment: "prod" });
@@ -228,6 +256,8 @@ describe("createTimelineFixtureData", () => {
     }
 
     expect(createTimelineFixtureData([a], options)).toEqual([]);
+    const [shared] = createTimelineFixtureData([a, b], { ...options, environments: { idByTrId: new Map() } });
+    expect(shared.fixture.locationsByEnvironment).toEqual({ qa: { host: "host-2", thread: "", lane: 0 } });
   });
 });
 

@@ -12,6 +12,8 @@ export type TimelineTest = Pick<
 
 export type TimelineFixtureOwner = Pick<TestResult, "id" | "name" | "environment">;
 
+export type TimelineLocation = Pick<TimelineTest, "host" | "thread">;
+
 export type TimelineFixture = Pick<TestFixtureResult, "id" | "name" | "status"> & {
   host: string;
   thread: string;
@@ -21,6 +23,8 @@ export type TimelineFixture = Pick<TestFixtureResult, "id" | "name" | "status"> 
     type: TestFixtureResult["type"];
     owners: TimelineFixtureOwner[];
     lane: number;
+    /** Placements that change when Awesome filters fixtures to a single environment. */
+    locationsByEnvironment?: Record<string, TimelineLocation & { lane: number }>;
   };
 };
 

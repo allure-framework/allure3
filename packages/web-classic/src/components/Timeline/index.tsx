@@ -6,9 +6,10 @@ import { useEffect, useMemo } from "preact/hooks";
 
 import { useI18n } from "@/stores";
 import { fetchTimelineData, groupTimelineByHost, timelineStore } from "@/stores/timeline";
-import { navigateTo } from "@/utils/navigate";
 
 import * as styles from "./styles.scss";
+
+const getTestResultHref = (id: string) => new URL(`#testresult/${id}`, window.location.href).href;
 
 // Classic charts sit next to the side nav, so keep duration labels like "13s 968ms" from overlapping
 const MIN_TICK_SPACING = 100;
@@ -63,7 +64,7 @@ const Timeline = () => {
                       width={100}
                       minTickSpacing={MIN_TICK_SPACING}
                       translations={translations}
-                      onTestResultClick={(testResultId) => navigateTo(`testresult/${testResultId}`)}
+                      getTestResultHref={getTestResultHref}
                     />
                   </Widget>
                 </GridItem>

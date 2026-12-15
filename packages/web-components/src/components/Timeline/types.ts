@@ -5,7 +5,7 @@ export type TimlineTr = TimelineItem;
 export type FixtureLabels = { before: string; after: string; unknown: string };
 
 export type TimelineSegment = {
-  timeRange: [Date, Date];
+  timeRange: [number, number];
   val: number;
   status: "failed" | "broken" | "passed" | "skipped" | "unknown";
   isRetry?: boolean;
@@ -31,7 +31,7 @@ export type FlatDataItem = {
   label: string;
   labelGroup: string[]; // used to group segments by labels
   id: string;
-  timeRange: [Date, Date];
+  timeRange: [number, number];
   isRetry?: boolean;
   val: number;
   labelVal: number;

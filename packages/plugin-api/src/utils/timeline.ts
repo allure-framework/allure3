@@ -3,6 +3,7 @@ import type {
   TestResult,
   TimelineFixture,
   TimelineFixtureOwner,
+  TimelineLocation,
   TimelineTest,
 } from "@allurereport/core-api";
 import { findByLabelName } from "@allurereport/core-api";
@@ -34,6 +35,11 @@ const isFiniteTimestamp = (value: number | undefined): value is number => value 
 export const getTimelineLocation = (test: TestResult) => ({
   host: findByLabelName(test.labels ?? [], "host") || test.hostId || undefined,
   thread: findByLabelName(test.labels ?? [], "thread") || test.threadId || undefined,
+});
+
+const commonLocation = (a: TimelineLocation, b: TimelineLocation): TimelineLocation => ({
+  host: a.host === b.host ? a.host : "",
+  thread: a.host === b.host && a.thread === b.thread ? a.thread : "",
 });
 
 /**
@@ -98,18 +104,27 @@ export const createTimelineFixtureData = (
 
   const byId = new Map<string, TimelineFixture>();
   const ownersById = new Map<string, TimelineFixtureOwner[]>();
+  const locationsByTrId = new Map<string, TimelineLocation>();
   for (const test of trs) {
     const fixtures = fixturesByTrId.get(test.id);
+
     if (!fixtures?.length) {
       continue;
     }
+
     const { host = defaultLocation, thread = defaultLocation } = getTimelineLocation(test);
+
+    if (environments) {
+      locationsByTrId.set(test.id, { host: host ?? "", thread: thread ?? "" });
+    }
+
     const owner: TimelineFixtureOwner = {
       id: test.id,
       name: test.name,
       environment: environments?.idByTrId.get(test.id) ?? test.environment,
     };
     const seen = new Set<string>();
+
     for (const { id, name, status, type, start, stop } of fixtures) {
       if (seen.has(id) || !isFiniteTimestamp(start) || !isFiniteTimestamp(stop)) {
         continue;
@@ -127,12 +142,7 @@ export const createTimelineFixtureData = (
       }
       const item = byId.get(id);
       if (item) {
-        if (item.host !== host) {
-          item.host = "";
-          item.thread = "";
-        } else if (item.thread !== thread) {
-          item.thread = "";
-        }
+        Object.assign(item, commonLocation(item, { host, thread }));
       } else {
         byId.set(id, {
           id,
@@ -150,16 +160,49 @@ export const createTimelineFixtureData = (
 
   const items = [...byId.values()].sort((a, b) => a.start - b.start || a.id.localeCompare(b.id));
   const laneEnds = new Map<string, number[]>();
-  for (const item of items) {
-    item.fixture.owners.sort((a, b) => a.id.localeCompare(b.id));
-    const key = JSON.stringify([item.host, item.thread, item.fixture.type]);
+  const place = (item: TimelineFixture, location: TimelineLocation, environment?: string) => {
+    const key = JSON.stringify([environment, location.host, location.thread, item.fixture.type]);
     const ends = laneEnds.get(key) ?? [];
     const freeLane = ends.findIndex((end) => end <= item.start);
     const lane = freeLane === -1 ? ends.length : freeLane;
-    item.fixture.lane = lane;
     ends[lane] = item.start + (item.duration || 1);
+
     laneEnds.set(key, ends);
+    return lane;
+  };
+
+  for (const item of items) {
+    item.fixture.owners.sort((a, b) => a.id.localeCompare(b.id));
+    item.fixture.lane = place(item, item);
+
+    if (!environments) {
+      continue;
+    }
+
+    const locations = new Map<string, TimelineLocation>();
+
+    for (const { id, environment } of item.fixture.owners) {
+      if (environment === undefined) {
+        continue;
+      }
+
+      const location = locationsByTrId.get(id)!;
+      const previous = locations.get(environment);
+
+      locations.set(environment, previous ? commonLocation(previous, location) : location);
+    }
+
+    for (const [environment, location] of locations) {
+      const lane = place(item, location, environment);
+
+      if (location.host !== item.host || location.thread !== item.thread || lane !== item.fixture.lane) {
+        const overrides = (item.fixture.locationsByEnvironment ??= Object.create(null));
+
+        overrides[environment] = { ...location, lane };
+      }
+    }
   }
+
   return items;
 };
 

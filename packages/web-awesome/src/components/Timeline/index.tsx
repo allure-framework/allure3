@@ -7,11 +7,12 @@ import { useEffect, useMemo } from "preact/hooks";
 
 import { useI18n } from "@/stores";
 import { currentEnvironment, environmentNameById } from "@/stores/env";
-import { navigateToTestResult } from "@/stores/router";
 import type { TimlineTr } from "@/stores/timeline";
 import { fetchTimelineData, timelineStore } from "@/stores/timeline";
 
 import * as styles from "./styles.scss";
+
+const getTestResultHref = (id: string) => new URL(`#${id}`, window.location.href).href;
 
 const getHosts = (tests: TimlineTr[]) => [...new Set(tests.map((test) => test.host))];
 
@@ -40,7 +41,20 @@ const currentTimelineData = computed(() => {
 
       const owners = item.fixture.owners.filter((owner) => owner.environment === environmentId);
 
-      return owners.length ? [{ ...item, fixture: { ...item.fixture, owners } }] : [];
+      if (!owners.length) {
+        return [];
+      }
+
+      const location = item.fixture.locationsByEnvironment?.[environmentId];
+
+      return [
+        {
+          ...item,
+          host: location?.host ?? item.host,
+          thread: location?.thread ?? item.thread,
+          fixture: { ...item.fixture, lane: location?.lane ?? item.fixture.lane, owners },
+        },
+      ];
     });
     const hostsByEnv = getHosts(testsToEnv);
 
@@ -111,7 +125,7 @@ export const Timeline = () => {
                         dataId={host}
                         width={100}
                         translations={translations}
-                        onTestResultClick={(testResultId) => navigateToTestResult({ testResultId })}
+                        getTestResultHref={getTestResultHref}
                       />
                     )}
                     {data.length === 0 && <div className={styles.empty}>{t("empty_host", { host })}</div>}
