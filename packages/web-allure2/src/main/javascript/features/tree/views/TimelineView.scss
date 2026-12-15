@@ -61,6 +61,15 @@
       fill: var(--color-status-unknown-chart-fill);
     }
 
+    &_before,
+    &_after {
+      stroke: var(--color-text-secondary);
+    }
+
+    &_after {
+      stroke-dasharray: 3 2;
+    }
+
     &_retry {
       fill: url("#timeline-retry-unknown");
     }

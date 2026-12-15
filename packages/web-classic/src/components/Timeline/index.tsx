@@ -25,6 +25,7 @@ const Timeline = () => {
   const translations = useMemo(
     () => ({
       empty: t("empty"),
+      fixtureLabels: { before: t("execution:setup"), after: t("execution:teardown"), unknown: t("statuses:unknown") },
       selected: (props: { count: number; percentage: string; minDuration: string; maxDuration: string }) =>
         t("selected", {
           count: props.count,
@@ -55,7 +56,7 @@ const Timeline = () => {
               )}
               {groups.map(({ data, host }) => (
                 <GridItem key={host} className={styles["timeline-grid-item"]}>
-                  <Widget title={t("host", { host })}>
+                  <Widget title={t("host", { host: host || t("statuses:unknown") })}>
                     <AllureTimeline
                       data={data}
                       dataId={host}

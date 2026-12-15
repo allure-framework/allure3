@@ -286,6 +286,7 @@ export class AwesomePlugin implements Plugin {
 
     await measure("timeline", () =>
       generateTimeline(this.#writer!, allTrs, {
+        fixturesByTrId: related.fixturesByTrId,
         minDuration: this.options.timeline?.minDuration,
         environments: {
           idByTrId: envIdByTrId,

@@ -68,6 +68,32 @@ test.describe("Timeline", () => {
     await expect(page.locator(".test-result__name")).toBeVisible();
   });
 
+  test("renders shared setup and teardown once and links to an associated test result", async ({ page }) => {
+    await openReport(page, { fixture: uiDemo.name, mode: REPORT_MODES.DIRECTORY, route: "timeline" });
+
+    const setup = page.locator('a[data-fixture-type="before"][aria-label*="mockAuthorization"]');
+    const teardown = page.locator('a[data-fixture-type="after"][aria-label*="cleanUpContext"]');
+
+    await expect(setup).toHaveCount(1);
+    await expect(teardown).toHaveCount(1);
+    await expect(setup.locator("rect")).toBeVisible();
+    await expect(teardown.locator("rect")).toBeVisible();
+
+    const clippedBars = await page.locator(".timeline__chart_svg").evaluate((svg) => {
+      const bottom = svg.getBoundingClientRect().bottom;
+
+      return Array.from(svg.querySelectorAll(".timeline__item")).filter(
+        (bar) => bar.getBoundingClientRect().bottom > bottom,
+      ).length;
+    });
+
+    expect(clippedBars, "every timeline bar fits inside the chart SVG").toBe(0);
+
+    await setup.click();
+
+    await expect(page.locator(".test-result__name")).toHaveText(/should(MainTest|Create|Delete)/);
+  });
+
   test("renders the timeline brush controls for adjusting the visible window", async ({ page }) => {
     await openReport(page, {
       fixture: uiDemo.name,

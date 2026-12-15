@@ -2,31 +2,7 @@ import { type Axis, axisBottom, axisLeft, axisTop } from "d3-axis";
 import type { ScaleTime } from "d3-scale";
 import { useEffect, useRef, useState } from "preact/hooks";
 
-import type { TimelineChartData, TimelineData } from "./types";
-
-export const stringToNanoIdWithSalt = (input: string, salt: string): string => {
-  const alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz-";
-  const len = 21;
-
-  // Simple djb2 hash mixing input and salt; not for security, just for collision-resistance
-  let hash = 5381;
-  const strArr = Array.from(`${input}:${salt}`);
-  // Using for-of loop as recommended by linter for simple iteration
-  for (const char of strArr) {
-    // djb2 mixing, using bitwise operations to encourage hash dispersion (not for cryptographic security)
-    hash = Math.imul(hash, 33) + char.charCodeAt(0);
-  }
-
-  // Produce ID of length `len` from hash
-  const idArr = new Array(len);
-  let seed = Math.abs(hash);
-  for (let i = 0; i < len; ++i) {
-    seed = (seed * 1664525 + 1013904223) % 4294967296; // Linear congruential generator
-    idArr[i] = alphabet[seed % alphabet.length];
-  }
-
-  return idArr.join("");
-};
+import type { FixtureLabels, TimelineChartData, TimelineData, TimelineDataGroup } from "./types";
 
 type ZoomEventProps = {
   zoomX: [Date | null, Date | null] | null;
@@ -170,53 +146,66 @@ export const useStateRef = <T>(initialValue: T | (() => T), onRefChange: (ref: T
 
 export const noop = () => {};
 
-export const toTimelineData = (timelineData: TimelineChartData, dataId: string): TimelineData => {
-  const groups: TimelineData = [];
+export const toTimelineData = (
+  timelineData: TimelineChartData,
+  dataId: string,
+  labels: FixtureLabels = { before: "Set up", after: "Tear down", unknown: "Unknown" },
+): TimelineData => {
+  const threads = new Map<string, Map<string, TimelineDataGroup>>();
 
-  for (const test of timelineData) {
-    const { host, thread, id: testId, start, duration, status, isRetry, name } = test;
+  for (const item of timelineData) {
+    const { host, thread, fixture, start, duration, name } = item;
     const stop = start! + duration!;
+    const threadId = JSON.stringify([dataId, host, thread]);
+    const rows = threads.get(threadId) ?? new Map<string, TimelineDataGroup>();
 
-    const hostId = stringToNanoIdWithSalt(host, dataId);
-    const groupId = stringToNanoIdWithSalt(thread, hostId);
-    const group = groups.find(({ id }) => id === groupId);
-    const newSegments = group?.segments ?? [];
+    threads.set(threadId, rows);
 
-    const segmentId = testId;
-    const hasSegment = newSegments.findIndex(({ id }) => id === segmentId) !== -1;
-    const segmentWithSameTimeRange = newSegments.find(
-      ({ timeRange }) => timeRange[0].getTime() === start && timeRange[1].getTime() === stop,
-    );
+    const groupId = fixture ? JSON.stringify([threadId, fixture.type, fixture.lane]) : threadId;
+    let group = rows.get(groupId);
 
-    if (!hasSegment && !segmentWithSameTimeRange) {
-      newSegments.push({
-        label: name,
-        labelGroup: [name],
-        timeRange: [new Date(start as number), new Date(stop as number)],
-        val: duration!,
-        status: status,
-        id: segmentId,
-        testResultId: testId,
-        isRetry,
-      });
-    }
-
-    if (!hasSegment && segmentWithSameTimeRange) {
-      segmentWithSameTimeRange.labelGroup.push(test.name);
-    }
-
-    if (group) {
-      group.segments = newSegments;
-    } else {
-      groups.push({
+    if (!group) {
+      const rowName = fixture ? `${labels[fixture.type]} · ${thread || labels.unknown}` : thread;
+      group = {
         id: groupId,
-        name: thread,
-        segments: newSegments,
-      });
+        name: rowName,
+        axisLabel: fixture && rows.has(threadId) ? labels[fixture.type] : undefined,
+        segments: [],
+      };
+
+      rows.set(groupId, group);
     }
+
+    const segments = group.segments;
+    const id = fixture ? `fixture/${item.id}` : item.id;
+
+    // Fixture IDs are already unique across all owners in the generated timeline.
+    if (!fixture && segments.some((segment) => segment.id === id)) {
+      continue;
+    }
+
+    const coincident =
+      !fixture && segments.find(({ timeRange }) => timeRange[0].getTime() === start && timeRange[1].getTime() === stop);
+
+    if (coincident) {
+      coincident.labelGroup.push(name);
+      continue;
+    }
+
+    segments.push({
+      id,
+      label: name,
+      labelGroup: [name],
+      timeRange: [new Date(start!), new Date(stop)],
+      val: duration!,
+      status: item.status,
+      isRetry: fixture ? false : item.isRetry,
+      testResultId: fixture ? fixture.owners[0].id : item.id,
+      fixture,
+    });
   }
 
-  return groups;
+  return [...threads.values()].flatMap((rows) => [...rows.values()]);
 };
 
 export const minPositive = (value: number | undefined) => {

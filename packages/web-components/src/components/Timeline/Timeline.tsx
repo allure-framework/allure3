@@ -22,7 +22,7 @@ import { useWidth } from "./ResponsiveWrapper/context.js";
 import { ResponsiveWrapper } from "./ResponsiveWrapper/index.js";
 import { SegmentTooltip } from "./SegmentTooltip.js";
 import { TimeOverview } from "./TimeOverview.js";
-import type { FlatDataItem, TimelineChartData, TimelineData, TimelineDataGroup } from "./types.js";
+import type { FixtureLabels, FlatDataItem, TimelineChartData, TimelineData, TimelineDataGroup } from "./types.js";
 import type { ZoomX, ZoomY } from "./utils.js";
 import {
   ZoomEvent,
@@ -93,6 +93,7 @@ type TimelineProps = {
   minTickSpacing?: number;
   onTestResultClick?: (testResultId: string) => void;
   translations: {
+    fixtureLabels?: FixtureLabels;
     empty: string;
     selected: (props: { count: number; percentage: string; minDuration: string; maxDuration: string }) => string;
   };
@@ -189,6 +190,7 @@ const InnerTimeline: FunctionComponent<Omit<TimelineProps, "width">> = (props) =
       data.map((d) => ({
         id: d.id,
         name: d.name,
+        axisLabel: d.axisLabel,
       })),
     [data],
   );
@@ -451,7 +453,7 @@ const InnerTimeline: FunctionComponent<Omit<TimelineProps, "width">> = (props) =
 
     grpAxisRef_d3.current.tickFormat((d) => {
       const group = timelineGroups.find((g) => g.id === d);
-      const label = group?.name ?? "";
+      const label = group?.axisLabel ?? group?.name ?? "";
 
       return label.length <= maxChars
         ? label
@@ -555,22 +557,24 @@ const InnerTimeline: FunctionComponent<Omit<TimelineProps, "width">> = (props) =
 
   const [minDuration, maxDuration] = durationRange;
 
-  const filteredByDurationSegmentsCount = useMemo(() => {
-    return flatData.filter((d: FlatDataItem) => {
-      // Segment's group is not on the chart
-      if (grpScale.domain().indexOf(d.groupId) === -1) {
-        return false;
+  // Duration filtering applies to every interval. The selection caption counts test attempts.
+  const testCounts = useMemo(() => {
+    let total = 0;
+    let selected = 0;
+
+    for (const item of flatData) {
+      if (item.segment.fixture) {
+        continue;
       }
 
-      const duration = d.val;
+      total += item.labelGroup.length;
 
-      // Segment's duration is not in the current zoom range
-      if (duration < minDuration || duration > maxDuration) {
-        return false;
+      if (grpScale.domain().includes(item.groupId) && item.val >= minDuration && item.val <= maxDuration) {
+        selected += item.labelGroup.length;
       }
+    }
 
-      return true;
-    }).length;
+    return { selected, total };
   }, [grpScale, flatData, minDuration, maxDuration]);
 
   const segments = useMemo(() => {
@@ -626,8 +630,6 @@ const InnerTimeline: FunctionComponent<Omit<TimelineProps, "width">> = (props) =
         .append("rect")
         .attr("class", styles.segment)
         .attr("data-testid", "timeline-segment")
-        .attr("data-test-result-id", (d) => d.segment.testResultId)
-        .attr("data-test-result-name", (d) => d.segment.label)
         .attr("rx", 1)
         .attr("ry", 1)
         .attr("x", (d) => xScale(d.timeRange[0]))
@@ -687,6 +689,9 @@ const InnerTimeline: FunctionComponent<Omit<TimelineProps, "width">> = (props) =
       timelines = timelines.merge(newSegments);
 
       timelines
+        .attr("data-fixture-type", (d) => d.segment.fixture?.type ?? null)
+        .attr("data-test-result-id", (d) => d.segment.testResultId)
+        .attr("data-test-result-name", (d) => d.segment.label)
         .on("click", (_event: MouseEvent, d: FlatDataItem) => {
           onTestResultClick?.(d.segment.testResultId);
         })
@@ -769,8 +774,8 @@ const InnerTimeline: FunctionComponent<Omit<TimelineProps, "width">> = (props) =
     <div className={styles.timelineChart}>
       {durationDomain[0] !== durationDomain[1] && showBrushes && (
         <DurationRange
-          selectedTestsCount={filteredByDurationSegmentsCount}
-          totalTestsCount={flatData.length}
+          selectedTestsCount={testCounts.selected}
+          totalTestsCount={testCounts.total}
           translations={translations}
           // Reinit the component when the width changes
           key={width}
@@ -845,7 +850,13 @@ const InnerTimeline: FunctionComponent<Omit<TimelineProps, "width">> = (props) =
       )}
       {createPortal(
         <div ref={segmentTooltipRef} data-visible={isSegmentTooltipVisible} className={styles.tooltip}>
-          {segmentTooltipData && <SegmentTooltip segment={segmentTooltipData} offsetTime={timeRange[0].getTime()} />}
+          {segmentTooltipData && (
+            <SegmentTooltip
+              segment={segmentTooltipData}
+              offsetTime={timeRange[0].getTime()}
+              labels={translations.fixtureLabels}
+            />
+          )}
         </div>,
         document.body,
       )}
@@ -859,8 +870,8 @@ export const Timeline: FunctionComponent<Omit<TimelineProps, "data"> & { data: T
   const { data: timelineData, width, dataId, ...chartProps } = props;
 
   const data = useMemo((): TimelineData => {
-    return toTimelineData(timelineData, dataId);
-  }, [timelineData, dataId]);
+    return toTimelineData(timelineData, dataId, chartProps.translations.fixtureLabels);
+  }, [timelineData, dataId, chartProps.translations.fixtureLabels]);
 
   return (
     <div className={styles.timelineContainer}>

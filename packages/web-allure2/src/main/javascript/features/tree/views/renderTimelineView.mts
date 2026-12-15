@@ -5,6 +5,7 @@ const statuses = ["failed", "broken", "passed", "skipped", "unknown"] as const;
 type TimelineTemplateOptions = {
   BRUSH_VIEW_HEIGHT: number;
   PADDING: number;
+  CHART_TOP_MARGIN: number;
 };
 
 const createRetryPattern = (status: (typeof statuses)[number]) =>
@@ -29,7 +30,7 @@ const createRetryPattern = (status: (typeof statuses)[number]) =>
     ],
   });
 
-export const createTimelineViewContent = ({ BRUSH_VIEW_HEIGHT, PADDING }: TimelineTemplateOptions) =>
+export const createTimelineViewContent = ({ BRUSH_VIEW_HEIGHT, PADDING, CHART_TOP_MARGIN }: TimelineTemplateOptions) =>
   createFragment(
     createElement("div", {
       className: "timeline__body",
@@ -42,7 +43,7 @@ export const createTimelineViewContent = ({ BRUSH_VIEW_HEIGHT, PADDING }: Timeli
               children: statuses.map(createRetryPattern),
             }),
             createSvgElement("g", {
-              attrs: { transform: `translate(${PADDING}, 15)` },
+              attrs: { transform: `translate(${PADDING}, ${CHART_TOP_MARGIN})` },
               children: [
                 createSvgElement("g", {
                   className: "timeline__slider",

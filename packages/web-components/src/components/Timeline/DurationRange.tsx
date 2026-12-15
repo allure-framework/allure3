@@ -172,7 +172,7 @@ export const DurationRange: FunctionComponent<DurationRangeProps> = (props) => {
     }
   }, [margins, scale, domainRange, currentSelection, tickFormat, brushWidth, brushHeight, transitionDuration]);
 
-  const selectedTestsPercentage = ((selectedTestsCount / totalTestsCount) * 100).toFixed(2);
+  const selectedTestsPercentage = (totalTestsCount ? (selectedTestsCount / totalTestsCount) * 100 : 0).toFixed(2);
 
   return (
     <svg ref={svgRef} className={styles.brusher} width={width} height={height + 14}>

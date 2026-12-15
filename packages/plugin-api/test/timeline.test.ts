@@ -1,7 +1,7 @@
-import type { TestResult } from "@allurereport/core-api";
+import type { TestFixtureResult, TestResult } from "@allurereport/core-api";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import { createTimelineData, generateTimeline } from "../src/utils/timeline.js";
+import { createTimelineFixtureData, createTimelineData, generateTimeline } from "../src/utils/timeline.js";
 
 const mockTestResult = (overrides: Partial<TestResult> = {}): TestResult =>
   ({
@@ -42,10 +42,10 @@ describe("createTimelineData", () => {
     ]);
   });
 
-  it("should compute duration from start and stop when duration is missing", () => {
-    const [item] = createTimelineData([mockTestResult({ duration: undefined, start: 10, stop: 25 })]);
+  it("should compute duration from fractional timestamps when duration is missing", () => {
+    const [item] = createTimelineData([mockTestResult({ duration: undefined, start: 10.25, stop: 25.75 })]);
 
-    expect(item.duration).toBe(15);
+    expect(item).toMatchObject({ start: 10.25, duration: 15.5 });
   });
 
   it("should skip test results without timestamps", () => {
@@ -98,6 +98,136 @@ describe("createTimelineData", () => {
       { id: "retry", isRetry: true },
       { id: "final", isRetry: false },
     ]);
+  });
+});
+
+describe("createTimelineFixtureData", () => {
+  const setup: TestFixtureResult = {
+    id: "shared",
+    type: "before",
+    name: "start server",
+    status: "broken",
+    start: 5,
+    stop: 20,
+    testResultIds: ["a", "b", "filtered"],
+    steps: [],
+    sourceMetadata: { readerId: "allure2", metadata: {} },
+  };
+
+  it("keeps a shared fixture once with the included attempts, even when their bodies are too short", () => {
+    const a = mockTestResult({ id: "a", duration: 1, isRetry: true });
+    const b = mockTestResult({ id: "b", duration: 2, labels: [a.labels[0], { name: "thread", value: "worker-2" }] });
+    const options = {
+      minDuration: 10,
+      environments: {
+        idByTrId: new Map([
+          ["a", "qa"],
+          ["b", "prod"],
+        ]),
+      },
+      fixturesByTrId: new Map([
+        ["a", [setup, setup]],
+        ["b", [setup]],
+        ["filtered", [setup]],
+      ]),
+    };
+
+    expect(createTimelineData([a, b], options)).toEqual([]);
+    expect(createTimelineFixtureData([b, a], options)).toEqual([
+      {
+        id: setup.id,
+        name: setup.name,
+        status: "broken",
+        start: 5,
+        duration: 15,
+        host: "host-1",
+        thread: "",
+        fixture: {
+          type: "before",
+          lane: 0,
+          owners: [
+            { id: "a", name: a.name, environment: "qa" },
+            { id: "b", name: b.name, environment: "prod" },
+          ],
+        },
+      },
+    ]);
+  });
+
+  it("places overlapping fixtures on distinct lanes and skips unplaceable and too-short intervals", () => {
+    const fixtures = [
+      { ...setup, id: "a" },
+      { ...setup, id: "b" },
+      { ...setup, id: "c", start: 20, stop: 21 },
+      { ...setup, id: "point", start: 42, stop: 42 },
+      { ...setup, id: "untimed", start: undefined },
+    ];
+    const options = { fixturesByTrId: new Map([["tr-1", fixtures]]) };
+
+    expect(createTimelineFixtureData([mockTestResult()], options).map(({ id, fixture }) => [id, fixture.lane])).toEqual(
+      [
+        ["a", 0],
+        ["b", 1],
+        ["c", 0],
+      ],
+    );
+    expect(createTimelineFixtureData([mockTestResult()], { ...options, minDuration: 0 }).map(({ id }) => id)).toEqual([
+      "a",
+      "b",
+      "c",
+      "point",
+    ]);
+  });
+
+  it("filters by the measured fractional interval and reuses a lane at the exact end time", () => {
+    const fixtures = [
+      { ...setup, id: "first", start: 10.25, stop: 10.75, duration: 0 },
+      { ...setup, id: "second", start: 10.75, stop: 11.5 },
+      { ...setup, id: "short", start: 11.5, stop: 11.75, duration: 1 },
+      { ...setup, id: "reversed", start: 12, stop: 11, duration: 1 },
+      { ...setup, id: "invalid-start", start: NaN },
+      { ...setup, id: "invalid-stop", stop: Infinity },
+    ];
+    const items = createTimelineFixtureData([mockTestResult()], {
+      fixturesByTrId: new Map([["tr-1", fixtures]]),
+      minDuration: 0.5,
+    });
+
+    expect(items.map(({ id, duration, fixture }) => [id, duration, fixture.lane])).toEqual([
+      ["first", 0.5, 0],
+      ["second", 0.75, 0],
+    ]);
+  });
+
+  it("retains every included owner while using the location of the owner with both labels", () => {
+    const a = mockTestResult({ id: "a", environment: "qa", labels: [{ name: "host", value: "host-2" }] });
+    const b = mockTestResult({ id: "b", environment: "prod" });
+    const options = {
+      fixturesByTrId: new Map([
+        ["a", [setup, setup]],
+        ["b", [setup]],
+      ]),
+    };
+
+    for (const tests of [
+      [a, b],
+      [b, a],
+    ]) {
+      expect(createTimelineFixtureData(tests, options)).toMatchObject([
+        {
+          host: "host-1",
+          thread: "thread-1",
+          fixture: {
+            owners: [
+              { id: "a", environment: "qa" },
+              { id: "b", environment: "prod" },
+            ],
+          },
+        },
+      ]);
+    }
+
+    expect(createTimelineFixtureData([a], options)).toEqual([]);
   });
 });
 

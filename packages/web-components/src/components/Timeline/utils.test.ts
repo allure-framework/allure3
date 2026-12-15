@@ -5,6 +5,25 @@ import type { TimelineChartData } from "./types";
 import { fitTimeTicks, toTimelineData } from "./utils";
 
 describe("toTimelineData", () => {
+  it("keeps all 10,000 sequential setups in a single fixture lane", () => {
+    const data: TimelineChartData = Array.from({ length: 10_000 }, (_, i) => ({
+      id: `setup-${i}`,
+      name: "Set up worker",
+      status: "passed",
+      host: "host",
+      thread: "worker",
+      start: i,
+      duration: 1,
+      fixture: { type: "before", lane: 0, owners: [{ id: `test-${i}`, name: `Test ${i}` }] },
+    }));
+
+    const rows = toTimelineData(data, "timeline");
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0].segments).toHaveLength(data.length);
+    expect(rows[0].segments.at(-1)).toMatchObject({ id: "fixture/setup-9999", testResultId: "test-9999" });
+  });
+
   it("keeps retry attempts with the same canonical retryHash as separate timeline segments", () => {
     const timelineData: TimelineChartData = [
       {

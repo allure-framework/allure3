@@ -1,16 +1,17 @@
-import type { TestResult } from "@allurereport/core-api";
-
-export type TimelineTr = Pick<
+import type {
+  TestFixtureResult,
   TestResult,
-  "id" | "name" | "status" | "flaky" | "isRetry" | "environment" | "start" | "duration" | "retryHash"
-> & {
-  environmentName?: string;
-  host: string;
-  thread: string;
-};
+  TimelineFixture,
+  TimelineFixtureOwner,
+  TimelineTest,
+} from "@allurereport/core-api";
+import { findByLabelName } from "@allurereport/core-api";
+
+export type TimelineTr = TimelineTest;
 
 export type TimelineOptions = {
-  /** Test results shorter than this are skipped. Default: 1 */
+  fixturesByTrId?: ReadonlyMap<string, TestFixtureResult[]>;
+  /** Tests and fixtures shorter than this are skipped. Default: 1 */
   minDuration?: number;
   /**
    * Environment ids and names to write instead of the raw `environment` value.
@@ -28,7 +29,12 @@ type TimelineWriter = {
 
 const DEFAULT_MIN_DURATION = 1;
 
-const findLabelValue = (test: TestResult, name: string) => test.labels?.find((label) => label.name === name)?.value;
+const isFiniteTimestamp = (value: number | undefined): value is number => value !== undefined && Number.isFinite(value);
+
+export const getTimelineLocation = (test: TestResult) => ({
+  host: findByLabelName(test.labels ?? [], "host") || test.hostId || undefined,
+  thread: findByLabelName(test.labels ?? [], "thread") || test.threadId || undefined,
+});
 
 /**
  * Builds timeline items grouped later in the UI by host and thread.
@@ -39,18 +45,17 @@ export const createTimelineData = (trs: TestResult[], options: TimelineOptions =
   const result: TimelineTr[] = [];
 
   for (const test of trs) {
-    if (!Number.isInteger(test.start) || !Number.isInteger(test.stop)) {
+    if (!isFiniteTimestamp(test.start) || !isFiniteTimestamp(test.stop)) {
       continue;
     }
 
-    const duration = test.duration ?? test.stop! - test.start!;
+    const duration = test.duration ?? test.stop - test.start;
 
     if (duration < minDuration) {
       continue;
     }
 
-    const host = findLabelValue(test, "host");
-    const thread = findLabelValue(test, "thread");
+    const { host, thread } = getTimelineLocation(test);
 
     if (!host?.length || !thread?.length) {
       continue;
@@ -81,6 +86,86 @@ export const createTimelineData = (trs: TestResult[], options: TimelineOptions =
   return result;
 };
 
+/** Resolve each fixture once, using only attempts included in this report. Empty location fields denote shared lanes. */
+export const createTimelineFixtureData = (
+  trs: TestResult[],
+  { fixturesByTrId, minDuration = DEFAULT_MIN_DURATION, environments }: TimelineOptions,
+  defaultLocation?: string,
+): TimelineFixture[] => {
+  if (!fixturesByTrId?.size) {
+    return [];
+  }
+
+  const byId = new Map<string, TimelineFixture>();
+  const ownersById = new Map<string, TimelineFixtureOwner[]>();
+  for (const test of trs) {
+    const fixtures = fixturesByTrId.get(test.id);
+    if (!fixtures?.length) {
+      continue;
+    }
+    const { host = defaultLocation, thread = defaultLocation } = getTimelineLocation(test);
+    const owner: TimelineFixtureOwner = {
+      id: test.id,
+      name: test.name,
+      environment: environments?.idByTrId.get(test.id) ?? test.environment,
+    };
+    const seen = new Set<string>();
+    for (const { id, name, status, type, start, stop } of fixtures) {
+      if (seen.has(id) || !isFiniteTimestamp(start) || !isFiniteTimestamp(stop)) {
+        continue;
+      }
+      seen.add(id);
+      const length = stop - start;
+      if (length < minDuration) {
+        continue;
+      }
+      const owners = ownersById.get(id) ?? [];
+      owners.push(owner);
+      ownersById.set(id, owners);
+      if (!host || !thread) {
+        continue;
+      }
+      const item = byId.get(id);
+      if (item) {
+        if (item.host !== host) {
+          item.host = "";
+          item.thread = "";
+        } else if (item.thread !== thread) {
+          item.thread = "";
+        }
+      } else {
+        byId.set(id, {
+          id,
+          name,
+          status,
+          start,
+          duration: length,
+          host,
+          thread,
+          fixture: { type, owners, lane: 0 },
+        });
+      }
+    }
+  }
+
+  const items = [...byId.values()].sort((a, b) => a.start - b.start || a.id.localeCompare(b.id));
+  const laneEnds = new Map<string, number[]>();
+  for (const item of items) {
+    item.fixture.owners.sort((a, b) => a.id.localeCompare(b.id));
+    const key = JSON.stringify([item.host, item.thread, item.fixture.type]);
+    const ends = laneEnds.get(key) ?? [];
+    const freeLane = ends.findIndex((end) => end <= item.start);
+    const lane = freeLane === -1 ? ends.length : freeLane;
+    item.fixture.lane = lane;
+    ends[lane] = item.start + (item.duration || 1);
+    laneEnds.set(key, ends);
+  }
+  return items;
+};
+
 export const generateTimeline = async (writer: TimelineWriter, trs: TestResult[], options: TimelineOptions = {}) => {
-  await writer.writeWidget("timeline.json", createTimelineData(trs, options));
+  await writer.writeWidget("timeline.json", [
+    ...createTimelineData(trs, options),
+    ...createTimelineFixtureData(trs, options),
+  ]);
 };

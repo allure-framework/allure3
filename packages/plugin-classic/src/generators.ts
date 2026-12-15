@@ -29,6 +29,7 @@ import {
   type ReportTestResult,
   type ReportTreeGroup,
   type ReportTreeLeaf,
+  generateTimeline,
   type PluginContext,
   type ReportFiles,
   createTreeByCategories,
@@ -127,6 +128,7 @@ export const generateTestResults = async (
   store: AllureStore,
   options: {
     filter?: ClassicOptions["filter"];
+    timeline?: ClassicOptions["timeline"];
     categories?: CategoryDefinition[];
     pluginId?: string;
     ideaLinks?: boolean | IdeaLinksOptions;
@@ -136,6 +138,9 @@ export const generateTestResults = async (
   const { filter, categories = [] } = options;
   const allTr = await store.allTestResults({ includeRetries: true, filter });
   const related = await store.relatedByTestResultIds(allTr.map(({ id }) => id));
+
+  await generateTimeline(writer, allTr, { ...options.timeline, fixturesByTrId: related.fixturesByTrId });
+
   let convertedTrs: ReportTestResult[] = [];
 
   for (const tr of allTr) {
