@@ -259,6 +259,22 @@ describe("createTimelineFixtureData", () => {
     const [shared] = createTimelineFixtureData([a, b], { ...options, environments: { idByTrId: new Map() } });
     expect(shared.fixture.locationsByEnvironment).toEqual({ qa: { host: "host-2", thread: "", lane: 0 } });
   });
+
+  it("keeps a shared fixture on its known worker when selecting the environment of both owners", () => {
+    const known = mockTestResult({ id: "known", environment: "qa" });
+    const unknown = mockTestResult({ id: "unknown", environment: "qa", labels: [] });
+    const [item] = createTimelineFixtureData([unknown, known], {
+      fixturesByTrId: new Map([
+        [known.id, [setup]],
+        [unknown.id, [setup]],
+      ]),
+      environments: { idByTrId: new Map() },
+    });
+
+    expect(item).toMatchObject({ host: "host-1", thread: "thread-1", fixture: { lane: 0 } });
+    expect(item.fixture.owners.map(({ id }) => id)).toEqual(["known", "unknown"]);
+    expect(item.fixture.locationsByEnvironment?.qa).toBeUndefined();
+  });
 });
 
 describe("generateTimeline", () => {

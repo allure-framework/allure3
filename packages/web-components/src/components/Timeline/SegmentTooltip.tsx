@@ -1,4 +1,4 @@
-import { formatDuration } from "@allurereport/core-api";
+import { formatTimelineOffset } from "@allurereport/core-api";
 import type { FunctionalComponent } from "preact";
 
 import { Text } from "../Typography";
@@ -47,8 +47,8 @@ export const SegmentTooltip: FunctionalComponent<{
         </div>
       )}
       <div>
-        {formatDuration(segment.timeRange[0] - offsetTime)}&nbsp;&mdash;&nbsp;
-        {formatDuration(segment.timeRange[1] - offsetTime)}
+        {formatTimelineOffset(segment.timeRange[0] - offsetTime)}&nbsp;&mdash;&nbsp;
+        {formatTimelineOffset(segment.timeRange[1] - offsetTime)}
       </div>
     </div>
   );

@@ -98,6 +98,10 @@
 }
 
 .brusher {
+  & .axises {
+    pointer-events: none;
+  }
+
   & .brusherGridBackground {
     fill: var(--timeline-bg, #ffffff);
   }

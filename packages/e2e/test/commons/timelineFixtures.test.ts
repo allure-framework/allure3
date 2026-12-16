@@ -202,14 +202,63 @@ test.describe("shared and fractional timeline fixtures", () => {
           { message: "the 0.5 ms and 0.75 ms setups share an edge and retain their relative widths" },
         )
         .toBe(true);
-      for (const bar of [first, second]) {
+      for (const [bar, range] of [
+        [first, "0s — 0.5ms"],
+        [second, "0.5ms — 1.25ms"],
+      ] as const) {
         await bar.hover();
-        await expect(
-          page
-            .locator('[data-visible="true"]')
-            .getByText((await bar.getAttribute("data-test-result-name"))!, { exact: true }),
-        ).toBeVisible();
+        const tooltip = page.getByRole("tooltip");
+        await expect(tooltip).toContainText((await bar.getAttribute("data-test-result-name"))!);
+        await expect(tooltip.getByText(range, { exact: true })).toBeVisible();
       }
     });
+  }
+});
+
+test("Awesome uses the selected environment's duration scale when dragging the filter", async ({ page }) => {
+  const attempt = (name: string, environment: string, duration: number) => ({
+    uuid: name,
+    name,
+    status: Status.PASSED,
+    start: 2000,
+    stop: 2000 + duration,
+    labels: [
+      { name: "host", value: "host" },
+      { name: "thread", value: "worker" },
+      { name: "stage", value: environment },
+    ],
+  });
+  const report = await bootstrapReport({
+    reportConfig: {
+      environments: {
+        QA: { matcher: ({ labels }) => labels.some(({ value }) => value === "QA") },
+        PROD: { matcher: ({ labels }) => labels.some(({ value }) => value === "PROD") },
+      },
+      plugins: [{ id: "awesome", enabled: true, options: {}, plugin: new AwesomePlugin({ sections: ["timeline"] }) }],
+    },
+    rawTestResults: [attempt("short QA", "QA", 100), attempt("long QA", "QA", 200), attempt("prod", "PROD", 200)],
+    rawTestResultContainers: [
+      { children: ["prod"], befores: [{ name: "long setup", status: "passed", start: 1000, stop: 2000 }] },
+    ],
+  });
+  try {
+    await page.goto(`${report.url}/index.html#timeline`);
+    const filter = page.locator("svg").filter({ hasText: "Selected" });
+    await expect(filter).toContainText("less than 1s");
+    await new CommonPage(page).selectEnv("QA");
+    await expect(filter).toContainText("Selected 2 tests (100.00%) with duration more than 100ms and less than 200ms");
+
+    await filter.locator(".handle--w").hover();
+    const track = await filter.locator(".overlay").boundingBox();
+    if (!track) throw new Error("Duration filter is not visible");
+    await page.mouse.down();
+    await page.mouse.move(track.x + track.width * 0.6, track.y + track.height / 2, { steps: 4 });
+    await page.mouse.up();
+
+    await expect(filter).toContainText("Selected 1 test (50.00%) with duration more than 160ms and less than 200ms");
+    await expect(page.getByRole("link", { name: "long QA", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "short QA", exact: true })).toHaveCount(0);
+  } finally {
+    await report.shutdown();
   }
 });

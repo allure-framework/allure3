@@ -1,4 +1,5 @@
 import "./TimelineView.scss";
+import { formatTimelineOffset } from "@allurereport/core-api";
 import { axisBottom } from "d3-axis";
 import { brushX } from "d3-brush";
 import { drag } from "d3-drag";
@@ -383,7 +384,7 @@ class TimelineView extends BaseChartView {
         d.fixture.owners.length > 3 && ` +${d.fixture.owners.length - 3}`,
       ],
       createElement("br"),
-      `${duration(this.timeOffset(start))} \u2014 ${duration(this.timeOffset(stop))}`,
+      `${formatTimelineOffset(this.timeOffset(start), duration)} \u2014 ${formatTimelineOffset(this.timeOffset(stop), duration)}`,
     );
   }
 }

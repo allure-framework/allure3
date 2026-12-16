@@ -42,6 +42,8 @@ const commonLocation = (a: TimelineLocation, b: TimelineLocation): TimelineLocat
   thread: a.host === b.host && a.thread === b.thread ? a.thread : "",
 });
 
+const hasCompleteLocation = ({ host, thread }: TimelineLocation) => Boolean(host && thread);
+
 /**
  * Builds timeline items grouped later in the UI by host and thread.
  * Tests without start/stop timestamps, host or thread labels, or shorter than `minDuration` are skipped.
@@ -112,10 +114,11 @@ export const createTimelineFixtureData = (
       continue;
     }
 
-    const { host = defaultLocation, thread = defaultLocation } = getTimelineLocation(test);
+    const { host = defaultLocation ?? "", thread = defaultLocation ?? "" } = getTimelineLocation(test);
+    const location = { host, thread };
 
     if (environments) {
-      locationsByTrId.set(test.id, { host: host ?? "", thread: thread ?? "" });
+      locationsByTrId.set(test.id, location);
     }
 
     const owner: TimelineFixtureOwner = {
@@ -137,12 +140,12 @@ export const createTimelineFixtureData = (
       const owners = ownersById.get(id) ?? [];
       owners.push(owner);
       ownersById.set(id, owners);
-      if (!host || !thread) {
+      if (!hasCompleteLocation(location)) {
         continue;
       }
       const item = byId.get(id);
       if (item) {
-        Object.assign(item, commonLocation(item, { host, thread }));
+        Object.assign(item, commonLocation(item, location));
       } else {
         byId.set(id, {
           id,
@@ -179,7 +182,7 @@ export const createTimelineFixtureData = (
       continue;
     }
 
-    const locations = new Map<string, TimelineLocation>();
+    const locationsByEnvironment = new Map<string, TimelineLocation[]>();
 
     for (const { id, environment } of item.fixture.owners) {
       if (environment === undefined) {
@@ -187,12 +190,17 @@ export const createTimelineFixtureData = (
       }
 
       const location = locationsByTrId.get(id)!;
-      const previous = locations.get(environment);
-
-      locations.set(environment, previous ? commonLocation(previous, location) : location);
+      const locations = locationsByEnvironment.get(environment);
+      if (locations) {
+        locations.push(location);
+      } else {
+        locationsByEnvironment.set(environment, [location]);
+      }
     }
 
-    for (const [environment, location] of locations) {
+    for (const [environment, locations] of locationsByEnvironment) {
+      const complete = locations.filter(hasCompleteLocation);
+      const location = (complete.length ? complete : locations).reduce(commonLocation);
       const lane = place(item, location, environment);
 
       if (location.host !== item.host || location.thread !== item.thread || lane !== item.fixture.lane) {

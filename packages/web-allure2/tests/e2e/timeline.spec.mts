@@ -94,6 +94,36 @@ test.describe("Timeline", () => {
     await expect(page.locator(".test-result__name")).toHaveText(/should(MainTest|Create|Delete)/);
   });
 
+  test("shows both fractional offsets in a fixture tooltip", async ({ page }) => {
+    await page.route(/\/data\/timeline\.json(?:\?.*)?$/, (route) =>
+      route.fulfill({
+        json: {
+          children: [
+            {
+              name: "host",
+              children: [
+                { uid: "owner", name: "owner", status: "passed", time: { start: 10, stop: 110, duration: 100 } },
+                {
+                  uid: "setup",
+                  name: "fractional setup",
+                  status: "passed",
+                  time: { start: 10.5, stop: 1009.75, duration: 999.25 },
+                  fixture: { type: "before", lane: 0, owners: [{ id: "owner", name: "owner" }] },
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    await openReport(page, { fixture: uiDemo.name, mode: REPORT_MODES.DIRECTORY, route: "timeline" });
+    await page
+      .getByRole("link", { name: /fractional setup/ })
+      .locator("rect")
+      .hover();
+    await expect(page.locator(".tooltip")).toContainText("0.5ms — 999.75ms");
+  });
+
   test("renders the timeline brush controls for adjusting the visible window", async ({ page }) => {
     await openReport(page, {
       fixture: uiDemo.name,

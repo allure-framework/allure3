@@ -94,7 +94,7 @@ export const DurationRange: FunctionComponent<DurationRangeProps> = (props) => {
           return;
         }
 
-        const [x0, x1] = event.selection!.map((d) => scale.invert(d as number));
+        const [x0, x1] = event.selection!.map((d) => scaleRef.current.invert(d as number));
         onChangeRef.current(x0, x1);
       }),
   );
