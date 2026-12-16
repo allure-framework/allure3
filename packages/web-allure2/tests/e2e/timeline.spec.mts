@@ -68,6 +68,62 @@ test.describe("Timeline", () => {
     await expect(page.locator(".test-result__name")).toBeVisible();
   });
 
+  test("renders shared setup and teardown once and links to an associated test result", async ({ page }) => {
+    await openReport(page, { fixture: uiDemo.name, mode: REPORT_MODES.DIRECTORY, route: "timeline" });
+
+    const setup = page.locator('a[data-fixture-type="before"][aria-label*="mockAuthorization"]');
+    const teardown = page.locator('a[data-fixture-type="after"][aria-label*="cleanUpContext"]');
+
+    await expect(setup).toHaveCount(1);
+    await expect(teardown).toHaveCount(1);
+    await expect(setup.locator("rect")).toBeVisible();
+    await expect(teardown.locator("rect")).toBeVisible();
+
+    const clippedBars = await page.locator(".timeline__chart_svg").evaluate((svg) => {
+      const bottom = svg.getBoundingClientRect().bottom;
+
+      return Array.from(svg.querySelectorAll(".timeline__item")).filter(
+        (bar) => bar.getBoundingClientRect().bottom > bottom,
+      ).length;
+    });
+
+    expect(clippedBars, "every timeline bar fits inside the chart SVG").toBe(0);
+
+    await setup.click();
+
+    await expect(page.locator(".test-result__name")).toHaveText(/should(MainTest|Create|Delete)/);
+  });
+
+  test("shows both fractional offsets in a fixture tooltip", async ({ page }) => {
+    await page.route(/\/data\/timeline\.json(?:\?.*)?$/, (route) =>
+      route.fulfill({
+        json: {
+          children: [
+            {
+              name: "host",
+              children: [
+                { uid: "owner", name: "owner", status: "passed", time: { start: 10, stop: 110, duration: 100 } },
+                {
+                  uid: "setup",
+                  name: "fractional setup",
+                  status: "passed",
+                  time: { start: 10.5, stop: 1009.75, duration: 999.25 },
+                  fixture: { type: "before", lane: 0, owners: [{ id: "owner", name: "owner" }] },
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    await openReport(page, { fixture: uiDemo.name, mode: REPORT_MODES.DIRECTORY, route: "timeline" });
+    await page
+      .getByRole("link", { name: /fractional setup/ })
+      .locator("rect")
+      .hover();
+    await expect(page.locator(".tooltip")).toContainText("0.5ms — 999.75ms");
+  });
+
   test("renders the timeline brush controls for adjusting the visible window", async ({ page }) => {
     await openReport(page, {
       fixture: uiDemo.name,
@@ -162,6 +218,65 @@ test.describe("Timeline", () => {
     });
     await expect.poll(() => currentRoute(page)).toMatch(/^testresult\/.+$/);
     await expect(page.locator(".test-result__name")).toBeVisible();
+  });
+
+  test("hides zero-duration fixture and test links outside the zoom range and restores them on zoom out", async ({
+    page,
+  }) => {
+    const point = (name: string, start: number) => ({
+      uid: name,
+      name,
+      status: "passed",
+      time: { start, stop: start, duration: 0 },
+    });
+    await page.route(/\/data\/timeline\.json(?:\?.*)?$/, (route) =>
+      route.fulfill({
+        json: {
+          children: [
+            {
+              uid: "host",
+              name: "host",
+              children: [
+                { uid: "owner", name: "owner", status: "passed", time: { start: 100, stop: 200, duration: 100 } },
+                {
+                  ...point("instant setup", 100),
+                  fixture: { type: "before", lane: 0, owners: [{ id: "owner", name: "owner" }] },
+                },
+                point("instant test", 200),
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    await openReport(page, { fixture: uiDemo.name, mode: REPORT_MODES.DIRECTORY, route: "timeline" });
+    const setup = page.getByRole("link", { name: /instant setup/ });
+    const testDot = page.getByRole("link", { name: /instant test/ });
+    await expect(setup).toBeVisible();
+    await expect(testDot).toBeVisible();
+
+    const brush = await page.locator(".brush .overlay").boundingBox();
+    if (!brush) throw new Error("Timeline brush is not visible");
+    const dragHandle = async (side: "w" | "e", fraction: number) => {
+      await page.locator(`.brush .handle--${side}`).hover();
+      await page.mouse.down();
+      await page.mouse.move(brush.x + fraction * brush.width, brush.y + brush.height / 2, { steps: 4 });
+      await page.mouse.up();
+    };
+
+    await dragHandle("w", 0.25);
+    await expect(setup).toBeHidden();
+    await expect(page.locator("a[data-fixture-type] circle")).toBeHidden();
+    await expect(testDot).toBeVisible();
+    await dragHandle("e", 0.75);
+    await expect(testDot).toBeHidden();
+    await dragHandle("w", 0);
+    await expect(setup).toBeVisible();
+    await dragHandle("e", 1);
+    await expect(testDot).toBeVisible();
+    await dragHandle("w", 0.25);
+    await page.mouse.click(brush.x + brush.width * 0.1, brush.y + brush.height / 2);
+    await expect(setup).toBeVisible();
   });
 
   test("shows a loader and error splash when timeline data fails to load", async ({ page }) => {

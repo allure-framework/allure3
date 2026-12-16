@@ -1,17 +1,10 @@
-import type { TestResult } from "@allurereport/core-api";
+import type { TimelineItem } from "@allurereport/core-api";
 import { errorMessageFromUnknown, fetchReportJsonData } from "@allurereport/web-commons";
 import { signal } from "@preact/signals";
 
 import type { StoreSignalState } from "@/stores/types";
 
-export type TimlineTr = Pick<
-  TestResult,
-  "id" | "name" | "status" | "flaky" | "isRetry" | "environment" | "start" | "duration" | "retryHash"
-> & {
-  environmentName?: string;
-  host: string;
-  thread: string;
-};
+export type TimlineTr = TimelineItem;
 
 export const timelineStore = signal<StoreSignalState<TimlineTr[]>>({
   loading: true,

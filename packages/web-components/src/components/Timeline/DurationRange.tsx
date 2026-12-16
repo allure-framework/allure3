@@ -94,7 +94,7 @@ export const DurationRange: FunctionComponent<DurationRangeProps> = (props) => {
           return;
         }
 
-        const [x0, x1] = event.selection!.map((d) => scale.invert(d as number));
+        const [x0, x1] = event.selection!.map((d) => scaleRef.current.invert(d as number));
         onChangeRef.current(x0, x1);
       }),
   );
@@ -172,7 +172,7 @@ export const DurationRange: FunctionComponent<DurationRangeProps> = (props) => {
     }
   }, [margins, scale, domainRange, currentSelection, tickFormat, brushWidth, brushHeight, transitionDuration]);
 
-  const selectedTestsPercentage = ((selectedTestsCount / totalTestsCount) * 100).toFixed(2);
+  const selectedTestsPercentage = (totalTestsCount ? (selectedTestsCount / totalTestsCount) * 100 : 0).toFixed(2);
 
   return (
     <svg ref={svgRef} className={styles.brusher} width={width} height={height + 14}>

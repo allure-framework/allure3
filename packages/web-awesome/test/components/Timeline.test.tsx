@@ -1,3 +1,4 @@
+import type { TimelineFixture } from "@allurereport/core-api";
 import { signal } from "@preact/signals";
 import { cleanup, render, screen } from "@testing-library/preact";
 import { epic, feature, label, story } from "allure-js-commons";
@@ -24,7 +25,9 @@ type TimelineTestResult = {
   duration: number;
 };
 
-const setup = async (timelineData: TimelineTestResult[]) => {
+type TimelineItem = TimelineTestResult | TimelineFixture;
+
+const setup = async (timelineData: TimelineItem[]) => {
   vi.resetModules();
 
   const currentEnvironment = signal("qa_a");
@@ -36,8 +39,12 @@ const setup = async (timelineData: TimelineTestResult[]) => {
   const fetchTimelineData = vi.fn();
 
   const mockComponents = () => ({
-    Timeline: ({ data, dataId }: { data: TimelineTestResult[]; dataId: string }) => (
-      <div data-testid={`timeline-${dataId}`}>{data.map(({ id }) => id).join(",")}</div>
+    Timeline: ({ data, dataId }: { data: TimelineItem[]; dataId: string }) => (
+      <div data-testid={`timeline-${dataId}`}>
+        {data
+          .map((item) => ("fixture" in item ? item.fixture.owners.map((owner) => owner.id).join(",") : item.id))
+          .join(",")}
+      </div>
     ),
     Grid: ({ children }: { children: ComponentChildren }) => <div>{children as any}</div>,
     GridItem: ({ children }: { children: ComponentChildren }) => <div>{children as any}</div>,
@@ -80,6 +87,30 @@ describe("components > Timeline", () => {
 
   afterEach(() => {
     cleanup();
+  });
+
+  it("retains only the selected environment's owners of a shared fixture", async () => {
+    await setup([
+      {
+        id: "shared",
+        name: "shared setup",
+        status: "passed",
+        host: "worker",
+        thread: "thread",
+        start: 5,
+        duration: 10,
+        fixture: {
+          type: "before",
+          lane: 0,
+          owners: [
+            { id: "other-attempt", name: "other", environment: "qa_b" },
+            { id: "visible-attempt", name: "visible", environment: "qa_a" },
+          ],
+        },
+      },
+    ]);
+
+    expect(screen.getByTestId("timeline-worker")).toHaveTextContent(/^visible-attempt$/);
   });
 
   it("should keep environments with colliding display names separated by environment id", async () => {

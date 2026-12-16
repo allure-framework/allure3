@@ -122,6 +122,45 @@ const createContext = () => {
 const reportStaticArchive = join(dirname(fileURLToPath(import.meta.url)), "../dist/static/report.tar");
 
 describe("Allure2Plugin", () => {
+  it("groups a test and its fixture together when host and thread come from default labels", async () => {
+    const { context, files } = createContext();
+    const test = createTestResult({
+      labels: [
+        { name: "host", value: "ci-host" },
+        { name: "thread", value: "worker" },
+      ],
+      start: 10,
+      stop: 20,
+    });
+    const setup = {
+      id: "setup",
+      type: "before",
+      name: "prepare",
+      status: "passed",
+      start: 8,
+      stop: 10,
+      testResultIds: [test.id],
+      steps: [],
+      sourceMetadata: test.sourceMetadata,
+    };
+    const store = createStore({
+      allTestResults: vi.fn().mockResolvedValue([test]),
+      relatedByTestResultIds: vi.fn().mockResolvedValue({
+        fixturesByTrId: new Map([[test.id, [setup]]]),
+        retriesByTrId: new Map(),
+        historyByTrId: new Map(),
+      }),
+    });
+
+    await new Allure2Plugin().done(context, store);
+
+    const timeline = JSON.parse(files.get("data/timeline.json")!.toString());
+
+    expect(timeline.children).toMatchObject([
+      { name: "ci-host", children: [{ name: "worker", children: [{ uid: "fixture/setup" }, { uid: test.id }] }] },
+    ]);
+  });
+
   it("ships all-base feature metadata for the production UI", async () => {
     const assets = await readReportStaticAssets(reportStaticArchive);
 

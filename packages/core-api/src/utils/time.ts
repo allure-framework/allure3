@@ -50,3 +50,7 @@ export const formatDuration = (duration?: number): string => {
 
   return res.join(" ");
 };
+
+/** Keep sub-millisecond offsets visible while retaining each report's usual whole-duration format. */
+export const formatTimelineOffset = (offset: number, formatWhole: (ms: number) => string = formatDuration): string =>
+  Number.isFinite(offset) && !Number.isInteger(offset) ? `${offset}ms` : formatWhole(offset);

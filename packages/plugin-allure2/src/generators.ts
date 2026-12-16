@@ -1,4 +1,4 @@
-import type { GlobalAttachmentLink, HistoryDataPoint, TestError } from "@allurereport/core-api";
+import type { GlobalAttachmentLink, HistoryDataPoint, TestError, TimelineFixture } from "@allurereport/core-api";
 import {
   createBaseUrlScript,
   createScriptTag,
@@ -29,7 +29,7 @@ import type {
   SummaryData,
 } from "./model.js";
 import type { Classifier, TreeLayer } from "./tree.js";
-import { byLabels, collapseTree, createTree, createWidget } from "./tree.js";
+import { byLabels, collapseTree, createClassifiedTree, createLeaf, createTree, createWidget } from "./tree.js";
 import { createStatistic, updateStatistic, updateTime } from "./utils.js";
 import type { Allure2DataWriter, ReportFile } from "./writer.js";
 
@@ -262,11 +262,35 @@ export const generateCategoriesData = async (writer: Allure2DataWriter, tests: A
   await writer.writeWidget(fileName, widgetData);
 };
 
-export const generateTimelineData = async (writer: Allure2DataWriter, tests: Allure2TestResult[]) => {
-  const classifier: Classifier = (test) => {
-    return [{ groups: [test.hostId ?? "Default"] }, { groups: [test.threadId ?? "Default"] }];
-  };
-  const data = createTree(tests, classifier);
+export const generateTimelineData = async (
+  writer: Allure2DataWriter,
+  tests: Allure2TestResult[],
+  fixtures: TimelineFixture[] = [],
+) => {
+  const fixtureItems = fixtures.map(({ id, host, thread, name, status, start, duration, fixture }) => ({
+    uid: `fixture/${id}`,
+    hostId: host,
+    threadId: thread,
+    name,
+    status,
+    fixture,
+    time: { start, stop: start + duration, duration },
+  }));
+  const items = [...tests, ...fixtureItems];
+  const data = createClassifiedTree(
+    items,
+    (item) => [{ groups: [item.hostId ?? "Default"] }, { groups: [item.threadId ?? "Default"] }],
+    (group, item) => {
+      if (!("fixture" in item)) {
+        return createLeaf(group, item);
+      }
+
+      const { uid, name, status, time, fixture } = item;
+
+      return { uid, parentUid: group.uid, name, status, time, fixture };
+    },
+  );
+
   await writer.writeData("timeline.json", data);
 };
 

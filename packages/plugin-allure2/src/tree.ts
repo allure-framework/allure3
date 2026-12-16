@@ -48,7 +48,7 @@ export interface WidgetData {
 
 const rootNodeUid = "__ROOT__";
 
-const createLeaf = (endNode: TreeGroup, test: Allure2TestResult) => {
+export const createLeaf = (endNode: TreeGroup, test: Allure2TestResult) => {
   const leaf: TreeLeaf = {
     parentUid: endNode.uid,
     uid: test.uid,
@@ -76,10 +76,13 @@ export const byLabels = (labelNames: string[]): Classifier => {
   return (test) => groupByLabels(test, labelNames);
 };
 
-export const createTree = (
-  tests: Allure2TestResult[],
-  classifier: Classifier,
-  leafFactory: LeafFactory = createLeaf,
+export const createTree = (tests: Allure2TestResult[], classifier: Classifier, leafFactory: LeafFactory = createLeaf) =>
+  createClassifiedTree(tests, classifier, leafFactory);
+
+export const createClassifiedTree = <T extends { uid: string; time: Allure2Time }>(
+  items: T[],
+  classifier: (item: T) => TreeLayer[] | undefined,
+  leafFactory: (group: TreeGroup, item: T) => TreeNode,
 ) => {
   const groups: Map<string, TreeGroup> = new Map();
 
@@ -89,7 +92,7 @@ export const createTree = (
   // Legacy Allure 2 inserts results chronologically; widget statistic ties retain
   // that order. UID resolves equal or missing start times independently of ingestion.
   const compareStart = nullsFirst<number>(ordinal());
-  const orderedTests = [...tests].sort(
+  const orderedTests = [...items].sort(
     (a, b) => compareStart(a.time.start, b.time.start) || (a.uid < b.uid ? -1 : a.uid > b.uid ? 1 : 0),
   );
 
@@ -98,7 +101,7 @@ export const createTree = (
     if (!treeLayers) {
       continue;
     }
-    getEndNodes(test, root, treeLayers, 0, groups).forEach((endNode) => {
+    getEndNodes(root, treeLayers, 0, groups).forEach((endNode) => {
       const leaf = leafFactory(endNode, test);
       endNode.children.push(leaf);
     });
@@ -108,7 +111,6 @@ export const createTree = (
 };
 
 const getEndNodes = (
-  item: Allure2TestResult,
   node: TreeGroup,
   classifiers: TreeLayer[],
   index: number,
@@ -126,7 +128,8 @@ const getEndNodes = (
       node.children.push(value);
     }
     const treeGroup = groups.get(uid)!;
-    return getEndNodes(item, treeGroup, classifiers, index + 1, groups);
+
+    return getEndNodes(treeGroup, classifiers, index + 1, groups);
   });
 };
 

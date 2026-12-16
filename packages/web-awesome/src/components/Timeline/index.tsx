@@ -1,3 +1,4 @@
+import type { TimelineTest } from "@allurereport/core-api";
 import { Loadable, PageLoader, Widget } from "@allurereport/web-components/core";
 import { Grid, GridItem } from "@allurereport/web-components/Grid";
 import { Timeline as AllureTimeline } from "@allurereport/web-components/Timeline";
@@ -6,17 +7,18 @@ import { useEffect, useMemo } from "preact/hooks";
 
 import { useI18n } from "@/stores";
 import { currentEnvironment, environmentNameById } from "@/stores/env";
-import { navigateToTestResult } from "@/stores/router";
 import type { TimlineTr } from "@/stores/timeline";
 import { fetchTimelineData, timelineStore } from "@/stores/timeline";
 
 import * as styles from "./styles.scss";
 
+const getTestResultHref = (id: string) => new URL(`#${id}`, window.location.href).href;
+
 const getHosts = (tests: TimlineTr[]) => [...new Set(tests.map((test) => test.host))];
 
 const filterTestsByHost = (tests: TimlineTr[], host: string) => tests.filter((test) => test.host === host);
 
-const matchesSelectedEnvironment = (test: TimlineTr, environmentId: string) => {
+const matchesSelectedEnvironment = (test: TimelineTest, environmentId: string) => {
   if (test.environmentName !== undefined) {
     return test.environment === environmentId;
   }
@@ -31,7 +33,29 @@ const currentTimelineData = computed(() => {
   }
 
   if (currentEnvironment.value) {
-    const testsToEnv = tests.filter((test) => matchesSelectedEnvironment(test, currentEnvironment.value));
+    const environmentId = currentEnvironment.value;
+    const testsToEnv = tests.flatMap((item): TimlineTr[] => {
+      if (!item.fixture) {
+        return matchesSelectedEnvironment(item, environmentId) ? [item] : [];
+      }
+
+      const owners = item.fixture.owners.filter((owner) => owner.environment === environmentId);
+
+      if (!owners.length) {
+        return [];
+      }
+
+      const location = item.fixture.locationsByEnvironment?.[environmentId];
+
+      return [
+        {
+          ...item,
+          host: location?.host ?? item.host,
+          thread: location?.thread ?? item.thread,
+          fixture: { ...item.fixture, lane: location?.lane ?? item.fixture.lane, owners },
+        },
+      ];
+    });
     const hostsByEnv = getHosts(testsToEnv);
 
     return hostsByEnv.map((host) => ({
@@ -58,6 +82,7 @@ export const Timeline = () => {
   const translations = useMemo(
     () => ({
       empty: t("empty"),
+      fixtureLabels: { before: t("execution:setup"), after: t("execution:teardown"), unknown: t("statuses:unknown") },
       selected: (props: { count: number; percentage: string; minDuration: string; maxDuration: string }) =>
         t("selected", {
           count: props.count,
@@ -93,14 +118,14 @@ export const Timeline = () => {
             <Grid kind="swap" className={styles["overview-grid"]}>
               {currentTimelineData.value.map(({ data, host }) => (
                 <GridItem key={host} className={styles["overview-grid-item"]}>
-                  <Widget title={t("host", { host })}>
+                  <Widget title={t("host", { host: host || t("statuses:unknown") })}>
                     {data.length > 0 && (
                       <AllureTimeline
                         data={data}
                         dataId={host}
                         width={100}
                         translations={translations}
-                        onTestResultClick={(testResultId) => navigateToTestResult({ testResultId })}
+                        getTestResultHref={getTestResultHref}
                       />
                     )}
                     {data.length === 0 && <div className={styles.empty}>{t("empty_host", { host })}</div>}

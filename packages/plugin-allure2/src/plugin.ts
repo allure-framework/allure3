@@ -6,6 +6,7 @@ import {
   type PluginContext,
   type PluginSummary,
   createPluginSummary,
+  createTimelineFixtureData,
   preciseTreeLabels,
 } from "@allurereport/plugin-api";
 import { generateAttachmentsFiles } from "@allurereport/plugin-api/internal/report";
@@ -118,7 +119,14 @@ export class Allure2Plugin implements Plugin {
     await generateTree(writer, "behaviors", treeLabelNamesFactory(["epic", "feature", "story"]), displayedTr);
     await generatePackagesData(writer, displayedTr);
     await generateCategoriesData(writer, displayedTr);
-    await generateTimelineData(writer, allTr);
+
+    const timelineFixtures = createTimelineFixtureData(
+      tests,
+      { fixturesByTrId: related.fixturesByTrId, minDuration: 0 },
+      "Default",
+    );
+
+    await generateTimelineData(writer, allTr, timelineFixtures);
     await generateSummaryJson(writer, reportName, allTr);
     await generateEnvironmentJson(writer, environmentItems);
 

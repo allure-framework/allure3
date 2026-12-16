@@ -1,10 +1,29 @@
-import { scaleUtc } from "d3-scale";
+import { scaleLinear, scaleUtc } from "d3-scale";
 import { describe, expect, it } from "vite-plus/test";
 
 import type { TimelineChartData } from "./types";
 import { fitTimeTicks, toTimelineData } from "./utils";
 
 describe("toTimelineData", () => {
+  it("keeps all 10,000 sequential setups in a single fixture lane", () => {
+    const data: TimelineChartData = Array.from({ length: 10_000 }, (_, i) => ({
+      id: `setup-${i}`,
+      name: "Set up worker",
+      status: "passed",
+      host: "host",
+      thread: "worker",
+      start: i,
+      duration: 1,
+      fixture: { type: "before", lane: 0, owners: [{ id: `test-${i}`, name: `Test ${i}` }] },
+    }));
+
+    const rows = toTimelineData(data, "timeline");
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0].segments).toHaveLength(data.length);
+    expect(rows[0].segments.at(-1)).toMatchObject({ id: "fixture/setup-9999", testResultId: "test-9999" });
+  });
+
   it("keeps retry attempts with the same canonical retryHash as separate timeline segments", () => {
     const timelineData: TimelineChartData = [
       {
@@ -55,19 +74,18 @@ describe("toTimelineData", () => {
 
 describe("fitTimeTicks", () => {
   // 18 seconds on a 554px axis: d3 asks for 1s ticks at counts 7..10, which gives 19 overlapping labels
-  const scale = scaleUtc()
-    .domain([new Date(1_000), new Date(19_000)])
-    .range([0, 554]);
+  const scale = scaleLinear().domain([1_000, 19_000]).range([0, 554]);
 
   it("keeps the default ticks when no spacing is set", () => {
-    expect(fitTimeTicks(scale, 7)).toBeNull();
-    expect(fitTimeTicks(scale, 7, 0)).toBeNull();
+    const ticks = scaleUtc().domain(scale.domain()).ticks(7).map(Number);
+    expect(fitTimeTicks(scale, 7)).toEqual(ticks);
+    expect(fitTimeTicks(scale, 7, 0)).toEqual(ticks);
   });
 
   it("drops ticks until labels are at least the given distance apart", () => {
-    expect(scale.ticks(10)).toHaveLength(19);
+    expect(fitTimeTicks(scale, 10)).toHaveLength(19);
 
-    const ticks = fitTimeTicks(scale, 10, 80)!;
+    const ticks = fitTimeTicks(scale, 10, 80);
     const positions = ticks.map((tick) => scale(tick));
 
     expect(ticks.length).toBeGreaterThan(1);
@@ -80,6 +98,10 @@ describe("fitTimeTicks", () => {
   it("keeps the preferred count when the ticks already fit", () => {
     const wide = scale.copy().range([0, 2000]);
 
-    expect(fitTimeTicks(wide, 7, 80)).toEqual(wide.ticks(7));
+    expect(fitTimeTicks(wide, 7, 80)).toEqual(fitTimeTicks(wide, 7));
+  });
+
+  it("keeps the axis tick inside a window shorter than one millisecond", () => {
+    expect(fitTimeTicks(scale.copy().domain([10.25, 10.75]), 7)).toEqual([10.25]);
   });
 });

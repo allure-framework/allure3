@@ -9,6 +9,7 @@ export * from "./resolutions.js";
 export type * from "./metadata.js";
 export * from "./metrics.js";
 export type * from "./model.js";
+export type * from "./timeline.js";
 export type * from "./testCase.js";
 export type * from "./testPlan.js";
 export * from "./config.js";

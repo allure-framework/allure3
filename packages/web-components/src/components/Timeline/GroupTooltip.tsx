@@ -1,4 +1,4 @@
-import { formatDuration } from "@allurereport/core-api";
+import { formatTimelineOffset } from "@allurereport/core-api";
 import type { FunctionalComponent } from "preact";
 import { useMemo } from "preact/hooks";
 
@@ -20,8 +20,8 @@ export const GroupTooltip: FunctionalComponent<{
     const groupSegments = segments.filter((d) => d.groupId === groupId);
 
     for (const segment of groupSegments) {
-      groupStart = Math.min(groupStart, segment.timeRange[0].getTime());
-      groupStop = Math.max(groupStop, segment.timeRange[1].getTime());
+      groupStart = Math.min(groupStart, segment.timeRange[0]);
+      groupStop = Math.max(groupStop, segment.timeRange[1]);
     }
 
     return [groupStart, groupStop] as const;
@@ -31,7 +31,7 @@ export const GroupTooltip: FunctionalComponent<{
     <div className={styles.tooltipContent}>
       <div>{groupName}</div>
       <div>
-        {formatDuration(start - offsetTime)}&nbsp;&mdash;&nbsp;{formatDuration(stop - offsetTime)}
+        {formatTimelineOffset(start - offsetTime)}&nbsp;&mdash;&nbsp;{formatTimelineOffset(stop - offsetTime)}
       </div>
     </div>
   );
