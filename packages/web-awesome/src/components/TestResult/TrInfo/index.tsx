@@ -64,7 +64,7 @@ export const TrInfo: FunctionalComponent<TrInfoProps> = ({ testResult }) => {
               {t("category")}: {categoryName}
             </Text>
           )}
-          <TooltipWrapper tooltipText={timeRange}>
+          <TooltipWrapper tooltipText={timeRange} isTriggerActive={Boolean(timeRange)}>
             <Text tag={"div"} size={"s"} bold className={styles["test-result-duration"]}>
               {formattedDuration}
             </Text>
