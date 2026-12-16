@@ -115,7 +115,7 @@ export const waitForI18next = i18next
         if (override?.includeAtSeparator === false || override?.stripComma) {
           return formatted.replace(",", "");
         }
-        return ensureAtSeparator(formatted, i18next.t("ui:at"));
+        return ensureAtSeparator(formatted, i18next.t("ui:at"), formatter.formatToParts(value));
       },
     );
     i18next.services.formatter!.add(
@@ -136,7 +136,7 @@ export const waitForI18next = i18next
         if (override?.includeAtSeparator === false || override?.stripComma) {
           return formatted.replace(",", "");
         }
-        return ensureAtSeparator(formatted, i18next.t("ui:at"));
+        return ensureAtSeparator(formatted, i18next.t("ui:at"), formatter.formatToParts(value));
       },
     );
     i18next.services.formatter!.add("format_duration", (value: number) => {

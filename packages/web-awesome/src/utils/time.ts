@@ -37,7 +37,7 @@ export const timestampToDate = (timestamp: number, options = defaultDateTimeOpti
     return formatted.replace(",", "");
   }
 
-  return ensureAtSeparator(formatted, t("at"));
+  return ensureAtSeparator(formatted, t("at"), formatter.formatToParts(date));
 };
 
 /**

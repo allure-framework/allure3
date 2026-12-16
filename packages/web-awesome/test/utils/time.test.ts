@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
+import { currentLocale } from "@/stores/locale";
 import { formatTimeRange, preciseDateTimeOptions, timestampToDate } from "@/utils/time";
 
 const numericDateTimeOptions: Intl.DateTimeFormatOptions = {
@@ -12,18 +13,37 @@ const numericDateTimeOptions: Intl.DateTimeFormatOptions = {
   hour12: false,
 };
 
-vi.mock("@/stores/locale", () => ({
-  currentLocale: { value: "en" },
-  currentLocaleIso: { value: "en-US" },
-  useI18n: () => ({
-    t: (key: string) => (key === "at" ? "at" : key),
-  }),
-}));
+vi.mock("@/stores/locale", () => {
+  const currentLocale = { value: "en" };
+  const currentLocaleIso = {
+    get value() {
+      return currentLocale.value === "fr" ? "fr-FR" : "en-US";
+    },
+  };
+
+  return {
+    currentLocale,
+    currentLocaleIso,
+    useI18n: () => ({
+      t: (key: string) => {
+        if (key !== "at") {
+          return key;
+        }
+
+        return currentLocale.value === "fr" ? "à" : "at";
+      },
+    }),
+  };
+});
 
 vi.mock("@allurereport/web-commons", async (importOriginal) => ({
   ...(await importOriginal()),
   getLocaleDateTimeOverride: () => undefined,
 }));
+
+afterEach(() => {
+  currentLocale.value = "en";
+});
 
 describe("utils > timestampToDate", () => {
   it("should keep Intl-provided at separator for long English dates", () => {
@@ -48,6 +68,15 @@ describe("utils > timestampToDate", () => {
     const intlFormatted = new Intl.DateTimeFormat("en-US", numericDateTimeOptions).format(new Date(timestamp));
 
     expect(timestampToDate(timestamp, numericDateTimeOptions)).toBe(intlFormatted.replace(",", " at"));
+  });
+
+  it("should keep the fractional seconds comma for fr-FR", () => {
+    currentLocale.value = "fr";
+    const timestamp = 1779887536194;
+    const intlFormatted = new Intl.DateTimeFormat("fr-FR", preciseDateTimeOptions).format(new Date(timestamp));
+
+    expect(intlFormatted).toContain(",194");
+    expect(timestampToDate(timestamp, preciseDateTimeOptions)).toBe(intlFormatted);
   });
 
   it("should return undefined for timestamps outside the valid Date range", () => {
@@ -89,6 +118,15 @@ describe("utils > formatTimeRange", () => {
   it("should return undefined when neither timestamp is known", () => {
     expect(formatTimeRange()).toBeUndefined();
     expect(formatTimeRange(undefined, undefined)).toBeUndefined();
+  });
+
+  it("should keep the fractional seconds comma and labels intact for fr-FR", () => {
+    currentLocale.value = "fr";
+    const frFormat = (timestamp: number) =>
+      new Intl.DateTimeFormat("fr-FR", preciseDateTimeOptions).format(new Date(timestamp));
+
+    expect(frFormat(start)).toContain(",194");
+    expect(formatTimeRange(start, stop)).toBe(`start: ${frFormat(start)}\nstop: ${frFormat(stop)}`);
   });
 
   it("should skip timestamps outside the valid Date range and keep the remaining valid one", () => {
