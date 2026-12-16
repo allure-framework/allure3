@@ -24,7 +24,7 @@ runs:
   using: composite
   steps:
     - name: Setup node and install dependencies
-      uses: ./.github/actions/install
+      uses: $/.github/actions/install
       with:
         registry-url: ${{ inputs.registry-url }}
     - name: Restore Vite Task cache
@@ -45,7 +45,7 @@ runs:
       run: allure check --name "Build ($ALLURE_CHECK_JOB)" --dump="allure-results-$ALLURE_CHECK_JOB-build" -- "yarn build"
     - name: Upload build dump
       if: ${{ !cancelled() && contains(fromJSON('["success","failure"]'), steps.build.outcome) }}
-      uses: ./.github/actions/upload-dump
+      uses: $/.github/actions/upload-dump
       with:
         dump: allure-results-${{ env.ALLURE_CHECK_JOB }}-build
     - name: Build the project
