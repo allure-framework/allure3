@@ -116,6 +116,11 @@ button.test-result-attachment-content {
 .item-time-wrapper {
   flex: none;
   margin-left: auto;
+  min-width: 56px;
+}
+
+.item-time-trigger {
+  text-align: right;
 }
 
 .item-info {

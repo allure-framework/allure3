@@ -134,6 +134,7 @@ export const TrStepInfo = (props: { item: DefaultTestStepResult }) => {
       {hasTimeRange ? (
         <TooltipWrapper
           className={styles["item-time-wrapper"]}
+          triggerClassName={styles["item-time-trigger"]}
           tooltipComponent={<TrStepTimeTooltip start={item.start} stop={item.stop} />}
         >
           <Text type="ui" size={"s"} className={styles["item-time"]}>

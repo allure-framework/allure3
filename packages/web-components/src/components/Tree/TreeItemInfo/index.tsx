@@ -101,6 +101,7 @@ export const TreeItemInfo: FunctionComponent<TreeItemInfoProps> = ({
         (getDurationTooltip ? (
           <TooltipWrapper
             className={styles["item-info-time-wrapper"]}
+            triggerClassName={styles["item-info-time-trigger"]}
             tooltipComponent={<LazyTextTooltip getText={getDurationTooltip} data-testid="tree-leaf-duration-tooltip" />}
           >
             {durationText}
