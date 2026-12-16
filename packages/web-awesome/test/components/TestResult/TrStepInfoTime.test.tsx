@@ -67,4 +67,12 @@ describe("components > TestResult > TrStepInfo time range", () => {
     expect(screen.queryByTestId("tooltip-wrapper")).toBeNull();
     expect(screen.queryByTestId("test-result-step-time-tooltip")).toBeNull();
   });
+
+  it("renders the duration without a tooltip when the timestamps are outside the valid Date range", () => {
+    render(<TrStepInfo item={step({ start: 1779887537802000000, stop: 1779887537802000000, duration: 1000 })} />);
+
+    expect(screen.getByText("1s 0ms")).toBeInTheDocument();
+    expect(screen.queryByTestId("tooltip-wrapper")).toBeNull();
+    expect(screen.queryByTestId("test-result-step-time-tooltip")).toBeNull();
+  });
 });

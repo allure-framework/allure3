@@ -107,4 +107,23 @@ describe("components > TrInfo", () => {
 
     expect(screen.getByText("1s 608ms").closest("[title]")).toBeNull();
   });
+
+  it("falls back to the valid timestamp when the other is outside the valid Date range", () => {
+    const start = 1779887536194;
+    const invalid = 1779887537802000000;
+
+    render(<TrInfo testResult={{ ...testResult, start, stop: invalid, duration: 1608 } as any} />);
+
+    const tooltipText = screen.getByText("1s 608ms").closest("[title]")?.getAttribute("title");
+
+    expect(tooltipText).toBe(formatTimeRange(start, undefined));
+  });
+
+  it("does not show a duration tooltip when both timestamps are outside the valid Date range", () => {
+    const invalid = 1779887537802000000;
+
+    render(<TrInfo testResult={{ ...testResult, start: invalid, stop: invalid, duration: 1608 } as any} />);
+
+    expect(screen.getByText("1s 608ms").closest("[title]")).toBeNull();
+  });
 });

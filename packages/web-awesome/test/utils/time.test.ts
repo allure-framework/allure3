@@ -49,6 +49,10 @@ describe("utils > timestampToDate", () => {
 
     expect(timestampToDate(timestamp, numericDateTimeOptions)).toBe(intlFormatted.replace(",", " at"));
   });
+
+  it("should return undefined for timestamps outside the valid Date range", () => {
+    expect(timestampToDate(1779887537802000000)).toBeUndefined();
+  });
 });
 
 describe("utils > formatTimeRange", () => {
@@ -85,5 +89,14 @@ describe("utils > formatTimeRange", () => {
   it("should return undefined when neither timestamp is known", () => {
     expect(formatTimeRange()).toBeUndefined();
     expect(formatTimeRange(undefined, undefined)).toBeUndefined();
+  });
+
+  it("should skip timestamps outside the valid Date range and keep the remaining valid one", () => {
+    // nanoseconds instead of milliseconds: new Date(...) is invalid and formatting it throws RangeError
+    const invalid = 1779887537802000000;
+
+    expect(formatTimeRange(start, invalid)).toBe(`start: ${format(start)}`);
+    expect(formatTimeRange(invalid, stop)).toBe(`stop: ${format(stop)}`);
+    expect(formatTimeRange(invalid, invalid)).toBeUndefined();
   });
 });

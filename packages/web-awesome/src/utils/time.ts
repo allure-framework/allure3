@@ -2,6 +2,9 @@ import { getLocaleDateTimeOverride } from "@allurereport/web-commons";
 
 import { currentLocale, currentLocaleIso, useI18n } from "@/stores/locale";
 import { ensureAtSeparator } from "@/utils/atSeparator";
+import { isValidTimestamp } from "@/utils/timestamp";
+
+export { isValidTimestamp } from "@/utils/timestamp";
 
 export const defaultDateTimeOptions: Intl.DateTimeFormatOptions = {
   month: "numeric",
@@ -13,7 +16,11 @@ export const defaultDateTimeOptions: Intl.DateTimeFormatOptions = {
   hour12: false,
 };
 
-export const timestampToDate = (timestamp: number, options = defaultDateTimeOptions) => {
+export const timestampToDate = (timestamp: number, options = defaultDateTimeOptions): string | undefined => {
+  if (!isValidTimestamp(timestamp)) {
+    return undefined;
+  }
+
   const date = new Date(timestamp);
   // eslint-disable-next-line react-hooks/rules-of-hooks
   const { t } = useI18n("ui");
@@ -46,16 +53,16 @@ export const preciseDateTimeOptions: Intl.DateTimeFormatOptions = {
  * Formats the interval a duration was calculated from: one labelled timestamp per line (tooltips keep
  * line breaks), ordered by time, so an interval whose stop is earlier than its start (clock skew between
  * machines) still reads chronologically and every label stays with its own timestamp.
- * Falls back to the single known timestamp, and returns `undefined` when neither is known.
+ * Falls back to the single valid timestamp, and returns `undefined` when neither is valid.
  */
 export const formatTimeRange = (start?: number, stop?: number): string | undefined => {
   const timestamps: Array<[string, number]> = [];
 
-  if (typeof start === "number") {
+  if (isValidTimestamp(start)) {
     timestamps.push(["start", start]);
   }
 
-  if (typeof stop === "number") {
+  if (isValidTimestamp(stop)) {
     timestamps.push(["stop", stop]);
   }
 
@@ -68,6 +75,6 @@ export const formatTimeRange = (start?: number, stop?: number): string | undefin
 
   return timestamps
     .sort(([, left], [, right]) => left - right)
-    .map(([key, value]) => `${t(key)}: ${timestampToDate(value, preciseDateTimeOptions)}`)
+    .map(([key, value]) => `${t(key)}: ${timestampToDate(value, preciseDateTimeOptions) ?? ""}`)
     .join("\n");
 };

@@ -1,6 +1,6 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/preact";
 import { attachment, step } from "allure-js-commons";
-import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { TreeList } from "@/components/Tree";
 import { reportStatsStore, statsByEnvStore, waitForI18next } from "@/stores";
@@ -9,7 +9,7 @@ import { collapsedTrees, expandedTrees, treeStore } from "@/stores/tree";
 
 import type { ReportTree, ReportTreeLeaf } from "../../../types";
 
-const makeLeaf = (id: string): ReportTreeLeaf =>
+const makeLeaf = (id: string, overrides: Partial<ReportTreeLeaf> = {}): ReportTreeLeaf =>
   ({
     nodeId: id,
     id,
@@ -20,14 +20,19 @@ const makeLeaf = (id: string): ReportTreeLeaf =>
     groupOrder: 0,
     flaky: false,
     retriesCount: 0,
+    ...overrides,
   }) as ReportTreeLeaf;
 
-const makeTree = (envId: string, leafCount: number): ReportTree => {
+const makeTree = (
+  envId: string,
+  leafCount: number,
+  overrides: Record<string, Partial<ReportTreeLeaf>> = {},
+): ReportTree => {
   const leafIds = Array.from({ length: leafCount }, (_, index) => `${envId}-leaf-${index}`);
 
   return {
     root: { groups: [`${envId}-suite`], leaves: [] },
-    leavesById: Object.fromEntries(leafIds.map((id) => [id, makeLeaf(id)])),
+    leavesById: Object.fromEntries(leafIds.map((id) => [id, makeLeaf(id, overrides[id])])),
     groupsById: {
       [`${envId}-suite`]: {
         nodeId: `${envId}-suite`,
@@ -39,7 +44,9 @@ const makeTree = (envId: string, leafCount: number): ReportTree => {
   } as unknown as ReportTree;
 };
 
-const setReport = (envs: Array<{ id: string; leafCount: number }>) => {
+const setReport = (
+  envs: Array<{ id: string; leafCount: number; overrides?: Record<string, Partial<ReportTreeLeaf>> }>,
+) => {
   environmentsStore.value = {
     loading: false,
     error: undefined,
@@ -48,7 +55,7 @@ const setReport = (envs: Array<{ id: string; leafCount: number }>) => {
   treeStore.value = {
     loading: false,
     error: undefined,
-    data: Object.fromEntries(envs.map(({ id, leafCount }) => [id, makeTree(id, leafCount)])),
+    data: Object.fromEntries(envs.map(({ id, leafCount, overrides }) => [id, makeTree(id, leafCount, overrides)])),
   };
   statsByEnvStore.value = {
     loading: false,
@@ -72,9 +79,63 @@ beforeEach(async () => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
 });
 
 const visibleLeafIds = () => screen.queryAllByTestId("tree-leaf").map((node) => node.id);
+
+describe("TreeList timestamps", () => {
+  it("renders valid and out-of-range timestamps in the same report", async () => {
+    vi.useFakeTimers();
+    const start = 1779887536194;
+    const stop = 1779887537802;
+    const invalid = 1779887537802000000;
+
+    setReport([
+      {
+        id: "env-a",
+        leafCount: 2,
+        overrides: {
+          "env-a-leaf-0": { start, stop, duration: stop - start },
+          "env-a-leaf-1": { start: invalid, stop: invalid, duration: 1000 },
+        },
+      },
+    ]);
+
+    render(<TreeList />);
+
+    const leaves = screen.getAllByTestId("tree-leaf");
+
+    expect(leaves).toHaveLength(2);
+    expect(screen.getByText("1s 0ms")).toBeTruthy();
+
+    const validLeaf = document.getElementById("env-a-leaf-0")!;
+    const validDuration = validLeaf.querySelector('[data-testid="tree-leaf-duration"]')!;
+    const validTrigger = validDuration.parentElement!.parentElement!;
+
+    await act(async () => {
+      validTrigger.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+      validTrigger.dispatchEvent(new MouseEvent("mouseenter", { bubbles: false }));
+      await vi.advanceTimersByTimeAsync(300);
+    });
+
+    expect(screen.getByTestId("tree-leaf-duration-tooltip").textContent).toContain("Start:");
+
+    fireEvent.mouseLeave(validTrigger);
+
+    const invalidLeaf = document.getElementById("env-a-leaf-1")!;
+    const invalidDuration = invalidLeaf.querySelector('[data-testid="tree-leaf-duration"]')!;
+    const invalidTrigger = invalidDuration.parentElement!.parentElement!;
+
+    await act(async () => {
+      invalidTrigger.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+      invalidTrigger.dispatchEvent(new MouseEvent("mouseenter", { bubbles: false }));
+      await vi.advanceTimersByTimeAsync(300);
+    });
+
+    expect(screen.queryByTestId("tree-leaf-duration-tooltip")).toBeNull();
+  });
+});
 
 describe("TreeList environments", () => {
   it("paginates each environment on its own and drops a collapsed environment from the document", async () => {

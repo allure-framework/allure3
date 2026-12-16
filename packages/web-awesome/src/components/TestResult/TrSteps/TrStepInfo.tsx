@@ -8,7 +8,7 @@ import { SvgIcon, Text, Tooltip, TooltipWrapper, allureIcons } from "@allurerepo
 import clsx from "clsx";
 import type { FunctionalComponent } from "preact";
 
-import { formatTimeRange } from "@/utils/time";
+import { formatTimeRange, isValidTimestamp } from "@/utils/time";
 
 import * as styles from "@/components/TestResult/TrSteps/styles.scss";
 
@@ -86,14 +86,16 @@ const icons = {
 /**
  * Rendered by the tooltip only while it is visible, so timestamps are formatted on hover rather than for every step.
  */
-const TrStepTimeTooltip: FunctionalComponent<{ start?: number; stop?: number }> = ({ start, stop }) => (
-  <Tooltip data-testid="test-result-step-time-tooltip">{formatTimeRange(start, stop)}</Tooltip>
-);
+const TrStepTimeTooltip: FunctionalComponent<{ start?: number; stop?: number }> = ({ start, stop }) => {
+  const text = formatTimeRange(start, stop);
+
+  return text ? <Tooltip data-testid="test-result-step-time-tooltip">{text}</Tooltip> : null;
+};
 
 export const TrStepInfo = (props: { item: DefaultTestStepResult }) => {
   const { item } = props;
   const formattedDuration = formatDuration(item?.duration as number);
-  const hasTimeRange = typeof item?.start === "number" || typeof item?.stop === "number";
+  const hasTimeRange = isValidTimestamp(item?.start) || isValidTimestamp(item?.stop);
   const stepLength = countDescendantSteps(item);
   const attachmentLength = countDescendantAttachments(item);
 
