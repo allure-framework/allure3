@@ -68,14 +68,16 @@ describe("TreeItemInfo", () => {
     expect(screen.queryByTestId("tree-leaf-retries-status-change")).toBeNull();
   });
 
-  it("shows the start and stop timestamps on the duration when the report carries them", async () => {
+  it("formats the duration timestamps only while the tooltip is shown", async () => {
     vi.useFakeTimers();
-    render(<TreeItemInfo duration={1608} tooltips={{ duration: "Start: one\nStop: two" }} />);
+    const getDurationTooltip = vi.fn(() => "Start: one\nStop: two");
+    render(<TreeItemInfo duration={1608} getDurationTooltip={getDurationTooltip} />);
 
     const duration = screen.getByTestId("tree-leaf-duration");
     const trigger = duration.parentElement!.parentElement!;
 
     expect(duration.textContent).toBe("1s 608ms");
+    expect(getDurationTooltip).not.toHaveBeenCalled();
 
     await act(async () => {
       trigger.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
@@ -83,6 +85,7 @@ describe("TreeItemInfo", () => {
       vi.advanceTimersByTime(300);
     });
 
+    expect(getDurationTooltip).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId("tree-leaf-duration-tooltip").textContent).toBe("Start: one\nStop: two");
   });
 

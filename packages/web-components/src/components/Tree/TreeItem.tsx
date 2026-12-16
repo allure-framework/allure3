@@ -26,6 +26,8 @@ interface TreeItemProps {
   focused?: boolean;
   navigateTo: (id: string) => void;
   tooltips?: Partial<Record<string, string>>;
+  /** Formats the duration tooltip on demand, only while the tooltip is visible. */
+  getDurationTooltip?: () => string | undefined;
   parameters?: string[];
 }
 
@@ -46,6 +48,7 @@ export const TreeItem: FunctionComponent<TreeItemProps> = ({
   focused,
   navigateTo,
   tooltips,
+  getDurationTooltip,
   parameters,
   ...rest
 }) => {
@@ -91,6 +94,7 @@ export const TreeItem: FunctionComponent<TreeItemProps> = ({
         transition={transition}
         transitionTooltip={transitionTooltip}
         tooltips={tooltips}
+        getDurationTooltip={getDurationTooltip}
       />
     </button>
   );
