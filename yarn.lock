@@ -1053,7 +1053,6 @@ __metadata:
     "@types/d3-scale": "npm:^4.0.9"
     "@types/d3-selection": "npm:^3.0.14"
     "@types/d3-shape": "npm:^3.2.0"
-    "@types/d3-tip": "npm:^3"
     "@types/d3-transition": "npm:^3"
     "@types/lodash": "npm:^4"
     "@types/markdown-it": "npm:^14.2.0"
@@ -1079,7 +1078,6 @@ __metadata:
     d3-scale: "npm:^4.0.3"
     d3-selection: "npm:^3.0.1"
     d3-shape: "npm:^3.2.1"
-    d3-tip: "npm:^0.9.1"
     d3-transition: "npm:^3.0.2"
     diff: "npm:^8.0.3"
     globals: "npm:^17.13.0"
@@ -6903,14 +6901,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/d3-selection@npm:*":
-  version: 3.0.11
-  resolution: "@types/d3-selection@npm:3.0.11"
-  checksum: 10c0/0c512956c7503ff5def4bb32e0c568cc757b9a2cc400a104fc0f4cfe5e56d83ebde2a97821b6f2cb26a7148079d3b86a2f28e11d68324ed311cf35c2ed980d1d
-  languageName: node
-  linkType: hard
-
-"@types/d3-selection@npm:^3.0.14":
+"@types/d3-selection@npm:*, @types/d3-selection@npm:^3.0.14":
   version: 3.0.14
   resolution: "@types/d3-selection@npm:3.0.14"
   checksum: 10c0/5298e7f6c2e5e343c485b3f3641e38e1562821f298c5edc591833c46803989ce57c9a8340be9b83cc2e121e0cee86ff5d046091d84c9b24173f527b72339418f
@@ -6977,15 +6968,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/d3-tip@npm:^3":
-  version: 3.5.8
-  resolution: "@types/d3-tip@npm:3.5.8"
-  dependencies:
-    "@types/d3": "npm:^3"
-  checksum: 10c0/d5199f9baf9b720b2e4a229ec4273cd6544742a97b887873b89b616eb6ee4d6b8c80b7e3393553364f9dbc1fb914e36d86b4b84ad02c5efc18c445b65a563e80
-  languageName: node
-  linkType: hard
-
 "@types/d3-transition@npm:*, @types/d3-transition@npm:^3":
   version: 3.0.9
   resolution: "@types/d3-transition@npm:3.0.9"
@@ -7002,13 +6984,6 @@ __metadata:
     "@types/d3-interpolate": "npm:*"
     "@types/d3-selection": "npm:*"
   checksum: 10c0/1dbdbcafddcae12efb5beb6948546963f29599e18bc7f2a91fb69cc617c2299a65354f2d47e282dfb86fec0968406cd4fb7f76ba2d2fb67baa8e8d146eb4a547
-  languageName: node
-  linkType: hard
-
-"@types/d3@npm:^3":
-  version: 3.5.53
-  resolution: "@types/d3@npm:3.5.53"
-  checksum: 10c0/1ffab5a29e9a5eb2fe976b38333a085406b3f1f3d0d1ed07d2947217ad891e61c95b06d74bb7db378b7d6ea51df93bc7c57edfcade45dadd4dff7e0f7c415507
   languageName: node
   linkType: hard
 
@@ -9724,13 +9699,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"d3-collection@npm:^1.0.4":
-  version: 1.0.7
-  resolution: "d3-collection@npm:1.0.7"
-  checksum: 10c0/7a3c7f733ce4a1a02f46a96c7dd02f8e46a2fa83fc4195682fd33624d6a56fbda6388c86ff5d30799cc768cb63bffcdb216b45c51a8d6e0b23117db9c18bedb3
-  languageName: node
-  linkType: hard
-
 "d3-color@npm:1 - 3, d3-color@npm:3, d3-color@npm:^3.1.0":
   version: 3.1.0
   resolution: "d3-color@npm:3.1.0"
@@ -10013,21 +9981,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"d3-selection@npm:2 - 3, d3-selection@npm:3, d3-selection@npm:^3.0.0":
-  version: 3.0.0
-  resolution: "d3-selection@npm:3.0.0"
-  checksum: 10c0/e59096bbe8f0cb0daa1001d9bdd6dbc93a688019abc97d1d8b37f85cd3c286a6875b22adea0931b0c88410d025563e1643019161a883c516acf50c190a11b56b
-  languageName: node
-  linkType: hard
-
-"d3-selection@npm:^1.3.0":
-  version: 1.4.2
-  resolution: "d3-selection@npm:1.4.2"
-  checksum: 10c0/e755b6b62d794d0b968cc6264f37109e425de0d9fd306ce94414b07e46a2c6830d21c1fe0821a660d07e82069b6fe3b67da1b3b909e8f6af8f16f020cd25cae0
-  languageName: node
-  linkType: hard
-
-"d3-selection@npm:^3.0.1":
+"d3-selection@npm:2 - 3, d3-selection@npm:3, d3-selection@npm:^3.0.0, d3-selection@npm:^3.0.1":
   version: 3.0.1
   resolution: "d3-selection@npm:3.0.1"
   checksum: 10c0/7efd83b1bd6ce00e791e2eaa721ce9413d15f7037fa4c30b2106e80c147be6f37ad5ebf4bf2c0a7118b984b68a4ee92780dc91ae418a72e1fce0534d4c09d5a3
@@ -10108,16 +10062,6 @@ __metadata:
   version: 3.0.1
   resolution: "d3-timer@npm:3.0.1"
   checksum: 10c0/d4c63cb4bb5461d7038aac561b097cd1c5673969b27cbdd0e87fa48d9300a538b9e6f39b4a7f0e3592ef4f963d858c8a9f0e92754db73116770856f2fc04561a
-  languageName: node
-  linkType: hard
-
-"d3-tip@npm:^0.9.1":
-  version: 0.9.1
-  resolution: "d3-tip@npm:0.9.1"
-  dependencies:
-    d3-collection: "npm:^1.0.4"
-    d3-selection: "npm:^1.3.0"
-  checksum: 10c0/438d2484efe6656468f1c8f2ada67041682309e62a0b988efc116eb49eaf44c49bb0960f31a4ed910fa6f5a5c9f9ac166a1a0063bfa54cb717c05b1036f76a13
   languageName: node
   linkType: hard
 
