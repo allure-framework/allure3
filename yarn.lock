@@ -28,7 +28,7 @@ __metadata:
     tinybench: "npm:6.2.3"
     tslib: "npm:^2.7.0"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.4.2000"
     vite-plus: "npm:^1.10.0"
     vitest: "npm:^5.1.1"
   languageName: unknown
@@ -52,7 +52,7 @@ __metadata:
     rimraf: "npm:^6.1.3"
     tslib: "npm:^2.7.0"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.4.2000"
     vite-plus: "npm:^1.10.0"
     vitest: "npm:^5.1.1"
   languageName: unknown
@@ -75,7 +75,7 @@ __metadata:
     glob: "npm:^15.0.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.4.2000"
     vite-plus: "npm:^1.10.0"
     vitest: "npm:^5.1.1"
   languageName: unknown
@@ -97,7 +97,7 @@ __metadata:
     rimraf: "npm:^6.1.3"
     tslib: "npm:^2.7.0"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.4.2000"
     vite-plus: "npm:^1.10.0"
     vitest: "npm:^5.1.1"
     yoctocolors: "npm:^2.2.0"
@@ -117,7 +117,7 @@ __metadata:
     glob: "npm:^15.0.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.4.2000"
     vite-plus: "npm:^1.10.0"
     vitest: "npm:^5.1.1"
   peerDependencies:
@@ -144,7 +144,7 @@ __metadata:
     d3-shape: "npm:^3.2.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.4.2000"
     vite-plus: "npm:^1.10.0"
     vitest: "npm:^5.1.1"
   languageName: unknown
@@ -195,7 +195,7 @@ __metadata:
     rimraf: "npm:^6.1.3"
     tslib: "npm:^2.7.0"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.4.2000"
     vite-plus: "npm:^1.10.0"
     vitest: "npm:^5.1.1"
     yaml: "npm:^2.9.1"
@@ -218,7 +218,7 @@ __metadata:
     rimraf: "npm:^6.1.3"
     ts-node: "npm:^10.9.2"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.4.2000"
     vite-plus: "npm:^1.10.0"
     vitest: "npm:^5.1.1"
   languageName: unknown
@@ -263,7 +263,7 @@ __metadata:
     allure-vitest: "npm:^3.16.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.4.2000"
     vite-plus: "npm:^1.10.0"
     vitest: "npm:^5.1.1"
   languageName: unknown
@@ -302,7 +302,7 @@ __metadata:
     allure-vitest: "npm:^3.16.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.4.2000"
     vite-plus: "npm:^1.10.0"
     vitest: "npm:^5.1.1"
     yaml: "npm:^2.9.1"
@@ -325,7 +325,7 @@ __metadata:
     handlebars: "npm:^4.7.10"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.4.2000"
     vite-plus: "npm:^1.10.0"
     vitest: "npm:^5.1.1"
   languageName: unknown
@@ -347,7 +347,7 @@ __metadata:
     rimraf: "npm:^6.1.3"
     tar-stream: "npm:3.1.7"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.4.2000"
     vite-plus: "npm:^1.10.0"
     vitest: "npm:^5.1.1"
   languageName: unknown
@@ -376,7 +376,7 @@ __metadata:
     markdown-it: "npm:^15.0.3"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.4.2000"
     vite-plus: "npm:^1.10.0"
     vitest: "npm:^5.1.1"
   languageName: unknown
@@ -406,7 +406,7 @@ __metadata:
     markdown-it: "npm:^15.0.3"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.4.2000"
     vite-plus: "npm:^1.10.0"
     vitest: "npm:^5.1.1"
   languageName: unknown
@@ -427,7 +427,7 @@ __metadata:
     allure-vitest: "npm:^3.16.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.4.2000"
     vite-plus: "npm:^1.10.0"
     vitest: "npm:^5.1.1"
   languageName: unknown
@@ -453,7 +453,7 @@ __metadata:
     handlebars: "npm:^4.7.10"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.4.2000"
     vite-plus: "npm:^1.10.0"
     vitest: "npm:^5.1.1"
   languageName: unknown
@@ -475,7 +475,7 @@ __metadata:
     axios: "npm:^1.20.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.4.2000"
     vite-plus: "npm:^1.10.0"
     vitest: "npm:^5.1.1"
   languageName: unknown
@@ -496,7 +496,7 @@ __metadata:
     allure-vitest: "npm:^3.16.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.4.2000"
     vite-plus: "npm:^1.10.0"
     vitest: "npm:^5.1.1"
     yoctocolors: "npm:^2.2.0"
@@ -519,7 +519,7 @@ __metadata:
     mjml: "npm:^5.4.1"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.4.2000"
     vite-plus: "npm:^1.10.0"
     vitest: "npm:^5.1.1"
   languageName: unknown
@@ -538,7 +538,7 @@ __metadata:
     allure-vitest: "npm:^3.16.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.4.2000"
     vite-plus: "npm:^1.10.0"
     vitest: "npm:^5.1.1"
   languageName: unknown
@@ -559,7 +559,7 @@ __metadata:
     allure-vitest: "npm:^3.16.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.4.2000"
     vite-plus: "npm:^1.10.0"
     vitest: "npm:^5.1.1"
     yoctocolors: "npm:^2.2.0"
@@ -581,7 +581,7 @@ __metadata:
     allure-vitest: "npm:^3.16.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.4.2000"
     vite-plus: "npm:^1.10.0"
     vitest: "npm:^5.1.1"
   languageName: unknown
@@ -601,7 +601,7 @@ __metadata:
     allure-vitest: "npm:^3.16.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.4.2000"
     vite-plus: "npm:^1.10.0"
     vitest: "npm:^5.1.1"
   languageName: unknown
@@ -621,7 +621,7 @@ __metadata:
     allure-vitest: "npm:^3.16.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.4.2000"
     vite-plus: "npm:^1.10.0"
     vitest: "npm:^5.1.1"
   languageName: unknown
@@ -641,7 +641,7 @@ __metadata:
     allure-vitest: "npm:^3.16.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.4.2000"
     vite-plus: "npm:^1.10.0"
     vitest: "npm:^5.1.1"
   languageName: unknown
@@ -662,7 +662,7 @@ __metadata:
     axios: "npm:^1.20.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.4.2000"
     vite-plus: "npm:^1.10.0"
     vitest: "npm:^5.1.1"
   languageName: unknown
@@ -686,7 +686,7 @@ __metadata:
     ts-node: "npm:^10.9.2"
     tslib: "npm:^2.7.0"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.4.2000"
     vite-plus: "npm:^1.10.0"
     vitest: "npm:^5.1.1"
   languageName: unknown
@@ -710,7 +710,7 @@ __metadata:
     fast-xml-parser: "npm:^5.11.1"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.4.2000"
     vite-plus: "npm:^1.10.0"
     vitest: "npm:^5.1.1"
   languageName: unknown
@@ -739,7 +739,7 @@ __metadata:
     p-limit: "npm:^7.3.3"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.4.2000"
     vite-plus: "npm:^1.10.0"
     vitest: "npm:^5.1.1"
     yoctocolors: "npm:^2.2.0"
@@ -766,7 +766,7 @@ __metadata:
     open: "npm:^11.0.0"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.4.2000"
     vite-plus: "npm:^1.10.0"
     vitest: "npm:^5.1.1"
   languageName: unknown
@@ -788,7 +788,7 @@ __metadata:
     handlebars: "npm:^4.7.10"
     rimraf: "npm:^6.1.3"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.4.2000"
     vite-plus: "npm:^1.10.0"
     vitest: "npm:^5.1.1"
   languageName: unknown
@@ -838,7 +838,7 @@ __metadata:
     split.js: "npm:^1.6.5"
     tsx: "npm:^4.21.0"
     typescript: "npm:^6.0.2"
-    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.4.2000"
     vite-plus: "npm:^1.10.0"
   languageName: unknown
   linkType: soft
@@ -898,7 +898,7 @@ __metadata:
     style-loader: "npm:^4.0.0"
     terser-webpack-plugin: "npm:^5.6.1"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.4.2000"
     vite-plus: "npm:^1.10.0"
     vitest: "npm:^5.1.1"
     webpack: "npm:^5.113.0"
@@ -955,7 +955,7 @@ __metadata:
     split.js: "npm:^1.6.5"
     style-loader: "npm:^4.0.0"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.4.2000"
     vite-plus: "npm:^1.10.0"
     vitest: "npm:^5.1.1"
     webpack: "npm:^5.113.0"
@@ -993,7 +993,7 @@ __metadata:
     rimraf: "npm:^6.1.3"
     tslib: "npm:^2.7.0"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.4.2000"
     vite-plus: "npm:^1.10.0"
     vitest: "npm:^5.1.1"
   languageName: unknown
@@ -1106,7 +1106,7 @@ __metadata:
     tslib: "npm:^2.7.0"
     typescript: "npm:^5.9.3"
     use-debounce: "npm:^10.0.6"
-    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.4.2000"
     vite-plugin-svgr: "npm:^5.2.0"
     vite-plus: "npm:^1.10.0"
     vitest: "npm:^5.1.1"
@@ -1158,7 +1158,7 @@ __metadata:
     sass-loader: "npm:^17.1.1"
     style-loader: "npm:^4.0.0"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.4.2000"
     vite-plus: "npm:^1.10.0"
     vitest: "npm:^5.1.1"
     webpack: "npm:^5.113.0"
@@ -4763,13 +4763,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@oxc-project/runtime@npm:=0.161.0":
-  version: 0.161.0
-  resolution: "@oxc-project/runtime@npm:0.161.0"
-  checksum: 10c0/09164be41d39c9540a3dc24037f33dde8df2de741e69f61baf8d3bee7f42b2048a6e0f7e8522deaef062565a76d082a598ccf6dfec770b60bcf67d5ce4154857
-  languageName: node
-  linkType: hard
-
 "@oxc-project/runtime@npm:=0.162.0":
   version: 0.162.0
   resolution: "@oxc-project/runtime@npm:0.162.0"
@@ -6488,9 +6481,23 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@tsrs/darwin-arm64@npm:7.1.0-rc.5":
+  version: 7.1.0-rc.5
+  resolution: "@tsrs/darwin-arm64@npm:7.1.0-rc.5"
+  conditions: os=darwin & cpu=arm64
+  languageName: node
+  linkType: hard
+
 "@tsrs/darwin-x64@npm:7.1.0-rc.1":
   version: 7.1.0-rc.1
   resolution: "@tsrs/darwin-x64@npm:7.1.0-rc.1"
+  conditions: os=darwin & cpu=x64
+  languageName: node
+  linkType: hard
+
+"@tsrs/darwin-x64@npm:7.1.0-rc.5":
+  version: 7.1.0-rc.5
+  resolution: "@tsrs/darwin-x64@npm:7.1.0-rc.5"
   conditions: os=darwin & cpu=x64
   languageName: node
   linkType: hard
@@ -6502,9 +6509,23 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@tsrs/linux-arm64-gnu@npm:7.1.0-rc.5":
+  version: 7.1.0-rc.5
+  resolution: "@tsrs/linux-arm64-gnu@npm:7.1.0-rc.5"
+  conditions: os=linux & cpu=arm64 & libc=glibc
+  languageName: node
+  linkType: hard
+
 "@tsrs/linux-arm64-musl@npm:7.1.0-rc.1":
   version: 7.1.0-rc.1
   resolution: "@tsrs/linux-arm64-musl@npm:7.1.0-rc.1"
+  conditions: os=linux & cpu=arm64 & libc=musl
+  languageName: node
+  linkType: hard
+
+"@tsrs/linux-arm64-musl@npm:7.1.0-rc.5":
+  version: 7.1.0-rc.5
+  resolution: "@tsrs/linux-arm64-musl@npm:7.1.0-rc.5"
   conditions: os=linux & cpu=arm64 & libc=musl
   languageName: node
   linkType: hard
@@ -6516,9 +6537,23 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@tsrs/linux-x64-gnu@npm:7.1.0-rc.5":
+  version: 7.1.0-rc.5
+  resolution: "@tsrs/linux-x64-gnu@npm:7.1.0-rc.5"
+  conditions: os=linux & cpu=x64 & libc=glibc
+  languageName: node
+  linkType: hard
+
 "@tsrs/linux-x64-musl@npm:7.1.0-rc.1":
   version: 7.1.0-rc.1
   resolution: "@tsrs/linux-x64-musl@npm:7.1.0-rc.1"
+  conditions: os=linux & cpu=x64 & libc=musl
+  languageName: node
+  linkType: hard
+
+"@tsrs/linux-x64-musl@npm:7.1.0-rc.5":
+  version: 7.1.0-rc.5
+  resolution: "@tsrs/linux-x64-musl@npm:7.1.0-rc.5"
   conditions: os=linux & cpu=x64 & libc=musl
   languageName: node
   linkType: hard
@@ -6530,9 +6565,23 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@tsrs/win32-arm64@npm:7.1.0-rc.5":
+  version: 7.1.0-rc.5
+  resolution: "@tsrs/win32-arm64@npm:7.1.0-rc.5"
+  conditions: os=win32 & cpu=arm64
+  languageName: node
+  linkType: hard
+
 "@tsrs/win32-x64@npm:7.1.0-rc.1":
   version: 7.1.0-rc.1
   resolution: "@tsrs/win32-x64@npm:7.1.0-rc.1"
+  conditions: os=win32 & cpu=x64
+  languageName: node
+  linkType: hard
+
+"@tsrs/win32-x64@npm:7.1.0-rc.5":
+  version: 7.1.0-rc.5
+  resolution: "@tsrs/win32-x64@npm:7.1.0-rc.5"
   conditions: os=win32 & cpu=x64
   languageName: node
   linkType: hard
@@ -7562,9 +7611,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@voidzero-dev/vite-plus-darwin-arm64@npm:1.9.0":
-  version: 1.9.0
-  resolution: "@voidzero-dev/vite-plus-darwin-arm64@npm:1.9.0"
+"@voidzero-dev/vite-plus-darwin-arm64@npm:1.11.0":
+  version: 1.11.0
+  resolution: "@voidzero-dev/vite-plus-darwin-arm64@npm:1.11.0"
   conditions: os=darwin & cpu=arm64
   languageName: node
   linkType: hard
@@ -7576,9 +7625,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@voidzero-dev/vite-plus-darwin-x64@npm:1.9.0":
-  version: 1.9.0
-  resolution: "@voidzero-dev/vite-plus-darwin-x64@npm:1.9.0"
+"@voidzero-dev/vite-plus-darwin-x64@npm:1.11.0":
+  version: 1.11.0
+  resolution: "@voidzero-dev/vite-plus-darwin-x64@npm:1.11.0"
   conditions: os=darwin & cpu=x64
   languageName: node
   linkType: hard
@@ -7590,9 +7639,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@voidzero-dev/vite-plus-linux-arm64-gnu@npm:1.9.0":
-  version: 1.9.0
-  resolution: "@voidzero-dev/vite-plus-linux-arm64-gnu@npm:1.9.0"
+"@voidzero-dev/vite-plus-linux-arm64-gnu@npm:1.11.0":
+  version: 1.11.0
+  resolution: "@voidzero-dev/vite-plus-linux-arm64-gnu@npm:1.11.0"
   conditions: os=linux & cpu=arm64 & libc=glibc
   languageName: node
   linkType: hard
@@ -7604,9 +7653,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@voidzero-dev/vite-plus-linux-arm64-musl@npm:1.9.0":
-  version: 1.9.0
-  resolution: "@voidzero-dev/vite-plus-linux-arm64-musl@npm:1.9.0"
+"@voidzero-dev/vite-plus-linux-arm64-musl@npm:1.11.0":
+  version: 1.11.0
+  resolution: "@voidzero-dev/vite-plus-linux-arm64-musl@npm:1.11.0"
   conditions: os=linux & cpu=arm64 & libc=musl
   languageName: node
   linkType: hard
@@ -7618,9 +7667,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@voidzero-dev/vite-plus-linux-x64-gnu@npm:1.9.0":
-  version: 1.9.0
-  resolution: "@voidzero-dev/vite-plus-linux-x64-gnu@npm:1.9.0"
+"@voidzero-dev/vite-plus-linux-x64-gnu@npm:1.11.0":
+  version: 1.11.0
+  resolution: "@voidzero-dev/vite-plus-linux-x64-gnu@npm:1.11.0"
   conditions: os=linux & cpu=x64 & libc=glibc
   languageName: node
   linkType: hard
@@ -7632,9 +7681,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@voidzero-dev/vite-plus-linux-x64-musl@npm:1.9.0":
-  version: 1.9.0
-  resolution: "@voidzero-dev/vite-plus-linux-x64-musl@npm:1.9.0"
+"@voidzero-dev/vite-plus-linux-x64-musl@npm:1.11.0":
+  version: 1.11.0
+  resolution: "@voidzero-dev/vite-plus-linux-x64-musl@npm:1.11.0"
   conditions: os=linux & cpu=x64 & libc=musl
   languageName: node
   linkType: hard
@@ -7646,9 +7695,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@voidzero-dev/vite-plus-win32-arm64-msvc@npm:1.9.0":
-  version: 1.9.0
-  resolution: "@voidzero-dev/vite-plus-win32-arm64-msvc@npm:1.9.0"
+"@voidzero-dev/vite-plus-win32-arm64-msvc@npm:1.11.0":
+  version: 1.11.0
+  resolution: "@voidzero-dev/vite-plus-win32-arm64-msvc@npm:1.11.0"
   conditions: os=win32 & cpu=arm64
   languageName: node
   linkType: hard
@@ -7660,9 +7709,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@voidzero-dev/vite-plus-win32-x64-msvc@npm:1.9.0":
-  version: 1.9.0
-  resolution: "@voidzero-dev/vite-plus-win32-x64-msvc@npm:1.9.0"
+"@voidzero-dev/vite-plus-win32-x64-msvc@npm:1.11.0":
+  version: 1.11.0
+  resolution: "@voidzero-dev/vite-plus-win32-x64-msvc@npm:1.11.0"
   conditions: os=win32 & cpu=x64
   languageName: node
   linkType: hard
@@ -7832,24 +7881,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@yuku-toolchain/darwin-arm64@npm:0.29.0":
-  version: 0.29.0
-  resolution: "@yuku-toolchain/darwin-arm64@npm:0.29.0"
-  conditions: os=darwin & cpu=arm64
-  languageName: node
-  linkType: hard
-
 "@yuku-toolchain/darwin-arm64@npm:0.30.1":
   version: 0.30.1
   resolution: "@yuku-toolchain/darwin-arm64@npm:0.30.1"
   conditions: os=darwin & cpu=arm64
-  languageName: node
-  linkType: hard
-
-"@yuku-toolchain/darwin-x64@npm:0.29.0":
-  version: 0.29.0
-  resolution: "@yuku-toolchain/darwin-x64@npm:0.29.0"
-  conditions: os=darwin & cpu=x64
   languageName: node
   linkType: hard
 
@@ -7860,24 +7895,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@yuku-toolchain/linux-arm64@npm:0.29.0":
-  version: 0.29.0
-  resolution: "@yuku-toolchain/linux-arm64@npm:0.29.0"
-  conditions: os=linux & cpu=arm64
-  languageName: node
-  linkType: hard
-
 "@yuku-toolchain/linux-arm64@npm:0.30.1":
   version: 0.30.1
   resolution: "@yuku-toolchain/linux-arm64@npm:0.30.1"
   conditions: os=linux & cpu=arm64
-  languageName: node
-  linkType: hard
-
-"@yuku-toolchain/linux-x64@npm:0.29.0":
-  version: 0.29.0
-  resolution: "@yuku-toolchain/linux-x64@npm:0.29.0"
-  conditions: os=linux & cpu=x64
   languageName: node
   linkType: hard
 
@@ -7888,24 +7909,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@yuku-toolchain/win32-arm64@npm:0.29.0":
-  version: 0.29.0
-  resolution: "@yuku-toolchain/win32-arm64@npm:0.29.0"
-  conditions: os=win32 & cpu=arm64
-  languageName: node
-  linkType: hard
-
 "@yuku-toolchain/win32-arm64@npm:0.30.1":
   version: 0.30.1
   resolution: "@yuku-toolchain/win32-arm64@npm:0.30.1"
   conditions: os=win32 & cpu=arm64
-  languageName: node
-  linkType: hard
-
-"@yuku-toolchain/win32-x64@npm:0.29.0":
-  version: 0.29.0
-  resolution: "@yuku-toolchain/win32-x64@npm:0.29.0"
-  conditions: os=win32 & cpu=x64
   languageName: node
   linkType: hard
 
@@ -8161,7 +8168,7 @@ __metadata:
     rimraf: "npm:^6.1.3"
     typanion: "npm:^3.14.0"
     typescript: "npm:^5.9.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.4.2000"
     vite-plus: "npm:^1.10.0"
     vitest: "npm:^5.1.1"
     yoctocolors: "npm:^2.2.0"
@@ -15412,7 +15419,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"postcss@npm:^8.0.0, postcss@npm:^8.4.40, postcss@npm:^8.5.25, postcss@npm:^8.5.28, postcss@npm:^8.5.33":
+"postcss@npm:^8.0.0, postcss@npm:^8.4.40, postcss@npm:^8.5.25, postcss@npm:^8.5.28":
   version: 8.5.34
   resolution: "postcss@npm:8.5.34"
   dependencies:
@@ -15423,7 +15430,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"postcss@npm:^8.5.34":
+"postcss@npm:^8.5.34, postcss@npm:^8.5.35":
   version: 8.5.35
   resolution: "postcss@npm:8.5.35"
   dependencies:
@@ -16252,7 +16259,7 @@ __metadata:
     allure-js-commons: "npm:^3.16.0"
     allure-vitest: "npm:^3.16.0"
     rimraf: "npm:^6.1.3"
-    vite: "npm:@voidzero-dev/vite-plus-core@^8.3.8001"
+    vite: "npm:@voidzero-dev/vite-plus-core@^8.4.2000"
     vite-plus: "npm:^1.10.0"
     vitest: "npm:^5.1.1"
   languageName: unknown
@@ -17364,6 +17371,42 @@ __metadata:
   languageName: node
   linkType: hard
 
+"tsrs@npm:=7.1.0-rc.5":
+  version: 7.1.0-rc.5
+  resolution: "tsrs@npm:7.1.0-rc.5"
+  dependencies:
+    "@tsrs/darwin-arm64": "npm:7.1.0-rc.5"
+    "@tsrs/darwin-x64": "npm:7.1.0-rc.5"
+    "@tsrs/linux-arm64-gnu": "npm:7.1.0-rc.5"
+    "@tsrs/linux-arm64-musl": "npm:7.1.0-rc.5"
+    "@tsrs/linux-x64-gnu": "npm:7.1.0-rc.5"
+    "@tsrs/linux-x64-musl": "npm:7.1.0-rc.5"
+    "@tsrs/win32-arm64": "npm:7.1.0-rc.5"
+    "@tsrs/win32-x64": "npm:7.1.0-rc.5"
+  dependenciesMeta:
+    "@tsrs/darwin-arm64":
+      optional: true
+    "@tsrs/darwin-x64":
+      optional: true
+    "@tsrs/linux-arm64-gnu":
+      optional: true
+    "@tsrs/linux-arm64-musl":
+      optional: true
+    "@tsrs/linux-x64-gnu":
+      optional: true
+    "@tsrs/linux-x64-musl":
+      optional: true
+    "@tsrs/win32-arm64":
+      optional: true
+    "@tsrs/win32-x64":
+      optional: true
+  bin:
+    tsrs: ./bin/tsrs
+    tsrs-lint: ./bin/tsrs-lint
+  checksum: 10c0/94d771e13075438ee469c4dc4bbc91072be0d69d06aa3717a513dda25ca73e8b460103447ca59e721e4839a9e445d4e1ce7813730bdda806d7936d2a03351523
+  languageName: node
+  linkType: hard
+
 "tsx@npm:^4.21.0":
   version: 4.23.13
   resolution: "tsx@npm:4.23.13"
@@ -17838,31 +17881,31 @@ __metadata:
   languageName: node
   linkType: hard
 
-"vite@npm:@voidzero-dev/vite-plus-core@^8.3.8001":
-  version: 8.4.0
-  resolution: "@voidzero-dev/vite-plus-core@npm:8.4.0"
+"vite@npm:@voidzero-dev/vite-plus-core@^8.4.2000":
+  version: 8.4.4000
+  resolution: "@voidzero-dev/vite-plus-core@npm:8.4.4000"
   dependencies:
-    "@oxc-project/runtime": "npm:=0.161.0"
-    "@oxc-project/types": "npm:=0.161.0"
-    "@voidzero-dev/vite-plus-darwin-arm64": "npm:1.9.0"
-    "@voidzero-dev/vite-plus-darwin-x64": "npm:1.9.0"
-    "@voidzero-dev/vite-plus-linux-arm64-gnu": "npm:1.9.0"
-    "@voidzero-dev/vite-plus-linux-arm64-musl": "npm:1.9.0"
-    "@voidzero-dev/vite-plus-linux-x64-gnu": "npm:1.9.0"
-    "@voidzero-dev/vite-plus-linux-x64-musl": "npm:1.9.0"
-    "@voidzero-dev/vite-plus-win32-arm64-msvc": "npm:1.9.0"
-    "@voidzero-dev/vite-plus-win32-x64-msvc": "npm:1.9.0"
+    "@oxc-project/types": "npm:=0.162.0"
+    "@voidzero-dev/vite-plus-darwin-arm64": "npm:1.11.0"
+    "@voidzero-dev/vite-plus-darwin-x64": "npm:1.11.0"
+    "@voidzero-dev/vite-plus-linux-arm64-gnu": "npm:1.11.0"
+    "@voidzero-dev/vite-plus-linux-arm64-musl": "npm:1.11.0"
+    "@voidzero-dev/vite-plus-linux-x64-gnu": "npm:1.11.0"
+    "@voidzero-dev/vite-plus-linux-x64-musl": "npm:1.11.0"
+    "@voidzero-dev/vite-plus-win32-arm64-msvc": "npm:1.11.0"
+    "@voidzero-dev/vite-plus-win32-x64-msvc": "npm:1.11.0"
     fsevents: "npm:~2.3.3"
     lightningcss: "npm:^1.33.0"
     napi-windows-process-start-time: "npm:^0.1.0"
-    postcss: "npm:^8.5.33"
-    yuku: "npm:0.29.0"
+    postcss: "npm:^8.5.35"
+    tsrs: "npm:=7.1.0-rc.5"
+    yuku: "npm:0.30.1"
   peerDependencies:
     "@arethetypeswrong/core": ^0.18.1
     "@types/node": ^20.19.0 || >=22.12.0
-    "@vitejs/devtools": ^0.7.1 || ^0.8.0
+    "@vitejs/devtools": ^0.7.1 || ^0.8.0 || ^0.9.0
     "@volar/typescript": ~2.4.0
-    "@vue/language-core": ~3.2.0 || ~3.3.0
+    "@vue/language-core": ^3.2.0
     esbuild: ^0.27.0 || ^0.28.0
     jiti: ">=1.21.0"
     less: ^4.0.0
@@ -17872,12 +17915,11 @@ __metadata:
     stylus: ">=0.54.8"
     sugarss: ^5.0.0
     terser: ^5.16.0
-    tsrs: "*"
     tsx: ^4.8.1
-    typescript: ^5.0.0 || ^6.0.0 || ^7.0.0 || ~7.1.0-0
+    typescript: ^5.0.0 || ^6.0.0 || ^7.0.0 || ~7.1.0-0 || ~7.1.1-0
     unplugin-unused: ">=0.5.0"
     unrun: "*"
-    vue-tsc: ~3.2.0 || ~3.3.0
+    vue-tsc: ^3.2.0
     yaml: ^2.4.2
   dependenciesMeta:
     "@voidzero-dev/vite-plus-darwin-arm64":
@@ -17929,8 +17971,6 @@ __metadata:
       optional: true
     terser:
       optional: true
-    tsrs:
-      optional: true
     tsx:
       optional: true
     typescript:
@@ -17943,7 +17983,7 @@ __metadata:
       optional: true
     yaml:
       optional: true
-  checksum: 10c0/1976da7fc3951f20228d4f6503ae7c2c1f7e0ee687e26acb2319e382130c9cbe7bb7bf958376d68322fc25c99b9fcec1f1515ad6c36c21ff665621ebb0a153ac
+  checksum: 10c0/88e7c616e94c5a2b847ee2876e982435f7866ab9fee7cffa5c0f41af1c9a8b3f400753c4a52e1086a19d9ca4d3875f62950a0a1eab34fbdf3948dcccf9c53f40
   languageName: node
   linkType: hard
 
@@ -18497,38 +18537,6 @@ __metadata:
   version: 2.2.0
   resolution: "yoctocolors@npm:2.2.0"
   checksum: 10c0/ca179aa83401aa0711f268fda38145a44c828e612a5f5265439efb5796cd63c46ca6b786bae3b74c75440a48518c36b5b23cba7fbb76ea8af5a9f85f830a5754
-  languageName: node
-  linkType: hard
-
-"yuku@npm:0.29.0":
-  version: 0.29.0
-  resolution: "yuku@npm:0.29.0"
-  dependencies:
-    "@yuku-toolchain/darwin-arm64": "npm:0.29.0"
-    "@yuku-toolchain/darwin-x64": "npm:0.29.0"
-    "@yuku-toolchain/linux-arm64": "npm:0.29.0"
-    "@yuku-toolchain/linux-x64": "npm:0.29.0"
-    "@yuku-toolchain/win32-arm64": "npm:0.29.0"
-    "@yuku-toolchain/win32-x64": "npm:0.29.0"
-  peerDependencies:
-    "@yuku-toolchain/wasm": 0.29.0
-  dependenciesMeta:
-    "@yuku-toolchain/darwin-arm64":
-      optional: true
-    "@yuku-toolchain/darwin-x64":
-      optional: true
-    "@yuku-toolchain/linux-arm64":
-      optional: true
-    "@yuku-toolchain/linux-x64":
-      optional: true
-    "@yuku-toolchain/win32-arm64":
-      optional: true
-    "@yuku-toolchain/win32-x64":
-      optional: true
-  peerDependenciesMeta:
-    "@yuku-toolchain/wasm":
-      optional: true
-  checksum: 10c0/28c652e3629d29d38081c7a806f743a1cb92fa5210d188fe6d0966a70a4430049b2943985a961017ad940c52e37cdcc1774d0f17a8912fb5f19392866e8ed551
   languageName: node
   linkType: hard
 
