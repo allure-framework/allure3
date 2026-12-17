@@ -19,16 +19,25 @@ afterEach(() => {
 });
 
 describe("TestOps configuration", () => {
+  it("leaves CI variables untouched for disabled TestOps", async () => {
+    vi.stubEnv("ALLURE_CI_ENV", Buffer.from(JSON.stringify({ ALLURE_PROJECT_ID: "overwritten" })).toString("base64"));
+    vi.stubEnv("ALLURE_PROJECT_ID", "original");
+
+    await resolveConfig({ plugins: { testops: { enabled: false } } });
+
+    expect(process.env.ALLURE_PROJECT_ID).toBe("original");
+  });
+
   it("preserves custom TestOps plugin IDs and legacy descriptor options", async () => {
     const { default: TestOpsPlugin } = await import("@allurereport/core/testops");
 
+    vi.stubEnv("ALLURE_TESTOPS_ENABLED", "false");
     const config = await resolveConfig({
       plugins: {
-        "testops": { enabled: false, options: { launchName: "Primary" } },
-        "@allurereport/plugin-testops": { enabled: false, options: { launchName: "Secondary" } },
+        "testops": { options: { launchName: "Primary" } },
+        "@allurereport/plugin-testops": { options: { launchName: "Secondary" } },
         "custom-testops": {
           import: "@allurereport/plugin-testops",
-          enabled: false,
           options: { launchName: "${{ 'Custom launch' }}" },
         },
       },
@@ -40,9 +49,9 @@ describe("TestOps configuration", () => {
         : [],
     );
     expect(instances).toEqual([
-      { id: "testops", enabled: false, launchName: "Primary", uploadEnabled: false },
-      { id: "plugin-testops", enabled: false, launchName: "Secondary", uploadEnabled: false },
-      { id: "custom-testops", enabled: false, launchName: "Custom launch", uploadEnabled: false },
+      { id: "testops", enabled: true, launchName: "Primary", uploadEnabled: false },
+      { id: "plugin-testops", enabled: true, launchName: "Secondary", uploadEnabled: false },
+      { id: "custom-testops", enabled: true, launchName: "Custom launch", uploadEnabled: false },
     ]);
   });
 
@@ -55,7 +64,7 @@ describe("TestOps configuration", () => {
   });
 
   it("preserves inherited plugins when a JavaScript config explicitly selects the agent", async () => {
-    const plugins = Object.create({ upload: { import: "testops", enabled: false } });
+    const plugins = Object.create({ upload: { import: "log" } });
     plugins.agent = {};
     const config = await resolveConfig({ plugins });
     expect(config.plugins?.map(({ id }) => id)).toEqual(["agent", "upload"]);
@@ -150,9 +159,7 @@ describe("TestOps configuration", () => {
       ["non-enumerable", Object.defineProperty({}, "enabled", { value: false })],
     ] as const)("honors the %s disable flag in CI", async (_, descriptor) => {
       const config = await resolveConfig({ plugins: { testops: descriptor } });
-      const instance = config.plugins?.find(({ id }) => id === "testops");
-
-      expect(instance).toMatchObject({ enabled: false, plugin: { enabled: false } });
+      expect(config.plugins?.map(({ id }) => id)).toEqual(["agent"]);
     });
   });
 });
@@ -190,7 +197,7 @@ describe("plugin expression warnings", () => {
     ]);
   });
 
-  it("ignores discarded maps and inspects disabled selected plugins exactly once", async () => {
+  it("ignores discarded maps and inspects selected plugins exactly once", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const input = { plugins: { discarded: { import: "not-a-plugin", options: { title: "${{ ignored }}" } } } };
 
@@ -199,7 +206,7 @@ describe("plugin expression warnings", () => {
     expect(warn).not.toHaveBeenCalled();
     await resolveConfig(input, {
       plugins: {
-        selected: { import: "@allurereport/plugin-progress", enabled: false, options: { title: "${{ literal }}" } },
+        selected: { import: "@allurereport/plugin-progress", options: { title: "${{ literal }}" } },
       },
     });
 

@@ -19,6 +19,7 @@ import type { AllureStore } from "./store.js";
 
 export interface PluginDescriptor {
   import?: string;
+  /** Set to false to skip plugin initialization. */
   enabled?: boolean;
   options?: Record<string, any>;
 }

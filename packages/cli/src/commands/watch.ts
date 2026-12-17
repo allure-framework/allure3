@@ -7,7 +7,6 @@ import process from "node:process";
 import { AllureReport, isFileNotFoundError, readConfig } from "@allurereport/core";
 import type { Watcher } from "@allurereport/directory-watcher";
 import { allureResultsDirectoriesWatcher, newFilesInDirectoryWatcher } from "@allurereport/directory-watcher";
-import Awesome from "@allurereport/plugin-awesome";
 import ProgressPlugin from "@allurereport/plugin-progress";
 import ServerReloadPlugin from "@allurereport/plugin-server-reload";
 import { PathResultFile } from "@allurereport/reader-api";
@@ -132,20 +131,7 @@ export class WatchCommand extends Command {
       ...config,
       realTime: true,
       plugins: [
-        ...(config.plugins?.length
-          ? config.plugins
-          : [
-              {
-                id: "awesome",
-                enabled: true,
-                options: {
-                  open: config.open,
-                },
-                plugin: new Awesome({
-                  reportName: config.name,
-                }),
-              },
-            ]),
+        ...(config.plugins ?? []),
         {
           id: "watch log",
           enabled: true,

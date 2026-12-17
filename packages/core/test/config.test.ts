@@ -1010,14 +1010,17 @@ describe("resolveConfig", () => {
       },
     });
 
-    expect(resolved.plugins).toContainEqual({
-      id: "agent",
-      enabled: false,
-      options: {
-        outputDir: "./out/agent-markdown",
-      },
-      plugin: expect.any(PluginFixture),
+    expect(resolved.plugins?.map(({ id }) => id)).toEqual(["awesome"]);
+  });
+
+  it("skips disabled plugin imports without activating default replacements", async () => {
+    const resolved = await resolveConfig({
+      plugins: { awesome: { enabled: false }, agent: { enabled: false } },
+      testops: { enabled: false },
     });
+
+    expect(importWrapper).not.toHaveBeenCalled();
+    expect(resolved.plugins).toEqual([]);
   });
 
   it("should pass explicit plugin enabled state to plugin constructor", async () => {
@@ -1050,7 +1053,7 @@ describe("resolveConfig", () => {
 
     expect(constructorMock).toHaveBeenCalledWith({ foo: "bar" }, {});
     expect(constructorMock).toHaveBeenCalledWith(undefined, { enabled: true });
-    expect(constructorMock).toHaveBeenCalledWith(undefined, { enabled: false });
+    expect(constructorMock).not.toHaveBeenCalledWith(undefined, { enabled: false });
   });
 
   it("should throw an error when config contains unsupported fields", async () => {

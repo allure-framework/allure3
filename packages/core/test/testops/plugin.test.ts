@@ -391,12 +391,15 @@ describe("testops plugin", () => {
 
       it("disables uploads when config is false even with an explicit environment opt-in on CI", () => {
         vi.stubEnv("ALLURE_TESTOPS_ENABLED", "true");
+        vi.stubEnv("ALLURE_PROJECT_ID", "original");
+        vi.stubEnv("ALLURE_CI_ENV", Buffer.from(JSON.stringify({ ALLURE_PROJECT_ID: "changed" })).toString("base64"));
         (detect as unknown as Mock).mockReturnValue({ type: "github" } as CiDescriptor);
         TestOpsClientMock.mockClear();
         vi.mocked(resolvePluginOptions).mockClear().mockReturnValue(uploadOptions);
 
         plugin = new TestOpsPlugin(uploadOptions, { enabled: false });
 
+        expect(process.env.ALLURE_PROJECT_ID).toBe("original");
         expect(plugin.enabled).toBe(false);
         expect(resolvePluginOptions).not.toHaveBeenCalled();
         expect(TestOpsClientMock).not.toHaveBeenCalled();

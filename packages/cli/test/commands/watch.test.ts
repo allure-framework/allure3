@@ -160,6 +160,18 @@ describe("watch command --new-only with dynamic directory discovery", () => {
     expect(server?.stop).toHaveBeenCalled();
     expect(vi.mocked(notifySignals).mock.results.at(-1)?.value.dispose).toHaveBeenCalled();
   });
+  it("adds only watch utilities when all configured plugins are disabled", async () => {
+    const { AllureReportMock } = await import("../utils.js");
+
+    await run(WatchCommand, ["watch"]);
+
+    expect(AllureReportMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        plugins: [expect.objectContaining({ id: "watch log" }), expect.objectContaining({ id: "server reload" })],
+      }),
+    );
+  });
+
   it("only skips the backlog for directories present at the initial scan, not ones discovered later", async () => {
     await run(WatchCommand, ["watch", "--new-only"]);
 
