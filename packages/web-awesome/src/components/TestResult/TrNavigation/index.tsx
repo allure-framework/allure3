@@ -47,9 +47,9 @@ const TestResultCopyMenu = (props: { fullName?: string; testCaseId?: string; ret
   const { fullName, testCaseId, retryHash } = props;
   const [copied, setCopied] = useState(false);
   const { t } = useI18n("ui");
-  const closeTimer = useRef<number>();
-  const copiedTimer = useRef<number>();
-  const setIsOpenedRef = useRef<(isOpened: boolean) => void>();
+  const closeTimer = useRef<number>(undefined);
+  const copiedTimer = useRef<number>(undefined);
+  const setIsOpenedRef = useRef<(isOpened: boolean) => void>(undefined);
   const clearCloseTimer = () => {
     if (closeTimer.current) {
       window.clearTimeout(closeTimer.current);
