@@ -10,12 +10,10 @@ const meta: Meta<typeof SearchBox> = {
     placeholder: {
       control: "text",
       description: "Placeholder text for the search input.",
-      defaultValue: "Search...",
     },
     value: {
       control: "text",
       description: "Current value of the search input.",
-      defaultValue: "",
     },
     error: {
       control: "text",
@@ -24,7 +22,6 @@ const meta: Meta<typeof SearchBox> = {
     changeDebounce: {
       control: "number",
       description: "Debounce time for the onChange callback (in milliseconds).",
-      defaultValue: 300,
     },
   },
 };
