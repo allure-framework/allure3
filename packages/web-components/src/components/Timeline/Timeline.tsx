@@ -1,17 +1,12 @@
 /* eslint-disable max-lines */
 import { formatDuration, statusesList } from "@allurereport/core-api";
 import { ascending as d3Ascending, max as d3Max, min as d3Min } from "d3-array";
-import {
-  type ScaleLinear,
-  scaleOrdinal as d3ScaleOrdinal,
-  scalePoint as d3ScalePoint,
-  scaleLinear as d3ScaleLinear,
-} from "d3-scale";
+import { scalePoint as d3ScalePoint, scaleLinear as d3ScaleLinear } from "d3-scale";
 import { pointer as d3Pointer, select as d3Select } from "d3-selection";
 import { transition as d3Transition } from "d3-transition";
 import type { FunctionComponent } from "preact";
 import { createPortal } from "preact/compat";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import { REDUCE_MOTION } from "../Charts/config.js";
 import { useTooltip } from "../Charts/hooks/useTooltip.js";
@@ -33,7 +28,6 @@ import {
   isZoomEqual,
   minPositive,
   toTimelineData,
-  useStateRef,
 } from "./utils.js";
 
 import styles from "./styles.scss";
@@ -106,7 +100,6 @@ const BOTTOM_MARGIN = 30;
 // So that every the segment is visible even if it's very short
 const MIN_SEGMENT_WIDTH = 2;
 const OVERVIEW_HEIGHT = 20;
-const MIN_LABEL_FONT_SIZE = 2;
 
 const ANIMATION_DURATION = 500;
 const TRANSITION_DURATION = 150;
@@ -128,10 +121,6 @@ const InnerTimeline: FunctionComponent<Omit<TimelineProps, "width">> = (props) =
   const xAxisRef = useRef<SVGGElement>(null);
   const xGridRef = useRef<SVGGElement>(null);
   const grpAxisRef = useRef<SVGGElement>(null);
-
-  const [yScaleRef, yScale, setYScale] = useStateRef(() => d3ScalePoint<string>());
-
-  const [grpScaleRef, grpScale, setGrpScale] = useStateRef(() => d3ScaleOrdinal<string, number>());
 
   const xAxisRef_d3 = useRef(d3AxisBottom<number>());
   const xGridRef_d3 = useRef(d3AxisTop<number>());
@@ -194,6 +183,8 @@ const InnerTimeline: FunctionComponent<Omit<TimelineProps, "width">> = (props) =
     [data],
   );
 
+  const groupsById = useMemo(() => new Map(timelineGroups.map((group) => [group.id, group])), [timelineGroups]);
+
   const defaultZoomX = useMemo(() => {
     return [d3Min(flatData, (d) => d.timeRange[0])!, d3Max(flatData, (d) => d.timeRange[1])!] as const;
   }, [flatData]);
@@ -221,21 +212,32 @@ const InnerTimeline: FunctionComponent<Omit<TimelineProps, "width">> = (props) =
     });
   }, []);
 
-  const [xScaleRef, xScale, setXScale] = useStateRef<ScaleLinear<number, number>>(() =>
-    d3ScaleLinear().domain(defaultZoomX).range([0, graphW]).clamp(true),
-  );
-
   useEffect(() => {
-    setXScale(() => xScaleRef.current.copy().domain(defaultZoomX));
     handleZoomXChange(defaultZoomX);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...defaultZoomX, handleZoomXChange]);
 
-  // Update X scale when graph width changes
-  useEffect(() => {
-    setXScale(() => xScaleRef.current.copy().range([0, graphW]).clamp(true));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [graphW]);
+  // The first non-zero width must mount the graph and attach its drag handler in the same render.
+  const xScale = useMemo(() => {
+    const domain = zoomX?.[0] != null && zoomX[1] != null ? [zoomX[0], zoomX[1]] : defaultZoomX;
+    return d3ScaleLinear().domain(domain).range([0, graphW]).clamp(true);
+  }, [zoomX, defaultZoomX, graphW]);
+
+  const yScale = useMemo(
+    () =>
+      d3ScalePoint<string>()
+        .domain(groupsById.keys())
+        .range([ROW_HEIGHT / 2, graphH - ROW_HEIGHT / 2]),
+    [groupsById, graphH],
+  );
+
+  // D3 binds the pointer handlers once when a link enters the graph.
+  const xScaleRef = useRef(xScale);
+  const yScaleRef = useRef(yScale);
+  useLayoutEffect(() => {
+    xScaleRef.current = xScale;
+    yScaleRef.current = yScale;
+  }, [xScale, yScale]);
 
   // Initialize D3 elements and DOM structure
   useEffect(() => {
@@ -350,41 +352,7 @@ const InnerTimeline: FunctionComponent<Omit<TimelineProps, "width">> = (props) =
       svgRef.current?.removeEventListener("zoom", zoomHandler);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [graphW, graphH, zoomY, flatData, handleZoomXChange, handleZoomYChange, grpScale]);
-
-  // Update X scale when zoomX changes
-  useEffect(() => {
-    const currentZoomX = zoomX?.[0] != null && zoomX[1] != null ? [zoomX[0], zoomX[1]] : defaultZoomX;
-    setXScale(() => xScaleRef.current.copy().domain(currentZoomX).range([0, graphW]).clamp(true));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [zoomX, defaultZoomX, graphW]);
-
-  // Update group axis
-  useEffect(() => {
-    grpAxisRef_d3.current.scale(grpScale);
-  }, [grpScale, timelineGroups]);
-
-  // Update group on group changes
-  useEffect(() => {
-    setGrpScale(() => {
-      return grpScaleRef.current
-        .copy()
-        .domain(timelineGroups.map((g) => g.id))
-        .range(timelineGroups.map((_, index) => ((index + 0.5) / nLines) * graphH));
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [timelineGroups, nLines, graphH]);
-
-  // Update Y scale
-  useEffect(() => {
-    setYScale(() => {
-      return yScaleRef.current
-        .copy()
-        .domain(timelineGroups.map((g) => g.id))
-        .range([(graphH / timelineGroups.length) * 0.5, graphH * (1 - 0.5 / timelineGroups.length)]);
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [timelineGroups, graphH, nLines]);
+  }, [graphW, graphH, zoomY, flatData, handleZoomXChange, handleZoomYChange]);
 
   // Render axes
   useEffect(() => {
@@ -433,23 +401,12 @@ const InnerTimeline: FunctionComponent<Omit<TimelineProps, "width">> = (props) =
       .duration(animationDuration)
       .call(xGridRef_d3.current);
 
-    // Y axis
-    const fontVerticalMargin = 0.6;
-    const labelDisplayRatio = Math.ceil((nLines * MIN_LABEL_FONT_SIZE) / Math.sqrt(2) / graphH / fontVerticalMargin);
-    const tickVals = yScaleRef.current.domain().filter((d, i) => !(i % labelDisplayRatio));
-    let fontSize = Math.min(12, (graphH / tickVals.length) * fontVerticalMargin * Math.sqrt(2));
-    let maxChars = Math.ceil(RIGHT_MARGIN / (fontSize / Math.sqrt(2)));
+    // Rows and their axis use the same fixed spacing.
+    const fontSize = Math.min(14, ROW_HEIGHT * 0.6 * Math.sqrt(2));
+    const maxChars = Math.floor(LEFT_MARGIN / (fontSize / Math.sqrt(2)));
 
-    // Group axis
-    const grpRange = grpScale.range();
-    const minHeight = d3Min(grpRange, (d, i) => {
-      return i > 0 ? d - grpRange[i - 1] : d * 2;
-    });
-    fontSize = Math.min(14, minPositive(minHeight) * fontVerticalMargin * Math.sqrt(2));
-    maxChars = Math.floor(LEFT_MARGIN / (fontSize / Math.sqrt(2)));
-
-    grpAxisRef_d3.current.tickFormat((d) => {
-      const group = timelineGroups.find((g) => g.id === d);
+    grpAxisRef_d3.current.scale(yScale).tickFormat((d) => {
+      const group = groupsById.get(d);
       const label = group?.axisLabel ?? group?.name ?? "";
 
       return label.length <= maxChars
@@ -469,7 +426,7 @@ const InnerTimeline: FunctionComponent<Omit<TimelineProps, "width">> = (props) =
       .selectAll(".tick")
       .each(function (d) {
         const groupId = d as string;
-        const group = timelineGroups.find((g) => g.id === groupId);
+        const group = groupsById.get(groupId);
         if (!group) {
           return;
         }
@@ -491,8 +448,8 @@ const InnerTimeline: FunctionComponent<Omit<TimelineProps, "width">> = (props) =
     animationDuration,
     defaultZoomX,
     xScale,
-    grpScale,
-    timelineGroups,
+    yScale,
+    groupsById,
     handleGroupTooltipShow,
     handleGroupTooltipHide,
     minTickSpacing,
@@ -530,15 +487,7 @@ const InnerTimeline: FunctionComponent<Omit<TimelineProps, "width">> = (props) =
       .duration(animationDuration)
       .attr("width", graphW)
       .attr("height", graphH / nLines)
-      .attr("y", (d) => {
-        const f = grpScale(d.id);
-
-        if (!Number.isInteger(f)) {
-          return 0;
-        }
-
-        return f - graphH / nLines / 2;
-      })
+      .attr("y", (d) => (yScale(d.id) ?? 0) - ROW_HEIGHT / 2)
       .style("fill-opacity", 1)
       .style("stroke-opacity", 1);
   }, [
@@ -547,7 +496,7 @@ const InnerTimeline: FunctionComponent<Omit<TimelineProps, "width">> = (props) =
     graphH,
     nLines,
     animationDuration,
-    grpScale,
+    yScale,
     handleGroupTooltipShow,
     handleGroupTooltipHide,
   ]);
@@ -566,21 +515,18 @@ const InnerTimeline: FunctionComponent<Omit<TimelineProps, "width">> = (props) =
 
       total += item.labelGroup.length;
 
-      if (grpScale.domain().includes(item.groupId) && item.val >= minDuration && item.val <= maxDuration) {
+      if (item.val >= minDuration && item.val <= maxDuration) {
         selected += item.labelGroup.length;
       }
     }
 
     return { selected, total };
-  }, [grpScale, flatData, minDuration, maxDuration]);
+  }, [flatData, minDuration, maxDuration]);
 
   const segments = useMemo(() => {
-    return flatData.filter((d: FlatDataItem) => {
-      // Segment's group is not on the chart
-      if (grpScale.domain().indexOf(d.groupId) === -1) {
-        return false;
-      }
+    const [x0, x1] = xScale.domain();
 
+    return flatData.filter((d: FlatDataItem) => {
       const duration = d.val;
 
       // Segment's duration is not in the current zoom range
@@ -588,7 +534,6 @@ const InnerTimeline: FunctionComponent<Omit<TimelineProps, "width">> = (props) =
         return false;
       }
 
-      const [x0, x1] = xScale.domain();
       const [start, end] = d.timeRange;
 
       // Segment is not in the current zoom range
@@ -598,7 +543,7 @@ const InnerTimeline: FunctionComponent<Omit<TimelineProps, "width">> = (props) =
 
       return true;
     });
-  }, [grpScale, xScale, flatData, minDuration, maxDuration]);
+  }, [xScale, flatData, minDuration, maxDuration]);
 
   // Render timelines
   useEffect(() => {

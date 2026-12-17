@@ -44,6 +44,30 @@ test.describe("execution timeline fixtures", () => {
   test.afterAll(async () => report?.shutdown());
 
   for (const frontend of ["awesome", "classic"]) {
+    test(`${frontend} zooms on the first drag and restores the full time range`, async ({ page }) => {
+      await page.goto(`${report.url}/${frontend}/index.html#timeline`);
+      const bars = page.getByTestId("timeline-segment");
+      await expect(bars).toHaveCount(3);
+
+      // Select 1250–1625 ms, inside the attempt and between both fixture intervals.
+      const graph = await page.locator('[data-label="graph-selection"]').boundingBox();
+      if (!graph) {
+        throw new Error("Missing Timeline graph");
+      }
+      await page.mouse.move(graph.x + graph.width * 0.3, graph.y + 1);
+      await page.mouse.down();
+      await page.mouse.move(graph.x + graph.width * 0.45, graph.y + graph.height - 1, { steps: 4 });
+      await page.mouse.up();
+      await expect(bars).toHaveCount(1);
+      await expect(bars).toHaveAttribute("data-test-result-name", name);
+
+      const overview = page.locator("svg .overlay").last();
+      await overview.click({ position: { x: 5, y: 6 } });
+      await expect(bars).toHaveCount(3);
+      await expect(page.locator('[data-fixture-type="before"]')).toBeVisible();
+      await expect(page.locator('[data-fixture-type="after"]')).toBeVisible();
+    });
+
     test(`${frontend} opens a fixture's test result with the keyboard`, async ({ page }) => {
       await page.goto(`${report.url}/${frontend}/index.html?query=fixture#timeline`);
       const setup = page.getByRole("link", { name: /Set up.*prepare service/ });

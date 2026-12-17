@@ -1,7 +1,8 @@
+import type { TimelineItem } from "@allurereport/core-api";
 import { epic, feature, label, story } from "allure-js-commons";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
-import { type TimelineTr, groupTimelineByHost } from "../src/stores/timeline.js";
+import { groupTimelineByHost } from "../src/timeline.js";
 
 beforeEach(async () => {
   await epic("coverage");
@@ -10,8 +11,18 @@ beforeEach(async () => {
   await label("coverage", "ui-components");
 });
 
-const tr = (id: string, host: string, thread = "thread-1"): TimelineTr =>
-  ({ id, name: id, status: "passed", host, thread, start: 1, duration: 1 }) as TimelineTr;
+const tr = (id: string, host: string, thread = "thread-1"): TimelineItem => ({
+  id,
+  name: id,
+  status: "passed",
+  flaky: false,
+  isRetry: false,
+  retryHash: null,
+  host,
+  thread,
+  start: 1,
+  duration: 1,
+});
 
 describe("groupTimelineByHost", () => {
   it("should group timeline items by host in order of first appearance", () => {

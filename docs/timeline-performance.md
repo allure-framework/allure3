@@ -62,3 +62,19 @@ test into that checkout after building it. Keep each report's own compiled front
 For changes to the shared component, also compare Awesome and Classic using the same input files.
 Vary attempts per thread, host count, the number of distinct intervals, shared fixtures and environments.
 Check both the data and actual interactions. A faster view with missing attempts is a failed comparison.
+
+## Behavior to preserve
+
+- The generator owns attempt IDs, times, environment-specific fixture placement and owner links.
+  Awesome applies the selected environment before both frontends group by host in first-seen order.
+- Within a host and thread, a repeated ID that already owns a segment is skipped. Equal start and end
+  times share a segment. The first attempt supplies its link, status and retry flag. The tooltip keeps
+  the names in input order. Missing times that yield `NaN` do not match. Fixtures keep separate lanes.
+- Duration filtering covers attempts and fixtures. The caption counts test attempts, including grouped
+  attempts, independently of horizontal zoom. The row axis and the segments use the same vertical scale.
+- The first drag after opening the report must zoom without a prior resize. Resetting zoom restores every
+  interval allowed by the active duration filter. Check navigation, keyboard focus and tooltips in both UIs.
+
+The grouping pass uses temporary maps and sets proportional to the number of rows and distinct attempts.
+It avoids scanning all prior segments for each new attempt. Rendering still creates an SVG link and a
+rectangle for each visible interval. Measure browser timings separately from the cost of grouping.
