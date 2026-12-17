@@ -26,6 +26,8 @@ export type TreeLeaf = {
   transition?: TestStatusTransition;
   transitionTooltip?: string;
   tooltips?: Partial<Record<string, string>>;
+  /** Formats the duration tooltip on demand, only while the tooltip is visible. */
+  getDurationTooltip?: () => string | undefined;
   parameters?: string[];
 };
 

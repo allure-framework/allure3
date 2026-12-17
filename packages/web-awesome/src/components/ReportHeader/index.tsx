@@ -49,9 +49,13 @@ export const ReportHeader = () => {
   // report-wide one, which spans the earliest start and the latest stop across all environments.
   const selectedRunSummary = environmentId ? runSummaryByEnv?.[environmentId] : runSummary;
   const formattedCreatedAt = timestampToDate(createdAt as number, reportDateOptions);
-  const formattedReportTime = selectedRunSummary
-    ? `${timestampToDate(selectedRunSummary.start, reportDateOptions)} (${formatDuration(selectedRunSummary.duration)})`
-    : formattedCreatedAt;
+  const formattedRunStart = selectedRunSummary
+    ? timestampToDate(selectedRunSummary.start, reportDateOptions)
+    : undefined;
+  const formattedReportTime =
+    selectedRunSummary && formattedRunStart
+      ? `${formattedRunStart} (${formatDuration(selectedRunSummary.duration)})`
+      : formattedCreatedAt;
 
   return (
     <div className={styles["report-header"]}>

@@ -226,6 +226,7 @@ export const Tree: FunctionalComponent<TreeProps> = ({
       transition={leaf.transition}
       transitionTooltip={leaf.transitionTooltip}
       tooltips={leaf.tooltips}
+      getDurationTooltip={leaf.getDurationTooltip}
       parameters={leaf.parameters}
       flaky={leaf.flaky}
       marked={leaf.nodeId === routeId}

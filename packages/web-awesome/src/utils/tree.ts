@@ -1,6 +1,8 @@
 import type { ReportRecursiveTree as RecursiveTree } from "types";
 import type { ReportTree, ReportTreeLeaf } from "types";
 
+import { isValidTimestamp } from "@/utils/timestamp";
+
 export const getTreeControlLabels = (t: (key: string) => string) => ({
   showMoreLabel: t("showMore"),
   subtreeToggleLabels: {
@@ -41,11 +43,27 @@ type Localizer = (data: string, params?: Record<string, string | number>) => str
 
 type Localizers = {
   tooltip: Localizer;
+  /**
+   * Formats the start/stop pair a duration was calculated from. Called lazily while the tooltip is
+   * shown, so building a tree does not format timestamps for every leaf. Omitted, the report shows
+   * durations without tooltips.
+   */
+  timeRange?: (start?: number, stop?: number) => string | undefined;
+};
+
+export type LocalizedTreeLeaf = ReportTreeLeaf & {
+  /** Formats the duration tooltip on demand, only while the tooltip is visible. */
+  getDurationTooltip?: () => string | undefined;
+};
+
+export type LocalizedRecursiveTree = Omit<RecursiveTree, "leaves" | "trees"> & {
+  leaves: LocalizedTreeLeaf[];
+  trees: LocalizedRecursiveTree[];
 };
 
 export const createLeafLocalizer =
   (t: Localizers) =>
-  (leaf: ReportTreeLeaf): ReportTreeLeaf => {
+  (leaf: ReportTreeLeaf): LocalizedTreeLeaf => {
     const tooltips = {
       transition: leaf.transition ? t.tooltip(leaf.transition) : undefined,
       flaky: leaf.flaky ? t.tooltip("flaky") : undefined,
@@ -53,15 +71,17 @@ export const createLeafLocalizer =
       retriesStatusChange: leaf.retriesStatusChange ? t.tooltip("retriesStatusChange") : undefined,
       resolution: leaf.resolution && t.tooltip(`resolution.${leaf.resolution}`),
     };
+    const hasTimeRange = isValidTimestamp(leaf.start) || isValidTimestamp(leaf.stop);
     return {
       ...leaf,
       tooltips,
+      getDurationTooltip: t.timeRange && hasTimeRange ? () => t.timeRange?.(leaf.start, leaf.stop) : undefined,
     };
   };
 
 export const createTreeLocalizer =
   (t: Localizers) =>
-  (tree: RecursiveTree): RecursiveTree => ({
+  (tree: RecursiveTree): LocalizedRecursiveTree => ({
     ...tree,
     leaves: tree.leaves.length ? tree.leaves.map(createLeafLocalizer(t)) : tree.leaves,
     trees: tree.trees.length ? tree.trees.map(createTreeLocalizer(t)) : tree.trees,
