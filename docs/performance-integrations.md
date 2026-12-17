@@ -20,6 +20,16 @@ The probe is excluded from normal test discovery. It restores downloaded result 
 
 `ALLURE_RESULTS_DIR` selects the reporter output directory. CI copies only its `*-metric.json` files into the main report input, excluding the probe's own test result. The main report reads these metrics through the normal reader and persists them in history. There is no self-profiling snapshot or second generation of plugin files. Reports include all samples from new and legacy files. When combining inputs, include each recording once.
 
+## Awesome browser timings
+
+The first E2E shard uses its installed Chromium to measure opening the tree, navigating to Timeline and
+following a test result link on a fixed 10,000-test report. The report job imports the three median values
+from the `allure-results-ui` artifact alongside the generator measures. Look for **Awesome UI (10,000 tests)**
+in **Metrics → Table**. The existing `generate.plugin.awesome.timeline` measures the generator's work.
+
+See [Timeline performance](timeline-performance.md) for the measurement boundaries, the history keys and
+the local comparison procedure.
+
 ## AQL benchmarks
 
 AQL performance tests use Tinybench 6 and `allure-tinybench` with fixed iteration counts, no timed loop, and no warmup. Their existing latency thresholds remain assertions on a completed task's mean `period` in milliseconds. Each scenario publishes a stable `aql.*` key through the test reporter's runtime.

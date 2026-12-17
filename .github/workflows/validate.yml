@@ -132,6 +132,22 @@ jobs:
         with:
           name: allure-results-e2e-${{ matrix.os }}-${{ matrix.shard }}
           path: ./allure-results-e2e-${{ matrix.os }}-${{ matrix.shard }}.zip
+      - name: Measure Awesome navigation
+        id: ui
+        if: ${{ !cancelled() && matrix.shard == 1 }}
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          ALLURE_RESULTS_DIR: ${{ github.workspace }}/allure-ui-measurements
+        run: yarn workspace @allurereport/e2e exec playwright test --config=playwright.measurements.config.ts measurements/ui.test.ts
+      - name: Upload UI measurements
+        if: ${{ !cancelled() && steps.ui.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        continue-on-error: true
+        with:
+          name: allure-results-ui
+          path: ./allure-ui-measurements
+          if-no-files-found: error
 
   coverage:
     needs: [test-packages]
@@ -221,13 +237,18 @@ jobs:
           if [[ -f "$bundle_metrics" ]]; then
             cp "$bundle_metrics" ./allure-perf-results/
           fi
+          for ui_metric in ./allure-results-ui/*-metric.json; do
+            if [[ -f "$ui_metric" ]]; then
+              cp "$ui_metric" ./allure-perf-results/
+            fi
+          done
       - name: Measure CLI and Awesome output sizes
         continue-on-error: true
         env:
           ALLURE_RESULTS_DIR: ${{ github.workspace }}/allure-size-test-results
         run: |
           mkdir -p "$ALLURE_RESULTS_DIR"
-          yarn workspace @allurereport/e2e exec playwright test --config=playwright.measurements.config.ts
+          yarn workspace @allurereport/e2e exec playwright test --config=playwright.measurements.config.ts measurements/size.test.ts
       - name: Generate report
         run: yarn allure generate --config=./allurerc.mjs --dump="allure-results-*/*.zip" ./allure-perf-results ./allure-size-test-results --output=./allure-report
       - name: Allure Report Official

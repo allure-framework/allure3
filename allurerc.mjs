@@ -19,6 +19,8 @@ const msMetric = ({ title, group, parent }) => ({
   ...(parent === undefined ? {} : { parent }),
 });
 
+const uiMetric = (title) => ({ ...msMetric({ title, group: "awesomeUi" }), timeline: false });
+
 const awesomeMetricTitles = {
   "readData": "Read report data",
   "environmentMap": "Build environment map",
@@ -152,6 +154,9 @@ const config = {
     groups: {
       ...bundleSizeMetrics.groups,
       ...awesomeReportSizeMetrics.groups,
+      awesomeUi: {
+        title: "Awesome UI (10,000 tests)",
+      },
       aql: {
         title: "AQL",
       },
@@ -177,6 +182,9 @@ const config = {
     metrics: {
       ...bundleSizeMetrics.metrics,
       ...awesomeReportSizeMetrics.metrics,
+      "allure.report.ui.awesome.tree": uiMetric("Show test tree"),
+      "allure.report.ui.awesome.timeline": uiMetric("Open Timeline (one thread)"),
+      "allure.report.ui.awesome.testResult": uiMetric("Open test from Timeline"),
       "aql.parse.simple": msMetric({ title: "Parse simple condition", group: "aql" }),
       "aql.parse.complex": msMetric({ title: "Parse complex expression", group: "aql" }),
       "aql.parse.array": msMetric({ title: "Parse array condition", group: "aql" }),

@@ -8,6 +8,7 @@ export default defineConfig({
     resultsDir: process.env.ALLURE_RESULTS_DIR ?? "./out/size-results",
   }),
   testDir: "./measurements",
+  workers: 1,
   outputDir: resolve("out", "size-tests"),
   forbidOnly: Boolean(process.env.CI),
   timeout: 120_000,
