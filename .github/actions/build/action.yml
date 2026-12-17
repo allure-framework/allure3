@@ -38,20 +38,14 @@ runs:
         restore-keys: |
           vite-${{ inputs.cache-type }}-${{ github.head_ref || github.ref_name }}-${{ runner.os }}-${{ runner.arch }}-
           vite-${{ inputs.cache-type }}-${{ github.event.repository.default_branch }}-${{ runner.os }}-${{ runner.arch }}-
-    - name: Check project build
-      if: ${{ env.ALLURE_CHECK_JOB != '' }}
-      id: build
-      shell: bash
-      run: allure check --name "Build ($ALLURE_CHECK_JOB)" --dump="allure-results-$ALLURE_CHECK_JOB-build" -- "yarn build"
-    - name: Upload build dump
-      if: ${{ !cancelled() && contains(fromJSON('["success","failure"]'), steps.build.outcome) }}
-      uses: $/.github/actions/upload-dump
-      with:
-        dump: allure-results-${{ env.ALLURE_CHECK_JOB }}-build
     - name: Build the project
-      if: ${{ env.ALLURE_CHECK_JOB == '' }}
-      shell: bash
-      run: yarn build
+      uses: $/.github/actions/with-allure-check
+      with:
+        command: yarn build
+        name: Build (${{ env.ALLURE_CHECK_JOB }})
+        dump: allure-results-${{ env.ALLURE_CHECK_JOB }}-build
+        report: ${{ env.ALLURE_CHECK_JOB != '' }}
+        cli: allure
     - name: Save Vite Task cache
       uses: actions/cache/save@v6
       if: ${{ success() && inputs.save-cache == 'true' }}

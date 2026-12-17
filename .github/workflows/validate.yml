@@ -34,21 +34,17 @@ jobs:
           save-cache: "true"
       - parallel:
           - name: Run version consistency check
-            id: versions
-            run: yarn allure check --name "Dependency versions" --dump=allure-results-versions -- yarn check:dependencies
+            uses: $/.github/actions/with-allure-check
+            with:
+              command: yarn check:dependencies
+              name: Dependency versions
+              dump: allure-results-versions
           - name: Check formatting, typed lint and production types
-            id: lint
-            run: yarn allure check --name "Lint and types" --dump=allure-results-lint -- yarn verify
-      - name: Upload dependency versions dump
-        if: ${{ !cancelled() && contains(fromJSON('["success","failure"]'), steps.versions.outcome) }}
-        uses: ./.github/actions/upload-dump
-        with:
-          dump: allure-results-versions
-      - name: Upload lint dump
-        if: ${{ !cancelled() && contains(fromJSON('["success","failure"]'), steps.lint.outcome) }}
-        uses: ./.github/actions/upload-dump
-        with:
-          dump: allure-results-lint
+            uses: $/.github/actions/with-allure-check
+            with:
+              command: yarn verify
+              name: Lint and types
+              dump: allure-results-lint
 
   test-packages:
     needs: lint
@@ -170,15 +166,14 @@ jobs:
           pattern: vitest-blobs-*
           path: ./
       - name: Generate test coverage report
-        id: coverage
+        uses: $/.github/actions/with-allure-check
         env:
           VITEST_BLOB_PATTERN: "**/.vitest/blob/*.json"
-        run: allure check --name "Coverage" --dump=allure-results-coverage -- yarn coverage
-      - name: Upload coverage dump
-        if: ${{ !cancelled() && contains(fromJSON('["success","failure"]'), steps.coverage.outcome) }}
-        uses: ./.github/actions/upload-dump
         with:
+          command: yarn coverage
+          name: Coverage
           dump: allure-results-coverage
+          cli: allure
       - name: Publish code coverage
         uses: clearlyip/code-coverage-report-action@v7
         with:
