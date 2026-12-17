@@ -214,21 +214,21 @@ describe("components > ReportMetrics", () => {
     fireEvent.click(screen.getByRole("button", { name: "metrics.timelineView" }));
     const timeline = await screen.findByTestId("metrics-timeline");
     expect(new URL(window.location.href).searchParams.get("metricsTab")).toBe("timeline");
-    fireEvent.click(within(timeline).getByRole("button", { name: "Run", exact: true }));
+    fireEvent.click(within(timeline).getByRole("button", { name: "Run" }));
     const search = screen.getByRole("textbox", { name: "metrics.search" });
     expect(search).toHaveFocus();
     fireEvent.input(search, { target: { value: "not found" } });
     expect(await screen.findByRole("status")).toHaveTextContent("no-results");
     fireEvent.input(search, { target: { value: "OTHER" } });
     await act(() => screen.getByRole("button", { name: "metrics.clearSearch" }).focus());
-    const option = screen.getByRole("button", { name: "Other root other", exact: true });
-    expect(screen.queryByRole("button", { name: "Run run", exact: true })).not.toBeInTheDocument();
+    const option = screen.getByRole("button", { name: "Other root other" });
+    expect(screen.queryByRole("button", { name: "Run run" })).not.toBeInTheDocument();
     option.focus();
     fireEvent.click(option);
-    const otherPicker = within(timeline).getByRole("button", { name: "Other root", exact: true });
+    const otherPicker = within(timeline).getByRole("button", { name: "Other root" });
     expect(otherPicker).toHaveFocus();
     fireEvent.click(otherPicker);
-    fireEvent.click(screen.getByRole("button", { name: "Run run", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Run run" }));
     expect(within(timeline).queryByText("metrics.noMeasurement")).not.toBeInTheDocument();
     expect(within(timeline).getAllByTestId("metric-interval")).toHaveLength(2);
     fireEvent.click(screen.getByRole("button", { name: "metrics.tableView" }));
@@ -236,7 +236,7 @@ describe("components > ReportMetrics", () => {
     expect(screen.getByRole("region", { name: "metrics.historyTitle Run" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "metrics.timelineView" }));
     expect(
-      within(await screen.findByTestId("metrics-timeline")).getByRole("button", { name: "Run", exact: true }),
+      within(await screen.findByTestId("metrics-timeline")).getByRole("button", { name: "Run" }),
     ).toBeInTheDocument();
   });
 
