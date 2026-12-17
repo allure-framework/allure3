@@ -142,37 +142,32 @@ test.afterAll(async () => {
 });
 
 test.describe("environments", () => {
-  test("should render all environment tree sections by default and allow to toggle them", async ({ page }) => {
-    const envPicker = page.getByTestId("environment-picker-button");
-    const envButtons = page.getByTestId("tree-section-env-button");
-    const envButtonsLocators = await envButtons.all();
-    const envSections = page.getByTestId("tree-section-env-content");
-    const envSectionsLocators = await envSections.all();
-    const treeLeaves = page.getByTestId("tree-leaf");
+  test("should render all environment tree sections by default and allow to toggle them", async () => {
+    const expectExpandedTree = async () => {
+      await expect(treePage.envSectionContentLocator).toHaveCount(4);
+      for (const section of await treePage.envSectionContentLocator.all()) {
+        await expect(section).toBeVisible();
+      }
+      await expect(treePage.leafLocator).toHaveCount(5);
+    };
 
-    await expect(envPicker).toHaveText("All");
-    await expect(envButtons).toHaveCount(3);
-    await expect(envSections).toHaveCount(3);
+    await expect(commonPage.envPickerButtonLocator).toHaveText("All");
+    await expect(treePage.envSectionButtonLocator).toHaveCount(4);
+    await expectExpandedTree();
 
-    for (const envSectionLocator of envSectionsLocators) {
-      await expect(envSectionLocator).toBeVisible();
+    const buttons = await treePage.envSectionButtonLocator.all();
+    for (const button of buttons) {
+      await button.click();
     }
 
-    for (const envButtonLocator of envButtonsLocators) {
-      await envButtonLocator.click();
+    await expect(treePage.envSectionContentLocator).toHaveCount(0);
+    await expect(treePage.leafLocator).toHaveCount(0);
+
+    for (const button of buttons) {
+      await button.click();
     }
 
-    await expect(envSections).not.toBeVisible();
-
-    for (const envButtonLocator of envButtonsLocators) {
-      await envButtonLocator.click();
-    }
-
-    for (const envSectionLocator of envSectionsLocators) {
-      await expect(envSectionLocator).toBeVisible();
-    }
-
-    await expect(treeLeaves).toHaveCount(4);
+    await expectExpandedTree();
   });
 
   test("should allow to switch environments using the picker in the header", async () => {
