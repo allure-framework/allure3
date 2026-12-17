@@ -18,13 +18,16 @@ CI runs a dedicated core probe with the normal Allure reporter:
 
 The probe is excluded from normal test discovery. It restores downloaded result dumps and generates an unpublished report in the same process as the test runtime. `ALLURE_PERF_DUMPS` may override the default repository-relative `allure-results-*/*.zip` input glob; missing archives fail the probe. The native `allure.total` measure includes restore and generation.
 
-`ALLURE_RESULTS_DIR` selects the reporter output directory. CI copies only its `*-metric.json` files into the main report input, excluding the probe's own test result. The main report reads these metrics through the normal reader and persists them in history. There is no self-profiling snapshot or second generation of plugin files. Reports include all samples from new and legacy files. When combining inputs, include each recording once.
+`ALLURE_RESULTS_DIR` selects the reporter output directory. CI restores the test dumps from
+`test-dumps/*.zip` and records the generation probe and its measures in `allure-results-performance.zip`.
+The main report restores this dump once and persists the metrics in history. There is no self-profiling
+snapshot or second generation of plugin files. When combining inputs, include each recording once.
 
 ## Awesome browser timings
 
 The first E2E shard uses its installed Chromium to measure opening the tree, navigating to Timeline and
 following a test result link on a fixed 10,000-test report. The report job imports the three median values
-from the `allure-results-ui` artifact alongside the generator measures. Look for **Awesome UI (10,000 tests)**
+from the `metrics/` directory of `allure-results-ui` alongside the generator measures. Look for **Awesome UI (10,000 tests)**
 in **Metrics → Table**. The existing `generate.plugin.awesome.timeline` measures the generator's work.
 
 See [Timeline performance](timeline-performance.md) for the measurement boundaries, the history keys and

@@ -32,10 +32,11 @@ There is no additional instrumentation in user reports.
 ## CI and history
 
 The [validation workflow](../.github/workflows/validate.yml) runs the probe once on the first Linux E2E shard
-after its regular tests. It reuses Chromium. The existing report job runs the output-size checks separately.
-On a successful browser measurement, the `allure-results-ui` artifact contains the raw results. Only its
-`*-metric.json` files join the generation metrics in `allure-perf-results`. The probe adds no test to the
-main report's quality gate. A missing artifact leaves a gap. There is no timing threshold or placeholder zero.
+after its regular tests. It reuses Chromium. The measurements job runs the output-size checks separately.
+The `allure-results-ui` artifact keeps the raw Playwright result and samples at the root and the three
+`*-metric.json` files in `metrics/`. The report job restores the native dumps and reads only this subdirectory
+from the browser artifact. The navigation probe adds no test to the main report's quality gate. A missing
+artifact leaves a gap. There is no timing threshold or placeholder zero.
 
 The first successful observation establishes a baseline. A delta needs a previous value for the same key in
 the report's history. Compare like runners and browser versions. Keep the workload and readiness conditions

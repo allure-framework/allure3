@@ -19,6 +19,10 @@ runs:
         cache-dependency-path: yarn.lock
         node-version-file: .tool-versions
         registry-url: ${{ inputs.registry-url }}
+    - name: Install released Allure CLI
+      if: ${{ env.ALLURE_CHECK_JOB != '' }}
+      shell: bash
+      run: npm install --global --no-audit --no-fund --ignore-scripts allure@latest
     - name: Install dependencies
       shell: bash
       env:
