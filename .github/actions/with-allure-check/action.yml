@@ -1,0 +1,42 @@
+name: Run command with an optional Allure check
+description: Run a workflow command and upload its quality gate result when reporting is enabled
+
+inputs:
+  command:
+    description: Bash command defined by the calling workflow
+    required: true
+  name:
+    description: Quality gate name in the report
+    required: true
+  dump:
+    description: Dump filename without the .zip extension
+    required: true
+  report:
+    description: Record and upload the quality gate result
+    default: "true"
+  cli:
+    description: Allure CLI executable to use when reporting
+    default: ./packages/cli/cli.js
+
+runs:
+  using: composite
+  steps:
+    - name: Run command
+      shell: bash
+      env:
+        CHECK_COMMAND: ${{ inputs.command }}
+        CHECK_NAME: ${{ inputs.name }}
+        CHECK_DUMP: ${{ inputs.dump }}
+        CHECK_REPORT: ${{ inputs.report }}
+        CHECK_CLI: ${{ inputs.cli }}
+      run: |
+        check=()
+        if [[ "$CHECK_REPORT" == "true" ]]; then
+          check=("$CHECK_CLI" check --name "$CHECK_NAME" --dump="$CHECK_DUMP" --)
+        fi
+        "${check[@]}" "$BASH" -eo pipefail -c "$CHECK_COMMAND"
+    - name: Upload check dump
+      if: ${{ !cancelled() && inputs.report == 'true' }}
+      uses: $/.github/actions/upload-dump
+      with:
+        dump: ${{ inputs.dump }}
