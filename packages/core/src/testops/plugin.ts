@@ -28,6 +28,7 @@ import {
 import { groupBy, isEqual, stubTrue } from "lodash-es";
 import { bold } from "yoctocolors";
 
+import { filterFailedQualityGateResults } from "../qualityGate/qualityGate.js";
 import { LaunchGitFlow, resolveGitFlowOptions } from "./gitFlow/index.js";
 import { Logger } from "./logger.js";
 import type { TestOpsPluginOptions } from "./model.js";
@@ -272,7 +273,7 @@ export class TestOpsPlugin implements Plugin {
   }
 
   async #qualityGateUpload(store: AllureStore) {
-    const qualityGateResults = await store.qualityGateResults();
+    const qualityGateResults = filterFailedQualityGateResults(await store.qualityGateResults());
 
     if (!qualityGateResults.length) {
       return true;
