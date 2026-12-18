@@ -20,6 +20,8 @@ One of the standout features is **real-time reporting**, which lets you view liv
 
 ## Installation
 
+Allure requires Node.js 22.18.0 or later. For the `JSON.parse()` security fix, Node.js 26 users need at least 26.15.1 and Node.js 27 alpha users need at least 27.0.0-alpha.0.4.0. [Node.js security advisory](https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability)
+
 To install Allure 3 globally, you can use [`npm`](https://docs.npmjs.com/downloading-and-installing-packages-globally). Simply run:
 
 ```bash
