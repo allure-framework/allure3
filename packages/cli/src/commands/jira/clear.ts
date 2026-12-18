@@ -1,7 +1,7 @@
 import { realpath } from "node:fs/promises";
 import process, { exit } from "node:process";
 
-import { getPluginInstance, readConfig } from "@allurereport/core";
+import { readRawConfig } from "@allurereport/core";
 import JiraPlugin from "@allurereport/plugin-jira";
 import { Command, Option, UsageError } from "clipanion";
 import { green, red } from "yoctocolors";
@@ -69,13 +69,15 @@ export class JiraClearCommand extends BaseJiraCommand {
   async execute() {
     const cwd = await realpath(this.cwd ?? process.cwd());
 
-    const config = await readConfig(cwd, this.config);
-
-    const pluginFromConfig = getPluginInstance(config, ({ plugin }) => plugin instanceof JiraPlugin);
+    const config = await readRawConfig(cwd, this.config);
+    const jira = Object.entries(config.plugins ?? {}).find(([id, descriptor]) => {
+      const plugin = descriptor.import ?? id;
+      return plugin === "jira" || plugin === "@allurereport/plugin-jira";
+    })?.[1];
 
     const jiraPlugin = new JiraPlugin({
-      token: this.token ?? pluginFromConfig?.options?.token,
-      webhook: this.webhook ?? pluginFromConfig?.options?.webhook,
+      token: this.token ?? jira?.options?.token,
+      webhook: this.webhook ?? jira?.options?.webhook,
     });
 
     if (!jiraPlugin.options.token) {

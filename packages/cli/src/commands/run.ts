@@ -7,7 +7,6 @@ import { applyAllureCiEnv } from "@allurereport/ci";
 import { Logger } from "@allurereport/cli-commons";
 import { AllureReport, isFileNotFoundError, readConfig } from "@allurereport/core";
 import { formatDuration, type TestPlan } from "@allurereport/core-api";
-import Awesome from "@allurereport/plugin-awesome";
 import { AllureTestOpsClient } from "@allurereport/service";
 import { serve } from "@allurereport/static-server";
 import { Command, Option, UsageError } from "clipanion";
@@ -283,20 +282,6 @@ export class RunCommand extends Command {
       qualityGate: withQualityGate ? config.qualityGate : undefined,
       dump: this.dump ?? config.dump,
       realTime: false,
-      plugins: [
-        ...(config.plugins?.length
-          ? config.plugins
-          : [
-              {
-                id: "awesome",
-                enabled: true,
-                options: {},
-                plugin: new Awesome({
-                  reportName: config.name,
-                }),
-              },
-            ]),
-      ],
     });
     const environmentVariables = createChildAllureCliEnvironment("run");
     const { testPlanPath, cleanupMutedPlan } = await this.fetchMutedTests();

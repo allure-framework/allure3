@@ -63,7 +63,10 @@ export class TestOpsPlugin implements Plugin {
     readonly options: TestOpsPluginOptions,
     context: PluginConstructorContext = {},
   ) {
-    if (options.uploadTestResults === false && options.uploadQualityGateResults === false) {
+    if (
+      context.enabled === false ||
+      (options.uploadTestResults === false && options.uploadQualityGateResults === false)
+    ) {
       return;
     }
 
@@ -71,7 +74,7 @@ export class TestOpsPlugin implements Plugin {
     this.#ci = applyCiOverrides(detect());
     this.#enabledByConfig = context.enabled === true;
 
-    if (context.enabled === false || (context.enabled === undefined && env.ALLURE_TESTOPS_ENABLED === "false")) {
+    if (context.enabled === undefined && env.ALLURE_TESTOPS_ENABLED === "false") {
       return;
     }
 

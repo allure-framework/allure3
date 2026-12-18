@@ -427,7 +427,7 @@ describe("run command", () => {
     expect(globWatcherMock).not.toHaveBeenCalled();
   });
 
-  it("should pass hideLabels override to readConfig and apply normalized value to default awesome plugin", async () => {
+  it("should preserve normalized hideLabels and an explicitly empty plugin list", async () => {
     const { AllureReportMock } = await import("../utils.js");
 
     supervisorExitCodeMock.mockResolvedValueOnce(0);
@@ -452,12 +452,7 @@ describe("run command", () => {
     expect(AllureReportMock).toHaveBeenCalledWith(
       expect.objectContaining({
         hideLabels: ["owner"],
-        plugins: expect.arrayContaining([
-          expect.objectContaining({
-            options: {},
-            plugin: expect.any(AwesomePlugin),
-          }),
-        ]),
+        plugins: [],
       }),
     );
     expect(supervisorConstructorMock).toHaveBeenCalledWith(

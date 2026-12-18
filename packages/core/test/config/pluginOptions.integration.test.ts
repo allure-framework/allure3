@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { BufferResultFile } from "@allurereport/reader-api";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
@@ -73,6 +73,31 @@ it("recognizes a separately installed legacy TestOps package by npm alias and ab
   const preferred = await resolveConfig({ plugins, testops: { enabled: false } });
   expect(preferred.plugins?.map(({ id }) => id)).toEqual(["bare", "agent"]);
   expect(preferred.plugins?.[0].plugin.constructor.name).toBe("CustomReport");
+});
+
+it("does not start a re-exported TestOps plugin when the native integration is disabled", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "allure-testops-alias-"));
+  directories.push(dir);
+  const entry = join(dir, "upload.mjs");
+  const testops = createRequire(import.meta.url).resolve("@allurereport/core/testops");
+  await writeFile(entry, `export { default } from ${JSON.stringify(pathToFileURL(testops).href)};`);
+  vi.stubEnv("ALLURE_CI_ENV", "");
+  vi.stubEnv("ALLURE_JOB_RUN_ID", "");
+  vi.stubEnv("ALLURE_LAUNCH_ID", "");
+  const { createLaunchRequest } = mockRequests();
+  const options = { accessToken: "test", endpoint: "https://example.invalid", projectId: "42" };
+
+  const config = await resolveConfig({
+    output: join(dir, "report"),
+    testops: { enabled: false },
+    plugins: { upload: { enabled: true, import: entry, options } },
+  });
+  const report = new AllureReport(config);
+  await report.start();
+  await report.done();
+
+  expect(createLaunchRequest).not.toHaveBeenCalled();
+  expect(config.plugins?.map(({ id }) => id)).toEqual(["awesome", "agent"]);
 });
 
 describe("plugin expressions through report generation", () => {
