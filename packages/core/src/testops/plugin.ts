@@ -41,6 +41,7 @@ import { toSessionVariables } from "./utils/sessionEnvironment.js";
 const resolveJobRunIdFromEnv = (): number | undefined => toPositiveInteger(env.ALLURE_JOB_RUN_ID);
 
 export class TestOpsPlugin implements Plugin {
+  static readonly supportsDump = true;
   static readonly configExpressions = {
     filter: "testFilter",
     launchName: "name",

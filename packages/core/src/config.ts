@@ -43,6 +43,7 @@ export interface ConfigOverride {
   cwd?: string;
   name?: Config["name"];
   output?: Config["output"];
+  dump?: Config["dump"];
   open?: Config["open"];
   port?: Config["port"];
   host?: Config["host"];
@@ -380,7 +381,7 @@ export const resolveConfig = async (config: Config, override: ConfigOverride = {
   const historyPath = override.historyPath ?? config.historyPath;
   const historyBaseUrl = override.historyBaseUrl ?? config.historyBaseUrl;
   const historyLimit = override.historyLimit ?? config.historyLimit;
-  const dump = config.dump;
+  const dump = override.dump ?? config.dump;
   const appendHistory = config.appendHistory ?? true;
   const configuredKnownIssuesPath = override.resolutions?.knownIssuesPath ?? config.resolutions?.knownIssuesPath;
   const knownIssuesPathInput =
@@ -396,9 +397,9 @@ export const resolveConfig = async (config: Config, override: ConfigOverride = {
   const resultsDir = normalizeResultsDir(config.resultsDir);
   const pluginInstances =
     override.plugins === undefined
-      ? await resolvePlugins(config.plugins ?? {}, nameContext, config.testops)
+      ? await resolvePlugins(config.plugins ?? {}, nameContext, dump, config.testops)
       : Object.keys(override.plugins).length
-        ? await resolvePlugins(override.plugins, nameContext)
+        ? await resolvePlugins(override.plugins, nameContext, dump)
         : [];
 
   return {
@@ -584,6 +585,7 @@ const testOpsOptionKeys = [
 const resolvePlugins = async (
   configured: Record<string, PluginDescriptor>,
   context: NameContext,
+  dump: string | undefined,
   testops?: Config["testops"],
 ) => {
   if (testops !== undefined && (testops === null || typeof testops !== "object" || Array.isArray(testops))) {
@@ -602,7 +604,8 @@ const resolvePlugins = async (
   let hasDisabledPlugin = false;
 
   const addPlugin = async (id: string, pluginConfig: PluginDescriptor, native?: PluginConstructor) => {
-    const pluginImport = pluginConfig.import ?? id;
+    const descriptor = { import: pluginConfig.import, enabled: pluginConfig.enabled };
+    const pluginImport = descriptor.import ?? id;
     const knownTestOps = testOpsImports.has(pluginImport);
 
     if (!native && testops && knownTestOps) {
@@ -610,7 +613,6 @@ const resolvePlugins = async (
     }
 
     const pluginId = getPluginId(id);
-    const { options: rawOptions, ...descriptor } = pluginConfig;
 
     for (const path of findUnsupportedExpressions(descriptor, () => false, ["plugins", id])) {
       warnUnsupportedExpression(path);
@@ -633,6 +635,11 @@ const resolvePlugins = async (
     }
     const { Plugin, isTestOps } = resolved;
 
+    if (dump && Plugin.supportsDump !== true) {
+      return;
+    }
+
+    const rawOptions = pluginConfig.options;
     const optionsPath = native ? ["testops"] : ["plugins", id, "options"];
 
     for (const path of findUnsupportedExpressions(
@@ -653,12 +660,12 @@ const resolvePlugins = async (
     const constructorContext: PluginConstructorContext = {};
 
     if ("enabled" in pluginConfig) {
-      constructorContext.enabled = pluginConfig.enabled;
+      constructorContext.enabled = descriptor.enabled;
     }
 
     pluginInstances.push({
       id: pluginId,
-      enabled: pluginConfig.enabled ?? true,
+      enabled: descriptor.enabled ?? true,
       options: options ?? {},
       plugin: new Plugin(options, constructorContext),
     });
@@ -689,7 +696,7 @@ const resolvePlugins = async (
     await addPlugin("awesome", { options: {} });
   }
 
-  if (testops && nativePlugin) {
+  if (testops && nativePlugin && (!dump || nativePlugin.supportsDump === true)) {
     const ids = new Set(pluginInstances.map(({ id }) => id));
     let id = "testops";
 

@@ -11,7 +11,7 @@ import { Terminal } from "./terminal.js";
 const DEFAULT_MIN_RENDER_INTERVAL_MS = 300;
 
 export class ProgressPlugin implements Plugin {
-  readonly #terminal?: Terminal;
+  #terminal?: Terminal;
   readonly #preserve: boolean;
   readonly #minRenderIntervalMs: number;
   #lastRenderAt = 0;
@@ -20,21 +20,18 @@ export class ProgressPlugin implements Plugin {
   #pumpDone: Promise<void> = Promise.resolve();
 
   constructor(readonly options: { stream?: WriteStream; preserve?: boolean; minRenderIntervalMs?: number } = {}) {
-    const {
-      stream = process.stdout,
-      preserve = false,
-      minRenderIntervalMs = DEFAULT_MIN_RENDER_INTERVAL_MS,
-    } = this.options;
-
-    if (stream) {
-      this.#terminal = new Terminal(stream);
-    }
+    const { preserve = false, minRenderIntervalMs = DEFAULT_MIN_RENDER_INTERVAL_MS } = this.options;
 
     this.#preserve = preserve;
     this.#minRenderIntervalMs = minRenderIntervalMs;
   }
 
   start = async (context: PluginContext, store: AllureStore, realtime: RealtimeSubscriber): Promise<void> => {
+    const { stream = process.stdout } = this.options;
+    if (stream) {
+      this.#terminal = new Terminal(stream);
+    }
+
     realtime.onTestResults(async () => {
       this.#pendingStore = store;
 

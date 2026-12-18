@@ -75,6 +75,16 @@ const createPlugin = (id: string, enabled: boolean = true, options: Record<strin
   };
 };
 
+class DumpPlugin {
+  static readonly supportsDump = true;
+}
+
+const createDumpPlugin = (...args: Parameters<typeof createPlugin>) => {
+  const instance = createPlugin(...args);
+
+  return { ...instance, plugin: Object.assign(new DumpPlugin(), instance.plugin) };
+};
+
 const createSignal = () => {
   let resolve!: () => void;
   const promise = new Promise<void>((resolvePromise) => {
@@ -456,6 +466,113 @@ describe("report", () => {
 
       await expect(readFile(join(output, "index.html"), "utf8")).resolves.toBe("index");
       await expect(readFile(join(output, "p1", "index.html"), "utf8")).rejects.toThrow();
+    });
+  });
+
+  describe("dump finalization", () => {
+    it("runs only enabled plugins that support dumps in phase order", async ({ onTestFinished }) => {
+      const dir = await mkdtemp(join(tmpdir(), "allure3-dump-"));
+      onTestFinished(() => rm(dir, { recursive: true, force: true }));
+      const output = join(dir, "report");
+      const config = await resolveConfig({
+        output,
+        historyPath: join(dir, "history.jsonl"),
+        allureService: allureServiceConfig(),
+      });
+      const a = createDumpPlugin("a", true, { publish: true });
+      const b = createDumpPlugin("b");
+      const plugins = [a, createPlugin("ordinary"), createDumpPlugin("disabled", false), b];
+      const entered = createSignal();
+      const release = createSignal();
+      const events: string[] = [];
+      let names: string[] = [];
+      for (const { id, plugin } of plugins) {
+        plugin.start.mockImplementation(async ({ reportFiles }) => {
+          events.push(`start:${id}`);
+          if (id === "a") {
+            await reportFiles.addFile("seed.txt", Buffer.from("seed"));
+          }
+        });
+        plugin.prepare.mockImplementation(async () => {
+          events.push(`prepare:${id}`);
+        });
+        plugin.done.mockImplementation(async (_, store) => {
+          events.push(`done:${id}`);
+          names = (await store.allTestResults()).map(({ name }) => name);
+        });
+        plugin.info.mockImplementation(async () => {
+          events.push(`info:${id}`);
+          if (id === "b") {
+            entered.resolve();
+            await release.promise;
+          }
+          return undefined;
+        });
+      }
+      const report = new AllureReport({ ...config, dump: join(dir, "shard"), plugins });
+      const appendHistory = vi.spyOn(report.store, "appendHistory");
+
+      await report.start();
+      await report.store.visitTestResult({ uuid: "test", name: "collected", status: "passed" }, { readerId: "test" });
+      let completed = false;
+      const completion = report.done().then(() => {
+        completed = true;
+      });
+      try {
+        await Promise.race([entered.promise, completion]);
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        expect(completed).toBe(false);
+      } finally {
+        release.resolve();
+        await completion;
+      }
+
+      expect(events).toEqual(["start:a", "start:b", "prepare:a", "prepare:b", "done:a", "done:b", "info:a", "info:b"]);
+      for (const { plugin } of plugins) {
+        expect(plugin.update).not.toHaveBeenCalled();
+      }
+      for (const hook of [a.plugin.prepare, a.plugin.done, a.plugin.info]) {
+        const [[context, store]] = hook.mock.calls;
+        expect(context.state).toBe(a.plugin.start.mock.calls[0][0].state);
+        expect(store).toBe(report.store);
+      }
+      expect(names).toEqual(["collected"]);
+      expect(AllureServiceClientMock.prototype.createReport).not.toHaveBeenCalled();
+      expect(appendHistory).not.toHaveBeenCalled();
+      expect(await readdir(output)).toEqual(["a"]);
+      expect(await readdir(join(output, "a"))).toEqual(["seed.txt"]);
+    });
+
+    it("records fatal preparation before dump consumers and rejects after info", async ({ onTestFinished }) => {
+      const dir = await mkdtemp(join(tmpdir(), "allure3-dump-fatal-"));
+      onTestFinished(() => rm(dir, { recursive: true, force: true }));
+      const dump = join(dir, "shard");
+      const config = await resolveConfig({ dump, output: join(dir, "report") });
+      const other = createDumpPlugin("other");
+      const failing = createDumpPlugin("failing");
+      const report = new AllureReport({ ...config, plugins: [other, failing] });
+      const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+      onTestFinished(() => {
+        consoleError.mockRestore();
+      });
+      failing.plugin.prepare.mockRejectedValue(new PluginFatalError("push failed"));
+      let seen: { exitCode?: ExitCode; errors: TestError[] } | undefined;
+      let archive: Buffer | undefined;
+      other.plugin.done.mockImplementation(async (_, store) => {
+        seen = { exitCode: await store.globalExitCode(), errors: await store.allGlobalErrors() };
+        archive = await readFile(`${dump}.zip`);
+      });
+
+      await report.start();
+      report.realtimeDispatcher.sendGlobalExitCode({ original: 0, actual: 0 });
+      await expect(report.done()).rejects.toThrow(KnownError);
+
+      expect(seen).toEqual({
+        exitCode: { original: 0, actual: 1 },
+        errors: [expect.objectContaining({ message: 'Plugin "failing" failed the report generation: push failed' })],
+      });
+      expect(failing.plugin.info).toHaveBeenCalledOnce();
+      expect(archive?.subarray(0, 2).toString()).toBe("PK");
     });
   });
 
