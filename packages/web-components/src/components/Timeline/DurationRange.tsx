@@ -4,9 +4,9 @@ import { brushX as d3BrushX } from "d3-brush";
 import { scaleLinear } from "d3-scale";
 import { select as d3Select } from "d3-selection";
 import type { FunctionComponent } from "preact";
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "preact/hooks";
 
-import { d3AxisBottom, minPositive, useStateRef } from "./utils.js";
+import { d3AxisBottom, minPositive } from "./utils.js";
 
 import styles from "./styles.scss";
 
@@ -52,12 +52,8 @@ export const DurationRange: FunctionComponent<DurationRangeProps> = (props) => {
   const brushWidth = minPositive(width - margins.left - margins.right);
   const brushHeight = minPositive(height - margins.top - margins.bottom);
 
-  const [scaleRef, scale, setScale] = useStateRef(() => scaleLinear().domain(domainRange).range([0, brushWidth]));
-
-  useEffect(() => {
-    setScale(() => scaleLinear().domain(domainRange).range([0, brushWidth]));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [domainRange, brushWidth]);
+  const scale = useMemo(() => scaleLinear().domain(domainRange).range([0, brushWidth]), [domainRange, brushWidth]);
+  const scaleRef = useRef(scale);
 
   const svgRef = useRef<SVGSVGElement>(null);
   const brusherMarginsRef = useRef<SVGGElement>(null);
@@ -69,10 +65,11 @@ export const DurationRange: FunctionComponent<DurationRangeProps> = (props) => {
   const onResetRef = useRef(onReset);
 
   // Keep refs in sync with props
-  useEffect(() => {
+  useLayoutEffect(() => {
+    scaleRef.current = scale;
     onChangeRef.current = onChange;
     onResetRef.current = onReset;
-  }, [onChange, onReset]);
+  }, [scale, onChange, onReset]);
 
   // Initialize D3 elements that don't depend on DOM or props
   const xGridAxisRef = useRef(d3AxisBottom<number>().tickFormat(() => ""));
@@ -152,8 +149,6 @@ export const DurationRange: FunctionComponent<DurationRangeProps> = (props) => {
     if (brushRef.current) {
       const brushSelection = d3Select(brushRef.current);
 
-      brushSelection.select(".selection").attr("rx", 2).attr("ry", 2);
-
       brushSelection.call(
         // @ts-expect-error - this is fine
         brushBehaviorRef.current.extent([
@@ -161,6 +156,7 @@ export const DurationRange: FunctionComponent<DurationRangeProps> = (props) => {
           [brushWidth, brushHeight],
         ]),
       );
+      brushSelection.select(".selection").attr("rx", 2).attr("ry", 2);
 
       // Update brush selection
       const selection: BrushSelection = [

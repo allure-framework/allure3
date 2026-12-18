@@ -1,4 +1,5 @@
 import type { TimelineTest } from "@allurereport/core-api";
+import { groupTimelineByHost } from "@allurereport/web-commons";
 import { Loadable, PageLoader, Widget } from "@allurereport/web-components/core";
 import { Grid, GridItem } from "@allurereport/web-components/Grid";
 import { Timeline as AllureTimeline } from "@allurereport/web-components/Timeline";
@@ -13,10 +14,6 @@ import { fetchTimelineData, timelineStore } from "@/stores/timeline";
 import * as styles from "./styles.scss";
 
 const getTestResultHref = (id: string) => new URL(`#${id}`, window.location.href).href;
-
-const getHosts = (tests: TimlineTr[]) => [...new Set(tests.map((test) => test.host))];
-
-const filterTestsByHost = (tests: TimlineTr[], host: string) => tests.filter((test) => test.host === host);
 
 const matchesSelectedEnvironment = (test: TimelineTest, environmentId: string) => {
   if (test.environmentName !== undefined) {
@@ -56,20 +53,10 @@ const currentTimelineData = computed(() => {
         },
       ];
     });
-    const hostsByEnv = getHosts(testsToEnv);
-
-    return hostsByEnv.map((host) => ({
-      data: filterTestsByHost(testsToEnv, host),
-      host,
-    }));
+    return groupTimelineByHost(testsToEnv);
   }
 
-  const hosts = getHosts(tests);
-
-  return hosts.map((host) => ({
-    data: filterTestsByHost(tests, host),
-    host,
-  }));
+  return groupTimelineByHost(tests);
 });
 
 export const Timeline = () => {

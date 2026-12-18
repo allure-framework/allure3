@@ -3,9 +3,9 @@ import { brushX as d3BrushX } from "d3-brush";
 import type { ScaleLinear } from "d3-scale";
 import { select as d3Select } from "d3-selection";
 import type { FunctionComponent } from "preact";
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "preact/hooks";
 
-import { d3AxisBottom, fitTimeTicks, minPositive, useStateRef } from "./utils.js";
+import { d3AxisBottom, fitTimeTicks, minPositive } from "./utils.js";
 
 import styles from "./styles.scss";
 
@@ -45,31 +45,14 @@ export const TimeOverview: FunctionComponent<TimeOverviewProps> = (props) => {
     minTickSpacing,
   } = props;
 
-  const [scaleRef, scale, setScale] = useStateRef(() => scaleProp.copy());
-
-  useEffect(() => {
-    setScale(() => {
-      if (scaleRef.current.domain() === scaleProp.domain() && scaleRef.current.range() === scaleProp.range()) {
-        return scaleRef.current;
-      }
-
-      return scaleProp.copy();
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scaleProp]);
-
   const brushWidth = minPositive(width - margins.left - margins.right);
   const brushHeight = minPositive(height - margins.top - margins.bottom);
 
-  useEffect(() => {
-    setScale(() =>
-      scaleProp
-        .copy()
-        .domain(domainRange ?? [])
-        .range([0, brushWidth]),
-    );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [domainRange, brushWidth, scaleProp]);
+  const scale = useMemo(
+    () => scaleProp.copy().domain(domainRange).range([0, brushWidth]),
+    [domainRange, brushWidth, scaleProp],
+  );
+  const scaleRef = useRef(scale);
 
   const svgRef = useRef<SVGSVGElement>(null);
   const brusherMarginsRef = useRef<SVGGElement>(null);
@@ -105,10 +88,11 @@ export const TimeOverview: FunctionComponent<TimeOverviewProps> = (props) => {
   );
 
   // Keep refs in sync with props
-  useEffect(() => {
+  useLayoutEffect(() => {
+    scaleRef.current = scale;
     onChangeRef.current = onChange;
     onResetRef.current = onReset;
-  }, [onChange, onReset]);
+  }, [scale, onChange, onReset]);
 
   // Update when props change
   useEffect(() => {
@@ -152,8 +136,6 @@ export const TimeOverview: FunctionComponent<TimeOverviewProps> = (props) => {
     if (brushRef.current) {
       const brushSelection = d3Select(brushRef.current);
 
-      brushSelection.select(".selection").attr("rx", 2).attr("ry", 2);
-
       brushSelection.call(
         // @ts-expect-error - this is fine
         brushBehaviorRef.current.extent([
@@ -161,6 +143,7 @@ export const TimeOverview: FunctionComponent<TimeOverviewProps> = (props) => {
           [brushWidth, brushHeight],
         ]),
       );
+      brushSelection.select(".selection").attr("rx", 2).attr("ry", 2);
 
       // Update brush selection
       const selection = [

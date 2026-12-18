@@ -1,3 +1,4 @@
+import { groupTimelineByHost } from "@allurereport/web-commons";
 import { Loadable, PageLoader, Widget } from "@allurereport/web-components/core";
 import { Grid, GridItem } from "@allurereport/web-components/Grid";
 import { Timeline as AllureTimeline } from "@allurereport/web-components/Timeline";
@@ -5,7 +6,7 @@ import { computed } from "@preact/signals";
 import { useEffect, useMemo } from "preact/hooks";
 
 import { useI18n } from "@/stores";
-import { fetchTimelineData, groupTimelineByHost, timelineStore } from "@/stores/timeline";
+import { fetchTimelineData, timelineStore } from "@/stores/timeline";
 
 import * as styles from "./styles.scss";
 
