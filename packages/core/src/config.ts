@@ -525,13 +525,30 @@ const coreTestOpsImport = "@allurereport/core/testops";
 const legacyTestOpsImport = "@allurereport/plugin-testops";
 const testOpsImports = new Set(["testops", legacyTestOpsImport, coreTestOpsImport]);
 
-const resolvePluginModule = async (path: string, skipTestOps = false) => {
-  const load = async (specifier: string) => {
-    const entry = resolveModulePath(specifier);
-    const isTestOps =
-      specifier === coreTestOpsImport ||
-      isPackageEntry(entry, legacyTestOpsImport) ||
-      isPackageEntry(entry, coreTestOpsImport);
+const withPluginEntry = async <T>(path: string, load: (entry: string) => T | Promise<T>): Promise<T> => {
+  if (!path.startsWith("@allurereport/plugin-")) {
+    try {
+      return await load(resolveModulePath(`@allurereport/plugin-${path}`));
+    } catch (err) {
+      if (!isModuleNotFoundError(err)) {
+        throw err;
+      }
+    }
+  }
+
+  try {
+    return await load(resolveModulePath(path));
+  } catch {
+    throw new Error(`Cannot resolve plugin: ${path}`);
+  }
+};
+
+const isTestOpsEntry = (entry: string) =>
+  isPackageEntry(entry, legacyTestOpsImport) || isPackageEntry(entry, coreTestOpsImport);
+
+const resolvePluginModule = async (path: string, skipTestOps = false) =>
+  withPluginEntry(path, async (entry) => {
+    const isTestOps = path === coreTestOpsImport || isTestOpsEntry(entry);
 
     // A native override replaces the legacy uploader before its module is evaluated.
     if (isTestOps && skipTestOps) {
@@ -541,24 +558,7 @@ const resolvePluginModule = async (path: string, skipTestOps = false) => {
     const Plugin: PluginConstructor = (await importWrapper(entry)).default;
 
     return { Plugin, isTestOps };
-  };
-
-  if (!path.startsWith("@allurereport/plugin-")) {
-    try {
-      return await load(`@allurereport/plugin-${path}`);
-    } catch (err) {
-      if (!isModuleNotFoundError(err)) {
-        throw err;
-      }
-    }
-  }
-
-  try {
-    return await load(path);
-  } catch {
-    throw new Error(`Cannot resolve plugin: ${path}`);
-  }
-};
+  });
 
 export const resolvePlugin = async (path: string): Promise<PluginConstructor> =>
   (await resolvePluginModule(path))!.Plugin;
@@ -597,6 +597,7 @@ const resolvePlugins = async (
   }
 
   const nativePlugin = testops && enabled !== false ? await resolvePlugin(coreTestOpsImport) : undefined;
+  let testOpsConstructor = nativePlugin;
   const pluginInstances: PluginInstance[] = [];
   let hasDisabledPlugin = false;
 
@@ -619,8 +620,16 @@ const resolvePlugins = async (
       ? { Plugin: native, isTestOps: true }
       : await resolvePluginModule(knownTestOps ? coreTestOpsImport : pluginImport, !!testops);
 
-    if (!resolved || (!native && resolved.Plugin === nativePlugin)) {
+    if (!resolved) {
       return;
+    }
+
+    // A custom entry can re-export TestOps. Compare constructors even when the override disables uploads.
+    if (!native && testops && id in configured) {
+      testOpsConstructor ??= await resolvePlugin(coreTestOpsImport);
+      if (resolved.Plugin === testOpsConstructor) {
+        return;
+      }
     }
     const { Plugin, isTestOps } = resolved;
 
@@ -662,6 +671,13 @@ const resolvePlugins = async (
   for (const id in plugins) {
     const descriptor = plugins[id];
     if (descriptor.enabled === false) {
+      if (testops) {
+        const path = descriptor.import ?? id;
+        // Check aliases without evaluating disabled modules. Missing plugins can stay disabled.
+        if (testOpsImports.has(path) || (await withPluginEntry(path, isTestOpsEntry).catch(() => false))) {
+          continue;
+        }
+      }
       hasDisabledPlugin = true;
       continue;
     }

@@ -76,8 +76,8 @@ describe("TestOps configuration", () => {
     expect(config.plugins?.map(({ id }) => id)).toEqual(["awesome", "agent"]);
   });
 
-  it("disabling the top-level integration suppresses every legacy alias and keeps the default report", async () => {
-    const ignored = { enabled: true, options: { filter: "${{ invalid. }}" } };
+  it.each([true, false])("keeps Awesome for overridden TestOps aliases (enabled=%s)", async (enabled) => {
+    const ignored = { enabled, options: { filter: "${{ invalid. }}" } };
     const config = await resolveConfig({
       testops: { enabled: false },
       plugins: {

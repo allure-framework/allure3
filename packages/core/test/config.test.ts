@@ -1013,6 +1013,15 @@ describe("resolveConfig", () => {
     expect(resolved.plugins?.map(({ id }) => id)).toEqual(["awesome"]);
   });
 
+  it("loads only the default report and agent when TestOps is disabled", async () => {
+    await resolveConfig({ testops: { enabled: false } });
+
+    expect(vi.mocked(importWrapper).mock.calls).toEqual([
+      ["@allurereport/plugin-awesome"],
+      ["@allurereport/plugin-agent"],
+    ]);
+  });
+
   it("skips disabled plugin imports without activating default replacements", async () => {
     const resolved = await resolveConfig({
       plugins: { awesome: { enabled: false }, agent: { enabled: false } },
