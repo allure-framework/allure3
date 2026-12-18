@@ -141,6 +141,26 @@ jobs:
             -- \
             yarn vp run -v --filter @allurereport/e2e vp:test --shard "${{ matrix.shard }}/${{ matrix.shardTotal }}"
       - *upload-tests
+      - name: Measure Awesome navigation
+        id: ui
+        if: ${{ !cancelled() && matrix.shard == 1 && contains(fromJSON('["success","failure"]'), steps.tests.outcome) }}
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          ALLURE_RESULTS_DIR: ${{ github.workspace }}/allure-ui-measurements
+        run: |
+          yarn workspace @allurereport/e2e exec playwright test --config=playwright.measurements.config.ts measurements/ui.test.ts
+          mkdir "$ALLURE_RESULTS_DIR/metrics"
+          mv "$ALLURE_RESULTS_DIR"/*-metric.json "$ALLURE_RESULTS_DIR/metrics/"
+      - name: Upload UI measurements
+        if: ${{ !cancelled() && steps.ui.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        continue-on-error: true
+        with:
+          name: allure-results-ui
+          path: ./allure-ui-measurements
+          overwrite: true
+          if-no-files-found: error
 
   coverage:
     needs: [test-packages]
@@ -224,7 +244,7 @@ jobs:
           ALLURE_RESULTS_DIR: ${{ github.workspace }}/size-results
         run: >
           yarn allure run --environment=ubuntu-latest --results-dir=size-results --dump=allure-results-output-sizes --
-          yarn workspace @allurereport/e2e exec playwright test --config=playwright.measurements.config.ts
+          yarn workspace @allurereport/e2e exec playwright test --config=playwright.measurements.config.ts measurements/size.test.ts
       - name: Upload output sizes dump
         if: ${{ !cancelled() && contains(fromJSON('["success","failure"]'), steps.sizes.outcome) }}
         uses: ./.github/actions/upload-dump
@@ -266,6 +286,14 @@ jobs:
           pattern: allure-bundle-size-report
           path: bundle-size
           merge-multiple: true
+      - name: Download UI measurements
+        if: ${{ !cancelled() }}
+        uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          pattern: allure-results-ui
+          path: ui-results
+          merge-multiple: true
       - name: Assemble report
         id: assemble
         if: ${{ !cancelled() && steps.dumps.outcome == 'success' }}
@@ -289,7 +317,7 @@ jobs:
           if [[ "$BUILD_OUTCOME" != success ]]; then
             cli=(allure)
           fi
-          "${cli[@]}" generate --config=./allurerc.mjs --dump="dumps/*.zip" ./bundle-size/bundle-size-results --output=./allure-report
+          "${cli[@]}" generate --config=./allurerc.mjs --dump="dumps/*.zip" ./bundle-size/bundle-size-results ./ui-results/metrics --output=./allure-report
       - name: Upload assembled report
         id: upload
         if: ${{ !cancelled() && (steps.assemble.outcome == 'success' || steps.assemble.outcome == 'failure') }}
