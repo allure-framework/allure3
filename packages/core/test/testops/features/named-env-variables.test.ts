@@ -487,6 +487,33 @@ describe("named environment variables", () => {
     },
   );
 
+  test.each([true, false])(
+    "resolves a gate name matching another environment ID (uploadTestResults: %s)",
+    async (uploadTestResults) => {
+      const x64 = { id: "linux_x64", name: "linux" };
+      const arm = { id: "linux", name: "Linux ARM" };
+      const { store, storeMock, createNamedEnvsRequest, uploadTestResultsRequest, uploadQualityGateResultsRequest } =
+        setup({ trs: [tr("1", x64.id), tr("2", arm.id)] });
+
+      storeMock.allEnvironmentIdentities.mockResolvedValue([x64, arm]);
+      storeMock.qualityGateResults.mockResolvedValue([
+        { key: "maxFailures", status: "failed", source: { type: "rule" }, environment: x64.name },
+      ]);
+      const plugin = createPlugin({ uploadTestResults });
+
+      await plugin.start(context, store);
+      await plugin.done(context, store);
+
+      const results = uploadTestResultsRequest.mock.calls.flatMap(([, data]) => data.results);
+
+      expect(createNamedEnvsRequest.mock.calls.flatMap(([, data]) => data.items)).toEqual(
+        (uploadTestResults ? [x64, arm] : [x64]).map(({ id, name }) => ({ externalId: id, name })),
+      );
+      expect(results.map((result) => result.namedEnv.id)).toEqual(uploadTestResults ? [1, 2] : []);
+      expect(uploadQualityGateResultsRequest.mock.calls[0][1].items).toEqual([{ name: "maxFailures", namedEnvId: 1 }]);
+    },
+  );
+
   test("should upload results into the base session when environment variables can't be resolved", async () => {
     const { store, storeMock, createSessionRequest, sessionIdOf } = setup({
       trs: [tr("1", "chrome")],
