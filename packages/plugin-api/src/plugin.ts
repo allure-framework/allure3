@@ -45,6 +45,8 @@ export type PluginExpressionFields = {
 
 export interface PluginConstructor {
   new (options?: Record<string, any>, context?: PluginConstructorContext): Plugin;
+  /** Run when writing a dump without core report assembly, publishing or history updates. Defaults to false. */
+  readonly supportsDump?: boolean;
   readonly configExpressions?: PluginExpressionFields;
 }
 
@@ -250,7 +252,7 @@ export interface Plugin {
   update?(context: PluginContext, store: AllureStore): Promise<void>;
 
   /**
-   * Runs for every plugin once all the results are collected, before any plugin `done`. Throw `PluginFatalError` here
+   * Runs for every participating plugin once all the results are collected, before any plugin `done`. Throw `PluginFatalError` here
    * to fail the report generation: the error is recorded as a global error and the exit code before the reports and
    * summaries are written, published or added to history, so they show the failure too
    */

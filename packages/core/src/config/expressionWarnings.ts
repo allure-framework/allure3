@@ -19,6 +19,7 @@ const CORE_CONFIG_NULLISH_OVERRIDE_KEYS = [
   "historyPath",
   "historyBaseUrl",
   "historyLimit",
+  "dump",
 ] as const satisfies readonly (keyof ConfigOverride)[];
 
 const SEPARATELY_SELECTED_CORE_CONFIG_KEYS = new Set<string>([

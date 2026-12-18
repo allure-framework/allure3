@@ -255,6 +255,7 @@ export class RunCommand extends Command {
     const maxRerun = this.rerun ? parseInt(this.rerun, 10) : 0;
     const config = await readConfig(cwd, this.config, {
       output: this.output,
+      dump: this.dump,
       name: this.reportName,
       open: this.open,
       port: this.port,
@@ -280,7 +281,6 @@ export class RunCommand extends Command {
       ...config,
       environment: resolvedEnvironment?.id,
       qualityGate: withQualityGate ? config.qualityGate : undefined,
-      dump: this.dump ?? config.dump,
       realTime: false,
     });
     const environmentVariables = createChildAllureCliEnvironment("run");
@@ -299,6 +299,7 @@ export class RunCommand extends Command {
         environmentVariables,
         environment: resolvedEnvironment?.id,
         withQualityGate,
+        writingDump: !!config.dump,
         logs: this.logs,
         silent: this.silentOutput,
         ignoreLogs: this.ignoreLogs,

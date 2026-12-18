@@ -175,6 +175,10 @@ is present. To opt in locally, set `ALLURE_TESTOPS_ENABLED=true` or `CI=true` (`
 Set `enabled: true` to enable uploads locally in the configuration, or `enabled: false` to disable
 them even in CI.
 
+When `allure run --dump` writes an archive, configured TestOps uploads still run under the same
+enablement rules. Set `testops.enabled: false` to disable them. Only plugins that declare
+`static readonly supportsDump = true` run during dump creation. Restoring a dump does not restrict plugins.
+
 To migrate from `plugins.testops`, move its `options` fields directly into `testops` and carry over
 the descriptor's `enabled` value if present. The top-level block replaces all legacy TestOps entries,
 including aliases. Projects that omit the block can keep using their existing plugin entries.
