@@ -22,7 +22,7 @@ __metadata:
     "@vitest/runner": "npm:^4.1.12"
     "@vitest/snapshot": "npm:^5.1.1"
     allure-js-commons: "npm:^3.16.0"
-    allure-tinybench: "npm:^3.15.0"
+    allure-tinybench: "npm:^3.16.0"
     allure-vitest: "npm:^3.16.0"
     rimraf: "npm:^6.1.3"
     tinybench: "npm:6.2.3"
@@ -184,7 +184,7 @@ __metadata:
     "@vitest/runner": "npm:^4.1.12"
     "@vitest/snapshot": "npm:^5.1.1"
     allure-js-commons: "npm:^3.16.0"
-    allure-node-performance: "npm:^3.15.0"
+    allure-node-performance: "npm:^3.16.0"
     allure-vitest: "npm:^3.16.0"
     axios: "npm:^1.22.0"
     glob: "npm:^15.0.0"
@@ -7917,20 +7917,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"allure-js-commons@npm:3.15.0":
-  version: 3.15.0
-  resolution: "allure-js-commons@npm:3.15.0"
-  dependencies:
-    md5: "npm:^2.3.0"
-  peerDependencies:
-    allure-playwright: 3.15.0
-  peerDependenciesMeta:
-    allure-playwright:
-      optional: true
-  checksum: 10c0/4828c82cdce2c0451dead679cca4f6917886eacdafc1ebe53128c3777ed881dc8dc1e599583c288e038d06777971d0e281732636ec7f0ea17b1ddeafab59f291
-  languageName: node
-  linkType: hard
-
 "allure-js-commons@npm:3.16.0, allure-js-commons@npm:^3.16.0":
   version: 3.16.0
   resolution: "allure-js-commons@npm:3.16.0"
@@ -7945,12 +7931,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"allure-node-performance@npm:^3.15.0":
-  version: 3.15.0
-  resolution: "allure-node-performance@npm:3.15.0"
+"allure-node-performance@npm:^3.16.0":
+  version: 3.16.0
+  resolution: "allure-node-performance@npm:3.16.0"
   dependencies:
-    allure-js-commons: "npm:3.15.0"
-  checksum: 10c0/ee92397829d12f5214345884759969bc7f7c98bbb0228cf43e9f9c2acdaa2e61b460a751758b8dc3ff944dfcb68a912aa5de3d28b2c12009086ed661850c1262
+    allure-js-commons: "npm:3.16.0"
+  checksum: 10c0/ce35cc3b1f902c899cf66b9bcdd69f223c70a656298f16a05ed27b4e87fbab7893162a917eff68606f48cc8368bb010189ea2fe26b19cdf0319dc3596fc4550a
   languageName: node
   linkType: hard
 
@@ -7965,14 +7951,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"allure-tinybench@npm:^3.15.0":
-  version: 3.15.0
-  resolution: "allure-tinybench@npm:3.15.0"
+"allure-tinybench@npm:^3.16.0":
+  version: 3.16.0
+  resolution: "allure-tinybench@npm:3.16.0"
   dependencies:
-    allure-js-commons: "npm:3.15.0"
+    allure-js-commons: "npm:3.16.0"
   peerDependencies:
     tinybench: ">=6 <7"
-  checksum: 10c0/6eb17b75a9329dda067828a55ac2f20d8ce490d3c35c7e164f5f775ddff6b61dff1f94121a8bc22d87a3d5108e04a2e04cdb095224de48688e33b633ce02039b
+  checksum: 10c0/58a2a0bf7414f37295889ad0b045537079a83a0c85bfb10389e80bf1e51c1d7c0625c1ec4ecbbd3b2cdf1085cf4c8155864092ff73ea2f5a065bfcba7f56a016
   languageName: node
   linkType: hard
 
