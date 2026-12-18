@@ -278,15 +278,24 @@ export class TestOpsPlugin implements Plugin {
       return true;
     }
 
+    let normalizedResults: typeof qualityGateResults;
+
     try {
       if (this.options.uploadTestResults === false) {
         await this.#client.ensureLaunchOpen(this.#reopenClosedLaunch);
       }
 
       const environments = await store.allEnvironmentIdentities();
-      const gateEnvironmentIds = new Set(
-        qualityGateResults.map(({ environment }) => this.#environmentIdOf(environment, environments)),
+      // Core reports gates by display name, which can also be another environment's ID.
+      const environmentIdsByName = new Map(environments.map(({ id, name }) => [name, id]));
+
+      normalizedResults = qualityGateResults.map((result) =>
+        result.environment
+          ? { ...result, environment: environmentIdsByName.get(result.environment) ?? result.environment }
+          : result,
       );
+
+      const gateEnvironmentIds = new Set(normalizedResults.map(({ environment }) => environment));
       const missing = environments.filter(({ id }) => gateEnvironmentIds.has(id) && !this.#client.getNamedEnvFor(id));
 
       if (missing.length > 0) {
@@ -297,7 +306,7 @@ export class TestOpsPlugin implements Plugin {
       return false;
     }
 
-    await this.#uploader.uploadQualityGateResults(qualityGateResults);
+    await this.#uploader.uploadQualityGateResults(normalizedResults);
     return true;
   }
 
