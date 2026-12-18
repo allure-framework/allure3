@@ -408,6 +408,20 @@ describe("named environment variables", () => {
     expect(closeLaunchRequest).not.toHaveBeenCalled();
   });
 
+  test("skips launch and environment preparation when only passed gates remain", async () => {
+    const { store, storeMock, getLaunchRequest, createNamedEnvsRequest } = setup({ trs: [tr("1", "chrome")] });
+    const plugin = createPlugin({ uploadTestResults: false, reopenClosedLaunch: true });
+    storeMock.qualityGateResults.mockResolvedValue([
+      { key: "maxFailures", status: "passed", source: { type: "rule" }, environment: "Chrome" },
+    ]);
+
+    await plugin.start(context, store);
+    await plugin.done(context, store);
+
+    expect(getLaunchRequest).not.toHaveBeenCalled();
+    expect(createNamedEnvsRequest).not.toHaveBeenCalled();
+  });
+
   test("keeps the launch open when a gate environment cannot be registered", async () => {
     const { store, storeMock, createNamedEnvsRequest, uploadQualityGateResultsRequest, closeLaunchRequest } = setup({
       trs: [tr("1", "chrome")],
@@ -454,7 +468,7 @@ describe("named environment variables", () => {
   });
 
   test.each([true, false])(
-    "attaches named environments to gates (uploadTestResults: %s)",
+    "registers named environments only for failed gates (uploadTestResults: %s)",
     async (uploadTestResults) => {
       const { store, storeMock, createNamedEnvsRequest, uploadQualityGateResultsRequest, uploadTestResultsRequest } =
         setup({
@@ -473,6 +487,7 @@ describe("named environment variables", () => {
           details: { message: "too many failures" },
           environment: "Chrome",
         },
+        { key: "maxFailures", status: "passed", source: { type: "rule" }, environment: "Firefox" },
       ] as any);
 
       await plugin.start(context, store);
