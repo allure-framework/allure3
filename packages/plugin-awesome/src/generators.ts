@@ -81,7 +81,7 @@ import Handlebars from "handlebars";
 
 import { convertTestResult } from "./converters.js";
 import type { AwesomeOptions, IdeaLinksOptions } from "./model.js";
-import type { AwesomeDataWriter, ReportFile } from "./writer.js";
+import { type AwesomeDataWriter, InMemoryReportDataWriter, type ReportFile } from "./writer.js";
 
 const reportStaticArchive = new URL("../dist/static/report.tar", import.meta.url);
 
@@ -220,11 +220,30 @@ export const generateTestCases = async (writer: AwesomeDataWriter, trs: ReportTe
   await writeConcurrently(trs, (tr) => writer.writeTestCase(tr));
 };
 
-export const generateTestEnvGroups = async (writer: AwesomeDataWriter, groups: TestEnvGroup[]) => {
-  for (const group of groups) {
-    const src = joinPosixPath("test-env-groups", `${group.id}.json`);
+const envGroupWriteConcurrency = 64;
 
+export const generateTestEnvGroups = async (writer: AwesomeDataWriter, groups: TestEnvGroup[]) => {
+  const writeGroup = async (group: TestEnvGroup) => {
+    const src = joinPosixPath("test-env-groups", `${group.id}.json`);
     await writer.writeData(src, group);
+  };
+
+  if (writer instanceof InMemoryReportDataWriter) {
+    for (const group of groups) {
+      await writeGroup(group);
+    }
+    return;
+  }
+
+  for (let i = 0; i < groups.length; i += envGroupWriteConcurrency) {
+    // The output directory can be moved as soon as generation exits, even on failure.
+    const batch = groups.slice(i, i + envGroupWriteConcurrency);
+    const results = await Promise.allSettled(batch.map(writeGroup));
+    const failure = results.find((result) => result.status === "rejected");
+
+    if (failure) {
+      throw failure.reason;
+    }
   }
 };
 
