@@ -388,10 +388,6 @@ export class TestOpsClient {
   }
 
   async createNamedEnvs(environments: EnvironmentIdentity[], onProgress?: (percent: number, total: number) => void) {
-    if (!this.#session) {
-      throw new Error("Session isn't created! Call createSession first");
-    }
-
     if (!this.#launch) {
       throw new Error("Launch isn't created! Call createLaunch first");
     }

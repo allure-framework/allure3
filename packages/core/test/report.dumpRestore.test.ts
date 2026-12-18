@@ -862,6 +862,34 @@ describe("AllureReport.restoreState (dump zip)", () => {
     });
   });
 
+  it("keeps a restored gate with its test when another environment takes its display name", async () => {
+    const dump = join(await tempDir(), "shard");
+    const worker = new AllureReport(
+      await resolveConfig({ dump, environments: { linux: { name: "linux", matcher: () => true } } }),
+    );
+    const aggregate = new AllureReport(
+      await resolveConfig({
+        environments: {
+          linux: { name: "Linux ARM", matcher: () => true },
+          linux_x64: { name: "linux", matcher: () => false },
+        },
+      }),
+    );
+    const gate = { key: "maxFailures", status: "failed", source: { type: "rule" }, environment: "linux" } as const;
+
+    await worker.start();
+    await worker.store.visitTestResult({ uuid: "test", name: "test", status: "failed" }, { readerId: "test" });
+    await worker.store.addQualityGateResult(gate);
+    await worker.done();
+    await aggregate.restoreState([`${dump}.zip`]);
+
+    expect(await aggregate.store.allTestResults()).toMatchObject([{ environment: "linux" }]);
+    expect(await aggregate.store.qualityGateResults()).toEqual([{ ...gate, environment: "Linux ARM" }]);
+    expect(await aggregate.store.qualityGateResultsByEnvironmentId()).toEqual({
+      linux: [{ ...gate, environment: "Linux ARM" }],
+    });
+  });
+
   it("writes external check results to the unified quality gate dump entry", async () => {
     const dumpPath = join(tmpdir(), `allure-check-dump-${randomBytes(8).toString("hex")}`);
     const zipPath = `${dumpPath}.zip`;

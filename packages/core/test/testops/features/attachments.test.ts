@@ -70,6 +70,7 @@ it("uploads attachments from valid result steps and skips attachments under inva
   });
 
   await plugin.start({} as PluginContext, store);
+  await plugin.update({} as PluginContext, store);
 
   expect(store.attachmentContentById.mock.calls).toEqual([["kept"]]);
   expect(uploadAttachmentsForResultRequest).toHaveBeenCalledTimes(1);

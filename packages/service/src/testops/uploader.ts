@@ -391,8 +391,9 @@ export class TestOpsUploader {
 
   async uploadQualityGateResults(results: AllureQualityGateResult[]) {
     const uniqueResults = uniqBy(
+      // TODO: Remove this filter and the one in TestOpsPlugin once TestOps supports both passed and failed quality gates.
       results.filter(({ status }) => status === "failed"),
-      ({ key, environment }) => `${key}-${environment}`,
+      ({ key, environment }) => JSON.stringify([key, environment]),
     );
 
     if (uniqueResults.length === 0) {
