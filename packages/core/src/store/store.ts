@@ -1957,7 +1957,13 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
       })
       .filter(Boolean) as EnvironmentIdentity[];
 
+    // Gates store display names. Resolve them against this dump before another environment can reuse a name.
+    const sourceIdsByName = new Map<string, string>();
     environments.forEach((environmentValue, index) => {
+      if (typeof environmentValue !== "string") {
+        sourceIdsByName.set(environmentValue.name, environmentValue.id);
+      }
+
       const environmentParams =
         typeof environmentValue === "string"
           ? { environmentName: environmentValue }
@@ -2123,18 +2129,25 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
       this.#classifyResolution(testResult);
     }
 
+    const namesById = new Map(this.#environments.map(({ id, name }) => [id, name]));
     qualityGateResults.forEach((result, index) => {
+      const sourceId = result.environment && sourceIdsByName.get(result.environment);
+      const restored = structuredClone(result);
+      if (sourceId) {
+        restored.environment = namesById.get(sourceId) ?? result.environment;
+      }
+
       this.#assertAllowedStoredEnvironment(
         {
-          environment: result.environment,
-          environmentName: result.environment,
+          environment: sourceId ?? result.environment,
+          environmentName: restored.environment,
         },
         `restored qualityGateResults[${index}]`,
         {
           fallbackToMatch: false,
         },
       );
-      this.#qualityGateResults.push(structuredClone(result));
+      this.#qualityGateResults.push(restored);
     });
     this.#metrics.push(...metrics);
   }
