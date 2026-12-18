@@ -45,7 +45,7 @@
     "allure-js-commons": "^3.16.0",
     "allure-playwright": "^3.16.0",
     "allure-vitest": "^3.16.0",
-    "axios": "^1.20.0",
+    "axios": "^1.22.0",
     "get-port": "^7.1.0",
     "npm-run-all2": "^9.0.4",
     "rimraf": "^6.1.3",
