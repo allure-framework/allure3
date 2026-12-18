@@ -208,6 +208,44 @@ Explicit configuration takes precedence over the environment variables in the ta
 | `limit` | Number of test results whose attachments and fixtures can upload concurrently, from `1` to `5`. Defaults to `1`. | |
 | `uploadRateLimit` | Set `windowMs` and optional `maxRequestsPerWindow`, `maxFilesPerWindow`, and `maxBytesPerWindow`. Defaults to 20 requests, 1,000 files, and 1 GiB per second. Set to `false` to disable pacing. | |
 
+#### Sharing a TestOps launch across multiple CI stages
+
+`--dump` does not change the TestOps upload or launch settings. With the defaults, each worker
+can close the launch while other workers are still running, and the aggregation job can upload
+restored tests a second time. Use separate configurations if workers upload tests and one final
+job uploads failed quality gates.
+
+Point every job at the same open launch. Outside a TestOps job run, set `ALLURE_LAUNCH_ID` to
+that launch's ID in every job. Using the same `launchName` does not select an existing launch.
+
+1. Run each shard with a unique dump name, for example
+   `allure run --config worker.yml --dump=shard-1 -- npm test`. Save `shard-1.zip` as a CI artifact.
+   Use these settings in `worker.yml` to upload tests and attachments and leave the launch open:
+
+   ```yaml
+   testops:
+     enabled: true
+     uploadTestResults: true
+     uploadQualityGateResults: false
+     autocloseLaunch: false
+   ```
+
+2. After all workers finish, download their ZIPs and run
+   `allure generate --config aggregate.yml --dump 'shard-*.zip'` once. Define the combined
+   `qualityGate` rules in `aggregate.yml` alongside these settings:
+
+   ```yaml
+   testops:
+     enabled: true
+     uploadTestResults: false
+     uploadQualityGateResults: true
+     autocloseLaunch: true
+   ```
+
+   The aggregation job sends eligible failed gates without resending tests or attachments and
+   closes the launch after a successful upload. Disabling gate uploads on workers does not disable
+   local gate evaluation. If a rule should run only on the combined results, omit it from `worker.yml`.
+
 #### TestOps session environment variables
 
 Allure TestOps displays session variables whose keys match the project's environment variable schema.
