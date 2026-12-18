@@ -35,6 +35,7 @@ import { toSessionVariables } from "./utils/sessionEnvironment.js";
 const isEnabled = (value: string | undefined) => value === "true" || value === "1";
 
 export class TestOpsPlugin implements Plugin {
+  static readonly supportsDump = true;
   static readonly configExpressions = {
     filter: "testFilter",
     launchName: "name",

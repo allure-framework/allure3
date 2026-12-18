@@ -29,6 +29,7 @@ import {
   type AllureStoreDump,
   AllureStoreDumpFiles,
   type Plugin,
+  type PluginConstructor,
   type PluginContext,
   type PluginReportFile,
   type PluginState,
@@ -328,7 +329,9 @@ export class AllureReport {
       metrics: metricsConfig,
     });
     this.#readers = [...readers];
-    this.#plugins = [...plugins];
+    this.#plugins = dump
+      ? plugins.filter(({ plugin }) => (plugin.constructor as PluginConstructor)?.supportsDump === true)
+      : [...plugins];
     this.#reportFiles = reportFiles;
     this.#output = output;
   }
@@ -1349,16 +1352,13 @@ export class AllureReport {
 
       this.#store.updateHistoryFlags();
 
-      // just dump state when dump is set and generate nothing
       if (this.#dump) {
         await this.dumpState();
-        return;
+      } else {
+        // resolve report url from available sources so it is available to plugins
+        await this.#resolveReportUrl();
+        this.#overviewHref = await this.#resolveOverviewHref();
       }
-
-      // resolve report url from available sources so it is available to plugins
-      await this.#resolveReportUrl();
-
-      this.#overviewHref = await this.#resolveOverviewHref();
 
       // fatal plugin errors have to be in the store before any report, summary or history entry is written
       await this.#eachPlugin(false, async (plugin, context) => {
@@ -1393,7 +1393,7 @@ export class AllureReport {
       await this.#eachPlugin(false, async (plugin, context) => {
         const summary = await plugin?.info?.(context, this.#store);
 
-        if (!summary) {
+        if (this.#dump || !summary) {
           return;
         }
 
@@ -1412,6 +1412,10 @@ export class AllureReport {
           href: `${context.id}/`,
         });
       });
+
+      if (this.#dump) {
+        return;
+      }
 
       this.#summariesByPluginId = new Map(
         summaries
