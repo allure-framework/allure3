@@ -37,6 +37,18 @@ const attachment = (id: string): GlobalAttachmentLink => ({
 });
 
 describe("TestOpsUploader", () => {
+  it("deduplicates failed gates by the exact key and environment pair", async () => {
+    const client = createClient();
+    const uploader = createUploader(client);
+    const upload = vi.spyOn(client, "uploadQualityGateResults").mockResolvedValue(undefined);
+    const first = { key: "latency", environment: "api-linux", status: "failed", source: { type: "rule" } } as const;
+    const second = { ...first, key: "latency-api", environment: "linux" };
+
+    await uploader.uploadQualityGateResults([first, second, { ...first }]);
+
+    expect(upload).toHaveBeenCalledWith([first, second], expect.any(Function));
+  });
+
   it.each([503, 423])(
     "delivers deferred global errors and attachments before closing after HTTP %i",
     async (status) => {
