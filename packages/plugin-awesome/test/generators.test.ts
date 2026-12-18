@@ -2,6 +2,7 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setImmediate } from "node:timers/promises";
 
 import { ChartType } from "@allurereport/charts-api";
 import type {
@@ -35,6 +36,7 @@ import {
   generateResolutionCategories,
   generateSearchIndex,
   generateStatistic,
+  generateTestEnvGroups,
   generateTestResults,
   generateTree,
 } from "../src/generators.js";
@@ -46,7 +48,7 @@ beforeEach(async () => {
   await label("coverage", "report-output");
 });
 import type { AwesomeDataWriter } from "../src/writer.js";
-import { FileSystemReportDataWriter } from "../src/writer.js";
+import { FileSystemReportDataWriter, ReportFileDataWriter } from "../src/writer.js";
 
 const getTestResultsStats = (trs: TestResult[], filter: (tr: TestResult) => boolean = () => true) => {
   const trsToProcess = trs.filter(filter);
@@ -120,6 +122,52 @@ const mockFixtureResult = (
     steps: [],
     sourceMetadata: { readerId: "system", metadata: {} },
   }) as TestFixtureResult;
+
+describe("generateTestEnvGroups", () => {
+  const groups = Array.from({ length: 65 }, (_, i) => ({
+    id: `group-${i}`,
+    name: `test ${i}`,
+    status: "passed" as const,
+    testResultsByEnv: { default: `result-${i}` },
+  }));
+
+  it("writes each group once and waits for the whole batch before starting the next", async () => {
+    const started: string[] = [];
+    const writer = new ReportFileDataWriter({
+      async addFile(path, data) {
+        const index = started.length;
+        started.push(path);
+        expect(JSON.parse(data.toString())).toEqual(groups[index]);
+        if (index === 0) {
+          await setImmediate();
+          expect(started).toHaveLength(64);
+        }
+        return path;
+      },
+    });
+
+    await generateTestEnvGroups(writer, groups);
+
+    expect(started).toEqual(groups.map(({ id }) => `data/test-env-groups/${id}.json`));
+  });
+
+  it("waits for pending writes and reports the first error in input order without starting another batch", async () => {
+    const firstError = new Error("first write failed");
+    const addFile = vi.fn(async (path: string) => {
+      if (path.endsWith("/group-0.json")) {
+        await setImmediate();
+        throw firstError;
+      }
+      if (path.endsWith("/group-1.json")) {
+        throw new Error("second write failed");
+      }
+      return path;
+    });
+
+    await expect(generateTestEnvGroups(new ReportFileDataWriter({ addFile }), groups)).rejects.toBe(firstError);
+    expect(addFile).toHaveBeenCalledTimes(64);
+  });
+});
 
 describe("generateAllCharts", () => {
   it("should count the configured categories in the categories trend", async () => {
