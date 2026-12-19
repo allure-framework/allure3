@@ -19,6 +19,7 @@ import { epic, feature, label, story } from "allure-js-commons";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { DefaultAllureStore, mapToObject, updateMapWithRecord } from "../../src/store/store.js";
+import { StringPool } from "../../src/utils/deduplicate.js";
 import { createDynamicEnvironmentResolver } from "../../src/utils/environment.js";
 import { RealtimeChannel } from "../../src/utils/realtimeChannel.js";
 
@@ -4528,6 +4529,84 @@ describe("variables", () => {
 });
 
 describe("dump state", () => {
+  it("should leave restored test results unchanged by deduplication", async () => {
+    const source = new DefaultAllureStore();
+    const raw = (name: string, testId: string): RawTestResult => ({
+      name,
+      fullName: `suite.${testId}`,
+      status: "failed",
+      testId,
+      steps: [
+        {
+          type: "step",
+          name: "open page",
+          status: "failed",
+          message: "boom",
+          parameters: [{ name: "request", value: "GET /index.html" }],
+          steps: [{ type: "step", name: "nested", parameters: [{ name: "n", value: "1" }] }],
+        },
+      ],
+    });
+
+    await source.visitTestResult(raw("first", "first"), { readerId });
+    await source.visitTestResult(raw("second", "second"), { readerId });
+
+    const target = new DefaultAllureStore();
+
+    await target.restoreState(JSON.parse(JSON.stringify(source.dumpState())));
+
+    // the serialised state is what the dedup must leave alone: only object identity may change
+    const serialised = (dump: AllureStoreDump) =>
+      JSON.parse(JSON.stringify({ testResults: dump.testResults, fixtures: dump.fixtures, testCases: dump.testCases }));
+
+    expect(serialised(target.dumpState())).toEqual(serialised(source.dumpState()));
+
+    const [first, second] = await target.allTestResults();
+
+    expect(first.steps[0]).not.toBe(second.steps[0]);
+  });
+
+  it("should pass restored and freshly read strings through one pool", async () => {
+    const source = new DefaultAllureStore();
+    const raw = (testId: string): RawTestResult => ({
+      name: testId,
+      status: "failed",
+      testId,
+      steps: [
+        {
+          type: "step",
+          name: "open page",
+          status: "failed",
+          message: "boom",
+          parameters: [{ name: "request", value: "GET /index.html" }],
+          steps: [{ type: "step", name: "nested", parameters: [] }],
+        },
+      ],
+    });
+
+    await source.visitTestResult(raw("first"), { readerId });
+    await source.visitTestResult(raw("second"), { readerId });
+
+    const dump = JSON.parse(JSON.stringify(source.dumpState()));
+    const target = new DefaultAllureStore();
+    // equal strings compare equal whether or not they are one instance, so check what reaches the pool instead
+    const deduplicate = vi.spyOn(StringPool.prototype, "deduplicate");
+
+    await target.restoreState(dump);
+    await target.visitTestResult(raw("third"), { readerId });
+
+    const inputs = deduplicate.mock.calls.map(([value]) => value);
+
+    // two restored results and one read afterwards
+    for (const value of ["open page", "nested", "boom", "request", "GET /index.html"]) {
+      expect(
+        inputs.filter((input) => input === value),
+        value,
+      ).toHaveLength(3);
+    }
+    expect(new Set(deduplicate.mock.contexts).size).toBe(1);
+  });
+
   it("should allow to dump store state", async () => {
     const store = new DefaultAllureStore();
     const tr1: RawTestResult = {
