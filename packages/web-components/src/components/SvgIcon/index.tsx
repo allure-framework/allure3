@@ -1,5 +1,5 @@
 import { clsx } from "clsx";
-import type { ComponentType, JSX, SVGAttributes } from "preact";
+import type { ComponentType, HTMLAttributes, SVGAttributes } from "preact";
 
 import amazon from "@/assets/svg/amazon.svg";
 import arrowsChevronDown from "@/assets/svg/arrows-chevron-down.svg";
@@ -330,7 +330,7 @@ export const SvgIcon = ({
   if (typeof Icon === "string") {
     return (
       <img
-        {...(restProps as JSX.HTMLAttributes<HTMLImageElement>)}
+        {...(restProps as Omit<HTMLAttributes<HTMLImageElement>, "role">)}
         alt=""
         className={iconClassName}
         data-testid={dataTestId}

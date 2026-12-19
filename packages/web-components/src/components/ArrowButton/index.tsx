@@ -1,5 +1,5 @@
 import { clsx } from "clsx";
-import type { FunctionalComponent, JSX } from "preact";
+import { type FunctionalComponent, type JSX, createElement } from "preact";
 
 import { SvgIcon, allureIcons } from "@/components/SvgIcon";
 
@@ -23,27 +23,26 @@ export const ArrowButton: FunctionalComponent<ArrowButtonProps> = ({
   isOpened,
   buttonSize = "m",
   iconSize = "xs",
-  tag: Tag = "button",
+  tag = "button",
   className,
   icon = allureIcons.lineArrowsChevronDown,
   onClick,
   ...rest
 }) => {
-  return (
-    // @ts-ignore
-    <Tag {...rest} className={clsx(styles["arrow-button"], styles[`arrow-button-${buttonSize}`])} onClick={onClick}>
-      <SvgIcon
-        id={icon}
-        size={iconSize}
-        className={clsx(
-          {
-            [styles["arrow-button-icon--opened"]]: isOpened,
-          },
-          styles["arrow-button-icon"],
-          styles[`icon-size-${iconSize}`],
-          className,
-        )}
-      />
-    </Tag>
+  return createElement(
+    tag,
+    { ...rest, className: clsx(styles["arrow-button"], styles[`arrow-button-${buttonSize}`]), onClick },
+    <SvgIcon
+      id={icon}
+      size={iconSize}
+      className={clsx(
+        {
+          [styles["arrow-button-icon--opened"]]: isOpened,
+        },
+        styles["arrow-button-icon"],
+        styles[`icon-size-${iconSize}`],
+        className,
+      )}
+    />,
   );
 };

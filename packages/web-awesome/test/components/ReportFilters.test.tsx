@@ -1,12 +1,18 @@
 import { fireEvent, render, screen } from "@testing-library/preact";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-const { clearTreeFiltersMock, hasActiveTreeFiltersMock, setTreeFilterMock, treeQuickFiltersMock } = vi.hoisted(() => ({
-  clearTreeFiltersMock: vi.fn(),
-  hasActiveTreeFiltersMock: { value: false },
-  setTreeFilterMock: vi.fn(),
-  treeQuickFiltersMock: { value: [] as unknown[] },
-}));
+const { clearTreeFiltersMock, hasActiveTreeFiltersMock, setTreeFilterMock, treeQuickFiltersMock } = await vi.hoisted(
+  async () => {
+    const { signal } = await import("@preact/signals");
+
+    return {
+      clearTreeFiltersMock: vi.fn(),
+      hasActiveTreeFiltersMock: signal(false),
+      setTreeFilterMock: vi.fn(),
+      treeQuickFiltersMock: signal<{ id: string }[]>([]),
+    };
+  },
+);
 
 vi.mock("@/stores/treeFilters/store", () => ({
   clearTreeFilters: clearTreeFiltersMock,

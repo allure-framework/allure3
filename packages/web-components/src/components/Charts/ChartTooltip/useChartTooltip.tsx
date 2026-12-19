@@ -9,18 +9,18 @@ import { Tooltip } from "../../Tooltip";
 export const useChartTooltip = (
   text: string,
   tooltipText = text,
-  { followPointer = false, boundary }: { followPointer?: boolean; boundary?: RefObject<Element> } = {},
+  { followPointer = false, boundary }: { followPointer?: boolean; boundary?: RefObject<Element | null> } = {},
 ) => {
   const id = useId();
   const [anchor, setAnchor] = useState<Element | null>(null);
   const [open, setOpen] = useState(false);
   const tooltipRef = useRef<HTMLDivElement>(null);
   const pointer = useRef<{ x: number; y: number } | null>(null);
-  const updatePosition = useRef<() => void>();
+  const updatePosition = useRef<() => void>(undefined);
   const focused = useRef(false);
   const hovered = useRef(false);
   const tooltipHovered = useRef(false);
-  const hideTimer = useRef<ReturnType<typeof setTimeout>>();
+  const hideTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const cancelHide = () => clearTimeout(hideTimer.current);
   const hideAfterLeave = () => {
     cancelHide();

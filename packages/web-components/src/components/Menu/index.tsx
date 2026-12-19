@@ -209,7 +209,7 @@ const MenuItem: FunctionalComponent<ItemProps> = (props) => {
     ...rest
   } = props;
   const [isCopied, setIsCopied] = useState(false);
-  const copiedTimer = useRef<number>();
+  const copiedTimer = useRef<number>(undefined);
   const isLink = typeof href === "string";
   const isCopyable = typeof copyValue === "string" && !isLink && typeof onClick !== "function";
 

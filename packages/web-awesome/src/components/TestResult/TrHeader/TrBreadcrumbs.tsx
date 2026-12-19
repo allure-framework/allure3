@@ -106,8 +106,8 @@ const BreadcrumbTitle = ({ text }: { text: string }) => {
 export const TrBreadcrumbs = ({ testResult }: TrBreadcrumbs) => {
   const { t } = useI18n("ui");
   const { ref: navRef, width: navWidth } = useElementWidth<HTMLElement>();
-  const closeTimer = useRef<number>();
-  const setIsMenuOpenedRef = useRef<(isOpened: boolean) => void>();
+  const closeTimer = useRef<number>(undefined);
+  const setIsMenuOpenedRef = useRef<(isOpened: boolean) => void>(undefined);
 
   const clearCloseTimer = () => {
     if (closeTimer.current) {
