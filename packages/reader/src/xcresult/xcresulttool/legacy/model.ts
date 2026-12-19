@@ -34,6 +34,7 @@ export type LegacyDestinationData = {
   name?: string;
   targetDetails?: string;
   hostName?: string;
+  thread?: string;
 };
 
 export type ActivityProcessingResult = {

@@ -222,11 +222,13 @@ export default class LegacyApiParser extends XcresultParser {
 
     const steps = toSortedSteps(activitySteps, failureSteps);
 
+    const durationMs = secondsToMilliseconds(getDouble(duration));
     const testResult: RawTestResult = {
       uuid: randomUUID(),
       fullName,
       name,
-      duration: secondsToMilliseconds(getDouble(duration)),
+      duration: durationMs,
+      ...estimateTestTiming(activitySteps, durationMs),
       labels,
       parameters,
       steps,
@@ -237,6 +239,10 @@ export default class LegacyApiParser extends XcresultParser {
     };
 
     applyApiCalls(testResult, apiCalls);
+    const thread = state.destination?.thread;
+    if (thread && !testResult.labels?.some((label) => label.name === "thread")) {
+      testResult.labels?.push({ name: "thread", value: thread });
+    }
 
     yield* files;
     yield* iterateFailureFiles(failures);
@@ -505,9 +511,50 @@ export default class LegacyApiParser extends XcresultParser {
   };
 }
 
+// A legacy ActionTestSummary has a duration but no test start. Activity bounds can
+// exclude setup or teardown. Only estimate a window that contains all observed steps.
+const estimateTestTiming = (steps: readonly RawStep[], duration: number | undefined) => {
+  if (duration === undefined || !Number.isSafeInteger(duration) || duration < 0) {
+    return;
+  }
+
+  let first = Infinity;
+  let last = -Infinity;
+  let earliestStop = Infinity;
+  const visit = (items: readonly RawStep[]): boolean => {
+    for (const step of items) {
+      if (step.type !== "step") {
+        continue;
+      }
+      const { start, stop } = step;
+      if (start !== undefined && start > 0) {
+        if (stop !== undefined && stop < start) {
+          return false;
+        }
+        first = Math.min(first, start);
+        last = Math.max(last, start);
+      }
+      if (stop !== undefined) {
+        earliestStop = Math.min(earliestStop, stop);
+        last = Math.max(last, stop);
+      }
+      if (step.steps && !visit(step.steps)) {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  if (visit(steps) && first <= earliestStop && Number.isSafeInteger(first + duration) && last <= first + duration) {
+    return { start: first, stop: first + duration };
+  }
+};
+
 const parseActionDiscriminators = (actions: ShallowKnown<XcActionRecord>[]): LegacyActionDiscriminator[] => {
+  // Number targets within this bundle so retries share a lane without exposing device identifiers.
+  const lanes = new Map<string, string>();
   return actions.map(({ runDestination, testPlanName }) => ({
-    destination: parseDestination(runDestination),
+    destination: parseDestination(runDestination, lanes),
     testPlan: getString(testPlanName),
   }));
 };
@@ -524,16 +571,24 @@ const isMultiTarget = (discriminators: LegacyActionDiscriminator[]) =>
 const isMultiTestPlan = (discriminators: LegacyActionDiscriminator[]) =>
   new Set(discriminators.map(({ testPlan }) => testPlan).filter(isDefined)).size > 1;
 
-const parseDestination = (element: Unknown<XcActionRunDestinationRecord>): LegacyDestinationData | undefined => {
+const parseDestination = (
+  element: Unknown<XcActionRunDestinationRecord>,
+  lanes: Map<string, string>,
+): LegacyDestinationData | undefined => {
   if (isObject(element)) {
     const { displayName, targetArchitecture, targetDeviceRecord, localComputerRecord } = element;
     const targetName = getString(displayName);
     const hostName = parseHostName(localComputerRecord);
     const architecture = getString(targetArchitecture);
     const { model, platform, osVersion } = parseTargetDevice(targetDeviceRecord) ?? {};
+    const id = getString(ensureObject(targetDeviceRecord)?.identifier);
+    if (id && !lanes.has(id)) {
+      lanes.set(id, `Device ${lanes.size + 1}`);
+    }
 
     return {
       name: targetName,
+      thread: id ? lanes.get(id) : targetName,
       hostName,
       targetDetails: getTargetDetails({ architecture, model, platform, osVersion }),
     };

@@ -33,6 +33,19 @@ report file's directory; absolute paths are accepted only within that directory.
 the report directory are rejected. Missing or unsafe attachments produce a warning without preventing test import.
 Local file attachments require a filesystem-backed report, not an in-memory XML buffer.
 
+### XCTest
+
+The xcresult reader uses the target device for the Timeline lane unless the test sets a
+`thread` label. Targets with identifiers get numbered lanes within each bundle. Repeated runs on
+the same device share a lane, even if another device has the same name. The identifier is
+not exported. Without one, the reader uses the destination display name if available.
+
+The legacy test summary reports duration without an absolute start. The reader estimates
+the start from the earliest timed activity, including nested activities, and adds the reported
+duration to estimate the end. Setup or teardown outside the recorded activities can shift this
+window. Without a usable start and duration, or when the window contradicts the activity
+timestamps, the reader leaves both boundaries unset.
+
 ## Install
 
 Use your favorite package manager to install the package:
