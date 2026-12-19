@@ -60,6 +60,7 @@ import {
   getStringArray,
   getURL,
   getUnionType,
+  getValue,
 } from "./parsing.js";
 import {
   convertTraceLine,
@@ -86,6 +87,7 @@ import type {
   XcActionTestSummaryIdentifiableObject,
   XcActionsInvocationRecord,
   XcArray,
+  XcDate,
   XcIssueTrackingMetadata,
   XcReference,
   XcSourceCodeContext,
@@ -118,7 +120,7 @@ export default class LegacyApiParser extends XcresultParser {
     const actionDescriminators = parseActionDiscriminators(actions);
     const multiTarget = isMultiTarget(actionDescriminators);
     const multiTestPlan = isMultiTestPlan(actionDescriminators);
-    for (const { actionResult } of actions) {
+    for (const { actionResult, startedTime, endedTime } of actions) {
       const { destination, testPlan } = actionDescriminators.shift()!;
       const testsRef = ensureObject(actionResult)?.testsRef;
       const testPlanRunSummaries = await this.#getById<XcActionTestPlanRunSummaries>(testsRef);
@@ -127,6 +129,8 @@ export default class LegacyApiParser extends XcresultParser {
         for (const { name, tests } of getObjectArray(testableSummaries)) {
           const bundle = getString(name) ?? DEFAULT_BUNDLE_NAME;
           yield* this.#traverseActionTestSummaries(tests, {
+            actionStart: absoluteDate(startedTime),
+            actionEnd: absoluteDate(endedTime),
             bundle,
             suites: [],
             destination,
@@ -207,11 +211,8 @@ export default class LegacyApiParser extends XcresultParser {
     const parameters = getAllTestResultParameters(state, args, repetitionPolicySummary);
     const failures = await this.#processFailures(failureSummaries, expectedFailures);
 
-    const {
-      steps: activitySteps,
-      files,
-      apiCalls,
-    } = await this.#processActivities(failures, getObjectArray(activitySummaries));
+    const activities = getObjectArray(activitySummaries);
+    const { steps: activitySteps, files, apiCalls } = await this.#processActivities(failures, activities);
 
     const {
       message,
@@ -228,7 +229,7 @@ export default class LegacyApiParser extends XcresultParser {
       fullName,
       name,
       duration: durationMs,
-      ...estimateTestTiming(activitySteps, durationMs),
+      ...estimateTestTiming(activities, durationMs, state),
       labels,
       parameters,
       steps,
@@ -511,42 +512,57 @@ export default class LegacyApiParser extends XcresultParser {
   };
 }
 
-// A legacy ActionTestSummary has a duration but no test start. Activity bounds can
-// exclude setup or teardown. Only estimate a window that contains all observed steps.
-const estimateTestTiming = (steps: readonly RawStep[], duration: number | undefined) => {
+// Distinguish missing bounds from invalid ones. Without an offset Date.parse would
+// anchor the test in the report generator's time zone.
+const absoluteDate = (value: Unknown<XcDate>) => {
+  if (value === undefined) {
+    return;
+  }
+  const text = getValue(value);
+  return text && /(?:Z|[+-]\d{2}:?\d{2})$/i.test(text) ? Date.parse(text) : NaN;
+};
+
+// XCTest supplies the duration but activity times may omit setup and teardown.
+// Use the action only as a consistency check, never as the test's own clock.
+const estimateTestTiming = (
+  activities: readonly ShallowKnown<XcActionTestActivitySummary>[],
+  duration: number | undefined,
+  { actionStart = -Infinity, actionEnd = Infinity }: LegacyParsingState,
+) => {
   if (duration === undefined || !Number.isSafeInteger(duration) || duration < 0) {
     return;
   }
 
   let first = Infinity;
   let last = -Infinity;
-  let earliestStop = Infinity;
-  const visit = (items: readonly RawStep[]): boolean => {
-    for (const step of items) {
-      if (step.type !== "step") {
-        continue;
-      }
-      const { start, stop } = step;
-      if (start !== undefined && start > 0) {
-        if (stop !== undefined && stop < start) {
+  let earliestFinish = Infinity;
+  const visit = (items: readonly ShallowKnown<XcActionTestActivitySummary>[]): boolean => {
+    for (const activity of items) {
+      const start = absoluteDate(activity.start);
+      const finish = absoluteDate(activity.finish);
+      if (start !== undefined) {
+        if (start <= 0 || (finish !== undefined && finish < start)) {
           return false;
         }
         first = Math.min(first, start);
         last = Math.max(last, start);
       }
-      if (stop !== undefined) {
-        earliestStop = Math.min(earliestStop, stop);
-        last = Math.max(last, stop);
+      if (finish !== undefined) {
+        earliestFinish = Math.min(earliestFinish, finish);
+        last = Math.max(last, finish);
       }
-      if (step.steps && !visit(step.steps)) {
+      if (activity.subactivities && !visit(getObjectArray(activity.subactivities))) {
         return false;
       }
     }
     return true;
   };
 
-  if (visit(steps) && first <= earliestStop && Number.isSafeInteger(first + duration) && last <= first + duration) {
-    return { start: first, stop: first + duration };
+  if (visit(activities) && first >= actionStart && first <= earliestFinish) {
+    const stop = first + duration;
+    if (Number.isSafeInteger(stop) && last <= stop && stop <= actionEnd) {
+      return { start: first, stop };
+    }
   }
 };
 
@@ -582,13 +598,14 @@ const parseDestination = (
     const architecture = getString(targetArchitecture);
     const { model, platform, osVersion } = parseTargetDevice(targetDeviceRecord) ?? {};
     const id = getString(ensureObject(targetDeviceRecord)?.identifier);
-    if (id && !lanes.has(id)) {
-      lanes.set(id, `Device ${lanes.size + 1}`);
+    const key = id ? `id:${id}` : targetName && `name:${targetName}`;
+    if (key && !lanes.has(key)) {
+      lanes.set(key, `Device ${lanes.size + 1}`);
     }
 
     return {
       name: targetName,
-      thread: id ? lanes.get(id) : targetName,
+      thread: key ? lanes.get(key) : undefined,
       hostName,
       targetDetails: getTargetDetails({ architecture, model, platform, osVersion }),
     };

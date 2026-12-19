@@ -51,6 +51,8 @@ export type Suite = {
 };
 
 export type LegacyParsingState = {
+  actionStart?: number;
+  actionEnd?: number;
   bundle?: string;
   suites: Suite[];
   destination?: LegacyDestinationData;

@@ -36,15 +36,15 @@ Local file attachments require a filesystem-backed report, not an in-memory XML 
 ### XCTest
 
 The xcresult reader uses the target device for the Timeline lane unless the test sets a
-`thread` label. Targets with identifiers get numbered lanes within each bundle. Repeated runs on
+`thread` label. Targets get numbered lanes within each bundle. Repeated runs on
 the same device share a lane, even if another device has the same name. The identifier is
-not exported. Without one, the reader uses the destination display name if available.
+not exported. Without one, targets with the same destination display name share a lane.
 
 The legacy test summary reports duration without an absolute start. The reader estimates
 the start from the earliest timed activity, including nested activities, and adds the reported
 duration to estimate the end. Setup or teardown outside the recorded activities can shift this
-window. Without a usable start and duration, or when the window contradicts the activity
-timestamps, the reader leaves both boundaries unset.
+window. Without a time zone or usable duration, or if the estimate falls outside the action
+or conflicts with an activity timestamp, the reader leaves both boundaries unset.
 
 ## Install
 
