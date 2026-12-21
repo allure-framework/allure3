@@ -54,27 +54,46 @@ const removeInitialLoader = () => {
   document.getElementById("allure-app-loader")?.remove();
 };
 
-window.__allureLiveReload = async (reportUuid) => {
-  const testResultId = currentTrId.value;
+const getEnvironmentIds = () =>
+  environmentsStore
+    .peek()
+    .data.map(({ id }) => id)
+    .filter(Boolean);
 
-  // Only updates to the same run can reuse the document's options and assets.
-  if (
-    !reportUuid ||
-    reportUuid !== getReportOptions<ReportOptions>()?.reportUuid ||
-    !isTestResultRoute.value ||
-    !testResultId
-  ) {
-    window.location.reload();
-    return;
-  }
+const refreshEnvironmentData = async () => {
+  // The updated list can also change the current selection.
+  await fetchEnvironments();
+
+  const env = currentEnvironment.value;
+  const environmentIds = getEnvironmentIds();
 
   await Promise.all([
-    fetchTestResult(testResultId, { force: true }),
-    fetchTestResultNav(currentEnvironment.value),
-    fetchEnvTreesData([currentEnvironment.value], { force: true }),
-    fetchCategoriesData(currentEnvironment.value, { force: true }),
-    fetchResolutionCategoriesData(currentEnvironment.value, { force: true }),
+    fetchTestResultNav(env),
+    fetchEnvTreesData(env ? [env] : environmentIds, { force: true }),
+    fetchEnvStats(environmentIds, { force: true }),
+    fetchPieChartData(env),
+    fetchCategoriesData(env, { force: true }),
+    fetchResolutionCategoriesData(env, { force: true }),
   ]);
+};
+
+let initialLoad: Promise<void> | undefined;
+
+window.__allureLiveReload = async (reportUuid) => {
+  // Only updates to the same run can reuse the document's options and assets.
+  if (reportUuid && reportUuid === getReportOptions<ReportOptions>()?.reportUuid) {
+    // A slow initial response must not overwrite the next live update.
+    await initialLoad;
+
+    const testResultId = currentTrId.value;
+
+    if (isTestResultRoute.value && testResultId) {
+      await Promise.all([fetchTestResult(testResultId, { force: true }), fetchReportStats(), refreshEnvironmentData()]);
+      return;
+    }
+  }
+
+  window.location.reload();
 };
 
 const App = () => {
@@ -109,15 +128,10 @@ const App = () => {
       await waitForI18next;
       await Promise.all(fns.map((fn) => fn(currentEnvironment.value)));
 
-      const environmentIds = environmentsStore.value.data.map(({ id }) => id).filter((id): id is string => !!id);
+      const environmentIds = getEnvironmentIds();
 
-      if (currentEnvironment.value) {
-        await fetchEnvTreesData([currentEnvironment.value]);
-        await fetchEnvStats(environmentIds);
-      } else {
-        await fetchEnvTreesData(environmentIds);
-        await fetchEnvStats(environmentIds);
-      }
+      await fetchEnvTreesData(currentEnvironment.value ? [currentEnvironment.value] : environmentIds);
+      await fetchEnvStats(environmentIds);
     } finally {
       // Choose the initial route before mounting any report view.
       resolveReportLanding();
@@ -129,7 +143,7 @@ const App = () => {
     // Hand control over to the app-level Loader immediately: if prefetchData never
     // settles (hangs rather than rejects), the fixed HTML loader must not stay on top forever.
     removeInitialLoader();
-    prefetchData();
+    initialLoad = prefetchData();
   }, []);
 
   useSignalEffect(() => {
@@ -144,7 +158,7 @@ const App = () => {
     fetchResolutionCategoriesData(envId);
 
     if (!envId) {
-      fetchEnvTreesData(environmentsStore.peek().data.map(({ id }) => id));
+      fetchEnvTreesData(getEnvironmentIds());
       return;
     }
 

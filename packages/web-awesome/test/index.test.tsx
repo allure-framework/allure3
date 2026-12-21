@@ -192,18 +192,62 @@ describe("App", () => {
     expect(fetchEnvStatsMock).not.toHaveBeenCalled();
   });
 
-  it("should force-refresh the open result, tree and category widgets on live reload", async () => {
+  const openResult = async (environment: string) => {
     const { navigateToPlainTestResult } = await import("@/stores/router");
 
-    await selectEnvironment("env-1");
+    await selectEnvironment(environment);
 
     await act(async () => {
       navigateToPlainTestResult({ testResultId: "tr-1" });
     });
     vi.clearAllMocks();
+  };
+
+  it.each(["report-2", undefined])("should reload the open result for report UUID %s", async (uuid) => {
+    await openResult("env-1");
+
+    const originalWindow = window;
+    const reload = vi.fn();
+
+    vi.stubGlobal("window", { location: { reload } });
+    try {
+      await originalWindow.__allureLiveReload?.(uuid);
+      expect(reload).toHaveBeenCalledTimes(1);
+      expect(fetchTestResultMock).not.toHaveBeenCalled();
+    } finally {
+      vi.stubGlobal("window", originalWindow);
+    }
+  });
+
+  it("should reload trees and totals for the environments in the updated report", async () => {
+    await openResult("");
+
+    const previous = environmentsStore.value;
+
+    fetchEnvironmentsMock.mockImplementationOnce(async () => {
+      await Promise.resolve();
+      environmentsStore.value = { ...previous, data: [{ id: "env-new", name: "New" }] };
+    });
+    try {
+      await window.__allureLiveReload?.("report-1");
+      expect(fetchReportStatsMock).toHaveBeenCalledTimes(1);
+      expect(fetchEnvStatsMock).toHaveBeenCalledWith(["env-new"], { force: true });
+      expect(fetchEnvTreesDataMock).toHaveBeenCalledWith(["env-new"], { force: true });
+      expect(fetchPieChartDataMock).toHaveBeenCalledWith("");
+    } finally {
+      environmentsStore.value = previous;
+    }
+  });
+
+  it("should force-refresh the open result, tree and widgets for the selected environment", async () => {
+    await openResult("env-1");
 
     await window.__allureLiveReload?.("report-1");
 
+    expect(fetchReportStatsMock).toHaveBeenCalledTimes(1);
+    expect(fetchEnvironmentsMock).toHaveBeenCalledTimes(1);
+    expect(fetchEnvStatsMock).toHaveBeenCalledWith(["env-1", "env-2"], { force: true });
+    expect(fetchPieChartDataMock).toHaveBeenCalledWith("env-1");
     expect(fetchTestResultMock).toHaveBeenCalledWith("tr-1", { force: true });
     expect(fetchTestResultNavMock).toHaveBeenCalledWith("env-1");
     expect(fetchEnvTreesDataMock).toHaveBeenCalledWith(["env-1"], { force: true });

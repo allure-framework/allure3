@@ -15,7 +15,8 @@ vi.mock("@allurereport/web-commons", async () => {
   };
 });
 
-import { fetchTestResult, testResultStore } from "@/stores/testResults";
+import { navigateToPlainTestResult, navigateToResultsRoot } from "@/stores/router";
+import { fetchTestResult, fetchTestResultNav, testResultNavStore, testResultStore } from "@/stores/testResults";
 
 const testResult = (id: string) =>
   ({
@@ -66,4 +67,65 @@ describe("fetchTestResult", () => {
     expect(testResultStore.value.loading).toBe(false);
     expect(testResultStore.value.data?.["tr-1"].id).toBe("new");
   });
+
+  it("keeps the refreshed result when the initial request fails late", async () => {
+    const old = Promise.withResolvers<ReportTestResult>();
+
+    fetchReportJsonDataMock.mockReturnValueOnce(old.promise).mockResolvedValueOnce(testResult("new"));
+
+    const pending = fetchTestResult("tr-1");
+
+    await fetchTestResult("tr-1", { force: true });
+    old.reject(new Error("not found"));
+    await pending;
+
+    expect(testResultStore.value.error).toBeUndefined();
+    expect(testResultStore.value.data?.["tr-1"].id).toBe("new");
+  });
+
+  it("does not show a late error over a different open result", async ({ onTestFinished }) => {
+    const old = Promise.withResolvers<ReportTestResult>();
+
+    onTestFinished(() => navigateToResultsRoot());
+    fetchReportJsonDataMock.mockReturnValueOnce(old.promise).mockResolvedValueOnce(testResult("new"));
+    navigateToPlainTestResult({ testResultId: "old" });
+
+    const pending = fetchTestResult("old", { force: true });
+
+    navigateToPlainTestResult({ testResultId: "new" });
+    await fetchTestResult("new");
+    old.reject(new Error("not found"));
+    await pending;
+
+    expect(testResultStore.value.error).toBeUndefined();
+    expect(testResultStore.value.data?.new.id).toBe("new");
+  });
+
+  it("keeps results loaded in parallel for different environments", async () => {
+    const first = Promise.withResolvers<ReportTestResult>();
+
+    fetchReportJsonDataMock.mockReturnValueOnce(first.promise).mockResolvedValueOnce(testResult("second"));
+
+    const pending = fetchTestResult("first");
+
+    await fetchTestResult("second");
+    first.resolve(testResult("first"));
+    await pending;
+
+    expect(testResultStore.value.data).toEqual({ first: testResult("first"), second: testResult("second") });
+  });
+});
+
+it("keeps navigation for the updated report when the empty list arrives late", async () => {
+  const old = Promise.withResolvers<string[]>();
+
+  fetchReportJsonDataMock.mockReturnValueOnce(old.promise).mockResolvedValueOnce(["tr-1"]);
+
+  const pending = fetchTestResultNav();
+
+  await fetchTestResultNav();
+  old.resolve([]);
+  await pending;
+
+  expect(testResultNavStore.value.data).toEqual(["tr-1"]);
 });

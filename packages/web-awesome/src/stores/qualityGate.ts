@@ -19,8 +19,13 @@ export const showQualityGateTab = computed(
 
 export const currentQualityGateResults = computed(() => {
   const results = qualityGateStore.value.data ?? {};
+  const env = currentEnvironment.value;
 
-  return currentEnvironment.value ? (results[currentEnvironment.value] ?? []) : Object.values(results).flat();
+  if (!env) {
+    return Object.values(results).flat();
+  }
+
+  return Object.hasOwn(results, env) ? results[env] : [];
 });
 
 export const fetchQualityGateResults = async () => {
