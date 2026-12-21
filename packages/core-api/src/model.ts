@@ -145,12 +145,12 @@ export interface TestResult {
   titlePath?: string[];
 }
 
-export interface TestEnvGroup {
-  id: string;
-  name: string;
-  fullName?: string;
-  status: TestStatus;
+export interface TestEnvGroupData {
   testResultsByEnv: Record<string, string>;
+}
+
+export interface TestEnvGroup extends TestEnvGroupData {
+  id: string;
 }
 
 export interface TestFixtureResult {

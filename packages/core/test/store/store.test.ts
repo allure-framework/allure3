@@ -11,6 +11,7 @@ import {
   type HistoryDataPoint,
   type HistoryTestResult,
   fallbackTestCaseIdLabelName,
+  getRealEnvsCount,
 } from "@allurereport/core-api";
 import { type AllureStoreDump, md5 } from "@allurereport/plugin-api";
 import type { RawFixtureResult, RawGlobals, RawTestAttachment, RawTestResult } from "@allurereport/reader-api";
@@ -3521,6 +3522,21 @@ describe("environments", () => {
       expect((await store.testResultsByEnvironmentId("beta")).map(({ name }) => name)).toEqual(["b"]);
     });
 
+    it("keeps environment IDs that collide with object prototype keys in the serialized group", async () => {
+      const store = new DefaultAllureStore({ dynamicEnvironments: hostResolver });
+
+      await store.visitTestResult({ ...raw("login"), uuid: "first" }, { readerId });
+      await store.visitTestResult({ ...raw("login", "__proto__"), uuid: "second" }, { readerId });
+
+      const [group] = await store.allTestEnvGroups();
+
+      expect(JSON.parse(JSON.stringify(group.testResultsByEnv))).toEqual({
+        default: md5("first"),
+        ["__proto__"]: md5("second"),
+      });
+      expect(getRealEnvsCount(group)).toBe(2);
+    });
+
     it("should use the display name returned by the resolver", async () => {
       const store = new DefaultAllureStore({
         dynamicEnvironments: ({ labels }) => {
@@ -3933,22 +3949,21 @@ describe("environments", () => {
     await store.visitTestResult(rawTr1, { readerId });
     await store.visitTestResult(rawTr2, { readerId });
     await store.visitTestResult(rawTr3, { readerId });
+    await store.visitTestResult({ name: "without a test case ID or full name" }, { readerId });
 
     const [tr1, tr2, tr3] = await store.allTestResults({ includeRetries: true });
     const result = await store.allTestEnvGroups();
 
     expect(result).toHaveLength(2);
-    expect(result[0]).toMatchObject({
-      name: "test result 1",
-      status: "failed",
+    expect(result[0]).toEqual({
+      id: calculateRetryHash({ testCaseHash: tr1.testCaseHash, parametersHash: tr1.parametersHash }),
       testResultsByEnv: {
         foo: tr1.id,
         default: tr2.id,
       },
     });
-    expect(result[1]).toMatchObject({
-      name: "test result 2",
-      status: "passed",
+    expect(result[1]).toEqual({
+      id: calculateRetryHash({ testCaseHash: tr3.testCaseHash, parametersHash: tr3.parametersHash }),
       testResultsByEnv: {
         default: tr3.id,
       },

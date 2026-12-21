@@ -1028,11 +1028,9 @@ describe("plugin", () => {
       output: "/tmp/out",
     });
 
-    it("should write test environment groups to report data files", async () => {
+    it.each([false, true])("writes compact environment groups (singleFile=%s)", async (singleFile) => {
       const group: TestEnvGroup = {
         id: "login",
-        name: "logs in",
-        status: "passed",
         testResultsByEnv: { staging: "tr-staging" },
       };
       const store: AllureStore = {
@@ -1046,13 +1044,17 @@ describe("plugin", () => {
           return path;
         }),
       });
-      const plugin = new AwesomePlugin({ charts: [], singleFile: false });
+      const plugin = new AwesomePlugin({ charts: [], singleFile });
 
       await plugin.start(context);
       await plugin.done(context, store);
 
-      const file = files.get("data/test-env-groups/login.json");
-      expect(file && JSON.parse(file.toString("utf8"))).toEqual(group);
+      const path = "data/test-env-groups/login.json";
+      const data = singleFile
+        ? decodeEmbeddedJson(extractEmbeddedData(files.get("index.html")!.toString("utf8"))[path])
+        : JSON.parse(files.get(path)!.toString("utf8"));
+
+      expect(data).toEqual({ testResultsByEnv: group.testResultsByEnv });
     });
 
     /** Extract the allureReportData entries embedded in index.html. */

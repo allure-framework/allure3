@@ -1,6 +1,6 @@
 import {
   type EnvironmentIdentity,
-  type TestEnvGroup,
+  type TestEnvGroupData,
   type TestResult,
   calculateRetryHash,
 } from "@allurereport/core-api";
@@ -25,7 +25,9 @@ export const environmentsStore = signal<StoreSignalState<EnvironmentIdentity[]> 
 });
 
 export const testEnvGroupsStore = signal<
-  StoreSignalState<Record<string, TestEnvGroup | undefined>> & { data: Record<string, TestEnvGroup | undefined> }
+  StoreSignalState<Record<string, TestEnvGroupData | undefined>> & {
+    data: Record<string, TestEnvGroupData | undefined>;
+  }
 >({
   loading: false,
   error: undefined,
@@ -93,7 +95,7 @@ export const fetchTestEnvGroup = async (id: string) => {
   };
 
   try {
-    const res = await fetchReportJsonData<TestEnvGroup | undefined>(`data/test-env-groups/${id}.json`);
+    const res = await fetchReportJsonData<TestEnvGroupData | undefined>(`data/test-env-groups/${id}.json`);
 
     testEnvGroupsStore.value = {
       data: {

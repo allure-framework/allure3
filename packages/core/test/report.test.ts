@@ -1159,6 +1159,45 @@ describe("report", () => {
     expect(readFiles).toEqual(["result.json"]);
   });
 
+  it("links only included results to their environments in a filtered Awesome report", async ({ onTestFinished }) => {
+    const output = await mkdtemp(join(tmpdir(), "allure3-filtered-groups-"));
+
+    onTestFinished(() => rm(output, { recursive: true, force: true }));
+
+    const config = await resolveConfig({ output, plugins: {}, dynamicEnvironments: { label: "browser" } });
+    const plugin = new AwesomePlugin({ filter: (tr) => tr.status === "passed" });
+    const report = new AllureReport({ ...config, plugins: [{ id: "awesome", enabled: true, options: {}, plugin }] });
+
+    await report.start();
+    for (const [uuid, status, browser, start] of [
+      ["first", "passed", "Chrome", 1],
+      ["visible", "passed", "Chrome", 2],
+      ["hidden-retry", "failed", "Chrome", 3],
+      ["hidden-environment", "failed", "Firefox", 4],
+    ] as const) {
+      const raw = {
+        uuid,
+        name: "Login",
+        fullName: "suite.Login",
+        status,
+        start,
+        labels: [{ name: "browser", value: browser }],
+      };
+
+      await report.readResult(new BufferResultFile(Buffer.from(JSON.stringify(raw)), `${uuid}-result.json`));
+    }
+    await report.done();
+
+    const file = join(output, "data", "test-env-groups", `${md5("suite.Login")}.${md5("")}.json`);
+    const { testResultsByEnv } = JSON.parse(await readFile(file, "utf8"));
+
+    expect(testResultsByEnv).toEqual({ Chrome: md5("visible") });
+
+    const card = join(output, "data", "test-results", `${testResultsByEnv.Chrome}.json`);
+
+    expect(JSON.parse(await readFile(card, "utf8")).id).toBe(md5("visible"));
+  });
+
   it("should generate awesome metrics widget from performance result files", async () => {
     const output = await mkdtemp(join(tmpdir(), "allure3-perf-awesome-"));
     const resultsDir = await mkdtemp(join(tmpdir(), "allure3-perf-results-"));

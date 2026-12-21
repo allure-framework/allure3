@@ -38,7 +38,6 @@ import {
   compareBy,
   createDictionary,
   fallbackTestCaseIdLabelName,
-  getWorstStatus,
   createHistoryTestResultLookup,
   hasRetriesStatusChange,
   normalizeHistoryDataPoint,
@@ -1765,50 +1764,30 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
     return options.includeRetries ? [...trs] : trs.filter((tr) => !tr.isRetry);
   }
 
-  async allTestEnvGroups() {
-    const trByEnvironmentNeutralRetryHash: Record<string, TestResult[]> = {};
+  async allTestEnvGroups(testResults: Iterable<TestResult> = this.#testResults.values()) {
+    const groups = new Map<string, TestEnvGroup>();
 
-    for (const [, tr] of this.#testResults) {
-      const environmentNeutralRetryHash = calculateRetryHash({
-        testCaseHash: tr?.testCaseHash,
-        parametersHash: tr?.parametersHash,
+    for (const tr of testResults) {
+      const id = calculateRetryHash({
+        testCaseHash: tr.testCaseHash,
+        parametersHash: tr.parametersHash,
       });
 
-      if (!environmentNeutralRetryHash) {
+      if (!id) {
         continue;
       }
 
-      if (trByEnvironmentNeutralRetryHash[environmentNeutralRetryHash]) {
-        trByEnvironmentNeutralRetryHash[environmentNeutralRetryHash].push(tr);
-      } else {
-        trByEnvironmentNeutralRetryHash[environmentNeutralRetryHash] = [tr];
+      let group = groups.get(id);
+      if (!group) {
+        group = { id, testResultsByEnv: createDictionary<string>() };
+        groups.set(id, group);
       }
+
+      const env = this.#environmentIdByTestResult(tr) ?? DEFAULT_ENVIRONMENT;
+      group.testResultsByEnv[env] = tr.id;
     }
 
-    return Object.entries(trByEnvironmentNeutralRetryHash).reduce((acc, [environmentNeutralRetryHash, trs]) => {
-      if (trs.length === 0) {
-        return acc;
-      }
-
-      const { fullName, name } = trs[0];
-      const envGroup: TestEnvGroup = {
-        id: environmentNeutralRetryHash,
-        fullName,
-        name,
-        status: getWorstStatus(trs.map(({ status }) => status)) ?? "passed",
-        testResultsByEnv: {},
-      };
-
-      trs.forEach((tr) => {
-        const env = this.#environmentIdByTestResult(tr) ?? DEFAULT_ENVIRONMENT;
-
-        envGroup.testResultsByEnv[env] = tr.id;
-      });
-
-      acc.push(envGroup);
-
-      return acc;
-    }, [] as TestEnvGroup[]);
+    return Array.from(groups.values());
   }
 
   // variables

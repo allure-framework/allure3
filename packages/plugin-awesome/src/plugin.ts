@@ -179,7 +179,7 @@ export class AwesomePlugin implements Plugin {
         runSummary: getRunSummary(testResults),
         statistics: await store.testsStatistic(filter),
         environments: await store.allEnvironmentIdentities(),
-        allTestEnvGroups: await store.allTestEnvGroups(),
+        allTestEnvGroups: await store.allTestEnvGroups(testResults),
         globalAttachments: await store.allGlobalAttachments(),
         globalAttachmentsByEnv: await store.allGlobalAttachmentsByEnv(),
         globalExitCode: await store.globalExitCode(),
