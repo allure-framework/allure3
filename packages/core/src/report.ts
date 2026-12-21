@@ -1388,7 +1388,7 @@ export class AllureReport {
       failedPlugins.forEach((id) => this.#failedGenerationPlugins.add(id));
       this.#finishGeneratePerfSpan();
 
-      const ciContext = createReportCiContext(this.#ci);
+      const ciContext = this.#dump ? undefined : createReportCiContext(this.#ci);
 
       await this.#eachPlugin(false, async (plugin, context) => {
         const summary = await plugin?.info?.(context, this.#store);

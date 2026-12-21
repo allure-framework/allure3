@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { setTimeout } from "node:timers/promises";
 
-import { detect } from "@allurereport/ci";
+import { createReportCiContext, detect } from "@allurereport/ci";
 import type { TestError, TestResult } from "@allurereport/core-api";
 import { type ExitCode, type Plugin, PluginFatalError, type QualityGateRule, md5 } from "@allurereport/plugin-api";
 import AwesomePlugin from "@allurereport/plugin-awesome";
@@ -51,13 +51,17 @@ vi.mock("@allurereport/service", async (importOriginal) => {
     AllureTestOpsClient: utils.AllureTestOpsClientMock,
   };
 });
-vi.mock("@allurereport/ci", async (importOriginal) => ({
-  ...(await importOriginal()),
-  detect: vi.fn().mockReturnValue({
-    repoName: "allure3",
-    jobRunBranch: "main",
-  }),
-}));
+vi.mock("@allurereport/ci", async (importOriginal) => {
+  const ci = await importOriginal<typeof import("@allurereport/ci")>();
+  return {
+    ...ci,
+    createReportCiContext: vi.fn(ci.createReportCiContext),
+    detect: vi.fn().mockReturnValue({
+      repoName: "allure3",
+      jobRunBranch: "main",
+    }),
+  };
+});
 const createPlugin = (id: string, enabled: boolean = true, options: Record<string, any> = {}) => {
   const plugin: Mocked<Required<Plugin>> = {
     start: vi.fn<Required<Plugin>["start"]>(),
@@ -537,6 +541,7 @@ describe("report", () => {
         expect(store).toBe(report.store);
       }
       expect(names).toEqual(["collected"]);
+      expect(createReportCiContext).not.toHaveBeenCalled();
       expect(AllureServiceClientMock.prototype.createReport).not.toHaveBeenCalled();
       expect(appendHistory).not.toHaveBeenCalled();
       expect(await readdir(output)).toEqual(["a"]);

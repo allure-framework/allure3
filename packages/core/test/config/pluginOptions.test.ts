@@ -114,7 +114,11 @@ describe("TestOps configuration", () => {
     const config = await resolveConfig({
       testops: { enabled: false },
       plugins: {
-        testops: ignored,
+        testops: {
+          get enabled(): never {
+            throw new Error("unexpected legacy activation check");
+          },
+        },
         second: { ...ignored, import: "@allurereport/plugin-testops" },
         third: { ...ignored, import: "@allurereport/core/testops" },
         absolute: { ...ignored, import: createRequire(import.meta.url).resolve("@allurereport/plugin-testops") },

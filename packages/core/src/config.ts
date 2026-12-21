@@ -43,7 +43,7 @@ export interface ConfigOverride {
   cwd?: string;
   name?: Config["name"];
   output?: Config["output"];
-  dump?: Config["dump"];
+  dump?: Config["dump"] | false;
   open?: Config["open"];
   port?: Config["port"];
   host?: Config["host"];
@@ -381,7 +381,7 @@ export const resolveConfig = async (config: Config, override: ConfigOverride = {
   const historyPath = override.historyPath ?? config.historyPath;
   const historyBaseUrl = override.historyBaseUrl ?? config.historyBaseUrl;
   const historyLimit = override.historyLimit ?? config.historyLimit;
-  const dump = override.dump ?? config.dump;
+  const dump = override.dump === false ? undefined : (override.dump ?? config.dump);
   const appendHistory = config.appendHistory ?? true;
   const configuredKnownIssuesPath = override.resolutions?.knownIssuesPath ?? config.resolutions?.knownIssuesPath;
   const knownIssuesPathInput =
@@ -597,8 +597,8 @@ const resolvePlugins = async (
   let hasAgent = false;
 
   const addPlugin = async (id: string, pluginConfig: PluginDescriptor, native?: PluginConstructor) => {
-    const descriptor = { import: pluginConfig.import, enabled: pluginConfig.enabled };
-    const pluginImport = descriptor.import ?? id;
+    const { import: configuredImport } = pluginConfig;
+    const pluginImport = configuredImport ?? id;
     const knownTestOps = testOpsImports.has(pluginImport);
 
     if (!native && nativePlugin && knownTestOps) {
@@ -606,6 +606,7 @@ const resolvePlugins = async (
     }
 
     const pluginId = getPluginId(id);
+    const descriptor = { import: configuredImport, enabled: pluginConfig.enabled };
 
     for (const path of findUnsupportedExpressions(descriptor, () => false, ["plugins", id])) {
       warnUnsupportedExpression(path);
