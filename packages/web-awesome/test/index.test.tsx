@@ -150,6 +150,7 @@ describe("App", () => {
       ],
     };
 
+    vi.stubGlobal("allureReportOptions", { reportUuid: "report-1" });
     await import("@/index");
 
     await waitFor(() => {
@@ -201,7 +202,7 @@ describe("App", () => {
     });
     vi.clearAllMocks();
 
-    await window.__allureLiveReload?.();
+    await window.__allureLiveReload?.("report-1");
 
     expect(fetchTestResultMock).toHaveBeenCalledWith("tr-1", { force: true });
     expect(fetchTestResultNavMock).toHaveBeenCalledWith("env-1");

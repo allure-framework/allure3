@@ -1,5 +1,5 @@
 import "preact/debug";
-import { ensureReportDataReady, testPlatform } from "@allurereport/web-commons";
+import { ensureReportDataReady, getReportOptions, testPlatform } from "@allurereport/web-commons";
 import { Spinner, SvgIcon, allureIcons } from "@allurereport/web-components/core";
 
 import "@allurereport/web-components/index.css";
@@ -7,6 +7,7 @@ import { computed, effect, useSignalEffect } from "@preact/signals";
 import clsx from "clsx";
 import { render } from "preact";
 import { useEffect, useLayoutEffect, useState } from "preact/hooks";
+import type { ReportOptions } from "types";
 
 import "@/assets/scss/index.scss";
 import { Footer } from "@/components/Footer";
@@ -53,10 +54,16 @@ const removeInitialLoader = () => {
   document.getElementById("allure-app-loader")?.remove();
 };
 
-window.__allureLiveReload = async () => {
+window.__allureLiveReload = async (reportUuid) => {
   const testResultId = currentTrId.value;
 
-  if (!isTestResultRoute.value || !testResultId) {
+  // Only updates to the same run can reuse the document's options and assets.
+  if (
+    !reportUuid ||
+    reportUuid !== getReportOptions<ReportOptions>()?.reportUuid ||
+    !isTestResultRoute.value ||
+    !testResultId
+  ) {
     window.location.reload();
     return;
   }

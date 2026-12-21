@@ -7,6 +7,7 @@ import { AllureReport, FileSystemReportFiles } from "@allurereport/core";
 import { readReportStaticAssets, selectReportStaticFiles } from "@allurereport/plugin-api/static-assets";
 import AwesomePlugin from "@allurereport/plugin-awesome";
 import DashboardPlugin from "@allurereport/plugin-dashboard";
+import { serve } from "@allurereport/static-server";
 import { expect, test } from "@playwright/test";
 import { attachment, feature, label } from "allure-js-commons";
 
@@ -155,65 +156,72 @@ for (const frontend of ["awesome", "dashboard"] as const) {
   });
 }
 
-test("directory live keeps a viewer for an attachment arriving on an already opened test page", async ({ page }) => {
-  const root = await mkdtemp(join(tmpdir(), "directory-live-assets-"));
-  const output = join(root, "report"),
-    results = join(root, "results");
-  await mkdir(results);
-  const resultPath = join(results, "test-result.json");
-  const result = { uuid: "test", name: "Live attachments", fullName: "live-attachments", status: "passed" };
-  await writeFile(resultPath, JSON.stringify(result));
-  const generation = new AllureReport({
-    name: "Allure Report",
-    open: false,
-    port: undefined,
-    realTime: true,
-    output,
-    reportFiles: new FileSystemReportFiles(output),
-    appendHistory: false,
-    plugins: [{ id: "awesome", enabled: true, options: {}, plugin: new AwesomePlugin({ charts: [] }) }],
-  });
-  let server: Awaited<ReturnType<typeof serveReport>> | undefined;
-  try {
-    await generation.start();
-    await generation.readDirectory(results);
-    await expect(async () => {
-      // Real-time generation writes an empty report before publishing the first result.
-      const tree = JSON.parse(await readFile(join(output, "awesome/widgets/default/tree.json"), "utf8"));
-      expect(Object.values(tree.leavesById)).toContainEqual(expect.objectContaining({ name: result.name }));
-    }).toPass();
-    server = await serveReport(join(output, "awesome"));
-    await page.goto(server.url);
-    await page.getByText("Live attachments", { exact: true }).click();
-    await writeFile(join(results, "late.mmd"), "sequenceDiagram\nClient->>Server: late directory viewer");
-    await writeFile(
-      resultPath,
-      JSON.stringify({
-        ...result,
-        attachments: [{ name: "Late diagram", source: "late.mmd", type: "application/vnd.allure.diagrams.mermaid" }],
-      }),
-    );
-    await generation.readDirectory(results);
-    await expect(async () => {
-      // Uses the same data-only hook as Awesome's live reload on a test page; does not reload the document.
-      await page.evaluate(() =>
-        (window as Window & { __allureLiveReload?: () => Promise<void> }).__allureLiveReload?.(),
+for (const singleFile of [false, true]) {
+  test(`live keeps a viewer for an attachment arriving on an open test page (singleFile=${singleFile})`, async ({
+    page,
+  }) => {
+    const root = await mkdtemp(join(tmpdir(), "directory-live-assets-"));
+    const output = join(root, "report"),
+      results = join(root, "results");
+    await mkdir(results);
+    const resultPath = join(results, "test-result.json");
+    const result = { uuid: "test", name: "Live attachments", fullName: "live-attachments", status: "passed" };
+    await writeFile(resultPath, JSON.stringify(result));
+    const server = await serve({ servePath: join(output, "awesome") });
+    const generation = new AllureReport({
+      name: "Allure Report",
+      open: false,
+      port: undefined,
+      realTime: true,
+      output,
+      reportFiles: new FileSystemReportFiles(output),
+      appendHistory: false,
+      plugins: [
+        { id: "awesome", enabled: true, options: {}, plugin: new AwesomePlugin({ charts: [], singleFile }) },
+        {
+          id: "reload",
+          enabled: true,
+          options: {},
+          plugin: {
+            update: ({ reportUuid }) => server.reload({ reportUuid }),
+          },
+        },
+      ],
+    });
+    try {
+      await generation.start();
+      await page.goto(server.url);
+      await generation.readDirectory(results);
+      await page.getByText("Live attachments", { exact: true }).click();
+      await page.evaluate(() => {
+        document.body.dataset.liveReport = "initial";
+      });
+      await writeFile(join(results, "late.mmd"), "sequenceDiagram\nClient->>Server: late directory viewer");
+      await writeFile(
+        resultPath,
+        JSON.stringify({
+          ...result,
+          attachments: [{ name: "Late diagram", source: "late.mmd", type: "application/vnd.allure.diagrams.mermaid" }],
+        }),
       );
+      await generation.readDirectory(results);
       await expect(page.getByText("Late diagram", { exact: true })).toBeVisible();
-    }).toPass();
-    await new TestResultPage(page).toggleAttachmentByTitle("Late diagram");
-    await expect(page.getByTestId("mermaid-attachment-preview")).toContainText("late directory viewer");
-    const archive = await readReportStaticAssets(
-      new URL("../../../plugin-awesome/dist/static/report.tar", import.meta.url),
-    );
-    const files = await readdir(join(output, "awesome"));
-    expect(files.filter((name) => archive.files.has(name)).sort()).toEqual([...archive.files.keys()].sort());
-  } finally {
-    await server?.shutdown();
-    await generation.done();
-    await rm(root, { recursive: true, force: true });
-  }
-});
+      if (!singleFile) await expect(page.locator("body")).toHaveAttribute("data-live-report", "initial");
+      await new TestResultPage(page).toggleAttachmentByTitle("Late diagram");
+      await expect(page.getByTestId("mermaid-attachment-preview")).toContainText("late directory viewer");
+      if (singleFile) return;
+      const archive = await readReportStaticAssets(
+        new URL("../../../plugin-awesome/dist/static/report.tar", import.meta.url),
+      );
+      const files = await readdir(join(output, "awesome"));
+      expect(files.filter((name) => archive.files.has(name)).sort()).toEqual([...archive.files.keys()].sort());
+    } finally {
+      await server.stop();
+      await generation.done();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+}
 
 for (const singleFile of [false, true]) {
   test(`Dashboard replaces charts with an empty layout and restores them (singleFile=${singleFile})`, async ({
