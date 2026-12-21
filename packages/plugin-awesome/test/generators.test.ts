@@ -126,6 +126,7 @@ const mockFixtureResult = (
 describe("generateTestEnvGroups", () => {
   const groups = Array.from({ length: 65 }, (_, i) => ({
     id: `group-${i}`,
+    // Older stores also supply display metadata.
     name: `test ${i}`,
     status: "passed" as const,
     testResultsByEnv: { default: `result-${i}` },
@@ -137,7 +138,7 @@ describe("generateTestEnvGroups", () => {
       async addFile(path, data) {
         const index = started.length;
         started.push(path);
-        expect(JSON.parse(data.toString())).toEqual(groups[index]);
+        expect(JSON.parse(data.toString())).toEqual({ testResultsByEnv: groups[index].testResultsByEnv });
         if (index === 0) {
           await setImmediate();
           expect(started).toHaveLength(64);

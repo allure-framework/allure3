@@ -223,9 +223,9 @@ export const generateTestCases = async (writer: AwesomeDataWriter, trs: ReportTe
 const envGroupWriteConcurrency = 64;
 
 export const generateTestEnvGroups = async (writer: AwesomeDataWriter, groups: TestEnvGroup[]) => {
-  const writeGroup = async (group: TestEnvGroup) => {
-    const src = joinPosixPath("test-env-groups", `${group.id}.json`);
-    await writer.writeData(src, group);
+  const writeGroup = async ({ id, testResultsByEnv }: TestEnvGroup) => {
+    const src = joinPosixPath("test-env-groups", `${id}.json`);
+    await writer.writeData(src, { testResultsByEnv });
   };
 
   if (writer instanceof InMemoryReportDataWriter) {

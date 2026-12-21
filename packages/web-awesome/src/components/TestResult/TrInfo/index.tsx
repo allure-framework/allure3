@@ -1,4 +1,4 @@
-import { type TestEnvGroup, getRealEnvsCount } from "@allurereport/core-api";
+import { type TestEnvGroupData, getRealEnvsCount } from "@allurereport/core-api";
 import { formatDuration } from "@allurereport/core-api";
 import { Counter, Heading, Loadable, Text, TooltipWrapper } from "@allurereport/web-components/core";
 import clsx from "clsx";
@@ -99,7 +99,7 @@ export const TrInfo: FunctionalComponent<TrInfoProps> = ({ testResult }) => {
                 {!!attachments?.length && <Counter size={"s"} count={attachments?.length} />}
               </div>
             </TrTab>
-            <Loadable<Record<string, TestEnvGroup | undefined>, TestEnvGroup | undefined>
+            <Loadable<Record<string, TestEnvGroupData | undefined>, TestEnvGroupData | undefined>
               source={testEnvGroupsStore}
               transformData={(groups) => {
                 const groupId = testEnvGroupId(testResult);
