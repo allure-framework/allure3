@@ -104,7 +104,7 @@ export const LongName: Story = {
         {...args}
         summary={{
           ...defaultSummary,
-          name: "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.",
+          name: "Nightly regression run for the checkout service on the staging environment with all browser and mobile configurations",
         }}
       />
     </div>

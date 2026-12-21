@@ -6,6 +6,11 @@ import { SearchBox } from "@/components/SearchBox";
 const meta: Meta<typeof SearchBox> = {
   title: "Commons/SearchBox",
   component: SearchBox,
+  args: {
+    placeholder: "Search",
+    value: "",
+    changeDebounce: 300,
+  },
   argTypes: {
     placeholder: {
       control: "text",
