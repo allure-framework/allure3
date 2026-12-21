@@ -3,8 +3,9 @@ import type { Meta, StoryObj } from "@storybook/preact-vite";
 import { useState } from "preact/hooks";
 
 import { Tree, TreeItem, TreeItemIcon, TreeStatusBar } from "@/components/Tree";
+import { Text } from "@/components/Typography";
 
-import type { RecursiveTree } from "../global";
+import type { RecursiveTree, Status } from "../global";
 
 const statuses: TestStatus[] = ["passed", "failed", "broken", "skipped", "unknown"];
 
@@ -50,36 +51,86 @@ const meta: Meta<typeof Tree> = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+const StatefulTree = ({
+  data,
+  initiallyCollapsed = [],
+  statusFilter,
+}: {
+  data: RecursiveTree;
+  initiallyCollapsed?: string[];
+  statusFilter?: Status;
+}) => {
+  const [collapsedTrees, setCollapsedTrees] = useState<Set<string>>(new Set(initiallyCollapsed));
+  const toggleTree = (id: string) => {
+    const next = new Set(collapsedTrees);
+
+    if (next.has(id)) {
+      next.delete(id);
+    } else {
+      next.add(id);
+    }
+
+    setCollapsedTrees(next);
+  };
+
+  return (
+    <div style={{ width: "640px" }}>
+      <Tree
+        root
+        name={data.name}
+        tree={data}
+        statistic={data.statistic}
+        reportStatistic={data.statistic}
+        statusFilter={statusFilter}
+        collapsedTrees={collapsedTrees}
+        toggleTree={toggleTree}
+        navigateTo={() => {}}
+        subtreeToggleLabels={{
+          "expand-first-level": "Expand first level",
+          "collapse-to-first-level": "Collapse to first level",
+          "expand-all": "Expand all",
+          "collapse-all": "Collapse all",
+        }}
+      />
+    </div>
+  );
+};
+
 export const Default: Story = {
-  render: () => {
-    const [collapsedTrees, setCollapsedTrees] = useState<Set<string>>(new Set());
-    const toggleTree = (id: string) => {
-      const next = new Set(collapsedTrees);
+  render: () => <StatefulTree data={tree} />,
+};
 
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
+// both subtrees are collapsed, only the header with the status bar is visible
+export const Collapsed: Story = {
+  render: () => <StatefulTree data={tree} initiallyCollapsed={["Cart", "Delivery"]} />,
+};
 
-      setCollapsedTrees(next);
-    };
+export const StatusFiltered: Story = {
+  render: () => <StatefulTree data={tree} statusFilter="failed" />,
+};
 
-    return (
-      <div style={{ width: "640px" }}>
-        <Tree
-          root
-          name={tree.name}
-          tree={tree}
-          statistic={tree.statistic}
-          reportStatistic={tree.statistic}
-          collapsedTrees={collapsedTrees}
-          toggleTree={toggleTree}
-          navigateTo={() => {}}
-        />
-      </div>
-    );
-  },
+// a tree without leaves and subtrees renders nothing
+export const Empty: Story = {
+  render: () => (
+    <div style={{ width: "640px" }}>
+      <Text type="ui" size="m">
+        The tree below has no leaves and no subtrees, nothing is rendered:
+      </Text>
+      <StatefulTree data={suite("Empty", [])} />
+    </div>
+  ),
+};
+
+// more leaves than one page (30), the rest is loaded by "Show more"
+export const ShowMore: Story = {
+  render: () => (
+    <StatefulTree
+      data={suite(
+        "Many results",
+        Array.from({ length: 45 }, (_, index) => leaf(`result-${index + 1}`, index % 7 === 0 ? "failed" : "passed")),
+      )}
+    />
+  ),
 };
 
 export const Items: Story = {
@@ -108,6 +159,99 @@ export const Items: Story = {
         navigateTo={() => {}}
       />
       <TreeItem id="focused" name="Focused test" status="broken" focused groupOrder={0} navigateTo={() => {}} />
+    </div>
+  ),
+};
+
+// hover the duration to see the start and stop timestamps; the text is formatted only while the tooltip is visible
+export const ItemDurationTooltip: Story = {
+  render: () => (
+    <div style={{ width: "640px", display: "flex", flexDirection: "column" }}>
+      <TreeItem
+        id="with-tooltip"
+        name="Duration with start and stop timestamps"
+        status="passed"
+        duration={2300}
+        groupOrder={0}
+        navigateTo={() => {}}
+        getDurationTooltip={() => "Start: 2026-12-18 10:00:00\nStop: 2026-12-18 10:00:02"}
+      />
+      <TreeItem
+        id="no-timestamps"
+        name="Duration without timestamps, no tooltip"
+        status="passed"
+        duration={2300}
+        groupOrder={1}
+        navigateTo={() => {}}
+        getDurationTooltip={() => undefined}
+      />
+      <TreeItem id="unknown" name="Unknown duration" status="unknown" groupOrder={2} navigateTo={() => {}} />
+    </div>
+  ),
+};
+
+export const ItemRetries: Story = {
+  render: () => (
+    <div style={{ width: "640px", display: "flex", flexDirection: "column" }}>
+      <TreeItem
+        id="retried"
+        name="Passed after two retries"
+        status="passed"
+        duration={7400}
+        retriesCount={2}
+        groupOrder={0}
+        navigateTo={() => {}}
+        tooltips={{ retries: "2 retries" }}
+      />
+      <TreeItem
+        id="retries-status-change"
+        name="Retries changed the status"
+        status="passed"
+        duration={7400}
+        retriesCount={3}
+        retriesStatusChange
+        groupOrder={1}
+        navigateTo={() => {}}
+        tooltips={{ retries: "3 retries", retriesStatusChange: "Status changed between retries" }}
+      />
+    </div>
+  ),
+};
+
+export const ItemResolutionsAndParameters: Story = {
+  render: () => (
+    <div style={{ width: "640px", display: "flex", flexDirection: "column" }}>
+      {(["issue", "muted", "accepted"] as const).map((resolution, index) => (
+        <TreeItem
+          key={resolution}
+          id={resolution}
+          name={`Test with ${resolution} resolution`}
+          status="failed"
+          duration={900}
+          resolution={resolution}
+          tooltips={{ resolution }}
+          groupOrder={index}
+          navigateTo={() => {}}
+        />
+      ))}
+      <TreeItem
+        id="parametrized"
+        name="Parametrized test"
+        status="passed"
+        duration={300}
+        parameters={["chrome", "1920x1080", "dark"]}
+        groupOrder={3}
+        navigateTo={() => {}}
+      />
+      <TreeItem
+        id="marked"
+        name="Test of the opened route"
+        status="passed"
+        duration={300}
+        marked
+        groupOrder={4}
+        navigateTo={() => {}}
+      />
     </div>
   ),
 };

@@ -32,3 +32,15 @@ export const Default: Story = {
     return <StatusLabel {...args}>{label}</StatusLabel>;
   },
 };
+
+export const AllStatuses: Story = {
+  render: () => (
+    <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+      {(["passed", "failed", "broken", "skipped", "unknown"] as const).map((status) => (
+        <StatusLabel key={status} status={status}>
+          {status}
+        </StatusLabel>
+      ))}
+    </div>
+  ),
+};

@@ -92,6 +92,22 @@ export const Pending: Story = {
   },
 };
 
+export const Active: Story = {
+  render: (args) => (
+    <div style={{ display: "flex", gap: "8px" }}>
+      {(["primary", "outline", "ghost", "flat", "raised"] as const).map((style) => (
+        <Button {...args} key={style} style={style} text={style} isActive />
+      ))}
+    </div>
+  ),
+  argTypes: {
+    isActive: {
+      control: "boolean",
+      description: "Whether the button is highlighted as active, e.g. while its menu is open.",
+    },
+  },
+};
+
 export const Disabled: Story = {
   args: {
     text: "Disabled Button",
