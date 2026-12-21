@@ -1,3 +1,5 @@
+import { setImmediate } from "node:timers/promises";
+
 import type {
   AttachmentTestStepResult,
   AttachmentLink,
@@ -60,6 +62,32 @@ describe("report writing", () => {
     releases[0]();
     expect(await mapping).toEqual(items.map((item) => `value-${item}`));
     expect(started).toEqual(items);
+  });
+
+  it.each(["rejects", "throws"])("waits for pending mappings when another mapper %s", async (failure) => {
+    const firstError = new Error("second item failed first");
+    const events: string[] = [];
+    const map = (item: number) => {
+      events.push(`start ${item}`);
+      if (item === 0) {
+        return setImmediate().then(() => {
+          events.push("finish 0");
+          if (failure === "rejects") {
+            throw new Error("first item failed later");
+          }
+        });
+      }
+      if (failure === "throws") {
+        throw firstError;
+      }
+      return Promise.reject(firstError);
+    };
+
+    const concurrency = failure === "throws" ? 3 : 2;
+    const mapping = mapConcurrently([0, 1, 2], map, concurrency).finally(() => events.push("cleanup"));
+
+    await expect(mapping).rejects.toBe(firstError);
+    expect(events).toEqual(["start 0", "start 1", "finish 0", "cleanup"]);
   });
 
   it("rejects without starting later batches or waiting for the remaining writes", async () => {
