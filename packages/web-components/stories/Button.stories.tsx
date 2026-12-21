@@ -96,10 +96,11 @@ export const Active: Story = {
   render: (args) => (
     <div style={{ display: "flex", gap: "8px" }}>
       {(["primary", "outline", "ghost", "flat", "raised"] as const).map((style) => (
-        <Button {...args} key={style} style={style} text={style} isActive />
+        <Button {...args} key={style} style={style} text={style} />
       ))}
     </div>
   ),
+  args: { isActive: true },
   argTypes: {
     isActive: {
       control: "boolean",

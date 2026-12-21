@@ -19,15 +19,20 @@ const leaf = (id: string, status: TestStatus, duration = 1200) => ({
 });
 
 const suite = (nodeId: string, leaves: ReturnType<typeof leaf>[], trees: RecursiveTree[] = []): RecursiveTree => {
-  const failed = leaves.filter((item) => item.status === "failed").length;
-  const passed = leaves.filter((item) => item.status === "passed").length;
-  const skipped = leaves.filter((item) => item.status === "skipped").length;
+  const count = (status: "failed" | "passed" | "skipped") =>
+    leaves.filter((item) => item.status === status).length +
+    trees.reduce((sum, tree) => sum + (tree.statistic?.[status] ?? 0), 0);
   const nested = trees.reduce((sum, tree) => sum + (tree.statistic?.total ?? 0), 0);
 
   return {
     nodeId,
     name: nodeId,
-    statistic: { total: leaves.length + nested, failed, passed, skipped },
+    statistic: {
+      total: leaves.length + nested,
+      failed: count("failed"),
+      passed: count("passed"),
+      skipped: count("skipped"),
+    },
     leaves,
     trees,
   } as RecursiveTree;
@@ -42,6 +47,16 @@ const tree = suite(
   ],
 );
 
+// the report passes an already filtered tree to Tree, the status filter only drives the status bar
+const filterByStatus = (source: RecursiveTree, status: TestStatus): RecursiveTree => {
+  const leaves = source.leaves.filter((item) => item.status === status);
+  const trees = source.trees
+    .map((subTree) => filterByStatus(subTree, status))
+    .filter((subTree) => subTree.leaves.length > 0 || subTree.trees.length > 0);
+
+  return suite(source.nodeId, leaves as ReturnType<typeof leaf>[], trees);
+};
+
 const meta: Meta<typeof Tree> = {
   title: "Components/Tree",
   component: Tree,
@@ -53,25 +68,30 @@ type Story = StoryObj<typeof meta>;
 
 const StatefulTree = ({
   data,
+  reportData = data,
   initiallyCollapsed = [],
-  statusFilter,
+  statusFilter = "total",
 }: {
   data: RecursiveTree;
+  /** The unfiltered tree, its statistic is the report statistic of the status bar. */
+  reportData?: RecursiveTree;
   initiallyCollapsed?: string[];
   statusFilter?: Status;
 }) => {
   const [collapsedTrees, setCollapsedTrees] = useState<Set<string>>(new Set(initiallyCollapsed));
-  const toggleTree = (id: string) => {
-    const next = new Set(collapsedTrees);
+  // the tree can toggle several groups in one event, so every update starts from the previous set
+  const toggleTree = (id: string) =>
+    setCollapsedTrees((previous) => {
+      const next = new Set(previous);
 
-    if (next.has(id)) {
-      next.delete(id);
-    } else {
-      next.add(id);
-    }
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
 
-    setCollapsedTrees(next);
-  };
+      return next;
+    });
 
   return (
     <div style={{ width: "640px" }}>
@@ -80,7 +100,7 @@ const StatefulTree = ({
         name={data.name}
         tree={data}
         statistic={data.statistic}
-        reportStatistic={data.statistic}
+        reportStatistic={reportData.statistic}
         statusFilter={statusFilter}
         collapsedTrees={collapsedTrees}
         toggleTree={toggleTree}
@@ -100,13 +120,14 @@ export const Default: Story = {
   render: () => <StatefulTree data={tree} />,
 };
 
-// both subtrees are collapsed, only the header with the status bar is visible
+// the groups toggle their default state: Cart has no failures and is collapsed by default,
+// Delivery has one and is open by default, so passing it here collapses it
 export const Collapsed: Story = {
-  render: () => <StatefulTree data={tree} initiallyCollapsed={["Cart", "Delivery"]} />,
+  render: () => <StatefulTree data={tree} initiallyCollapsed={["Delivery"]} />,
 };
 
 export const StatusFiltered: Story = {
-  render: () => <StatefulTree data={tree} statusFilter="failed" />,
+  render: () => <StatefulTree data={filterByStatus(tree, "failed")} reportData={tree} statusFilter="failed" />,
 };
 
 // a tree without leaves and subtrees renders nothing
