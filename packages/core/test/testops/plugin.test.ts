@@ -146,90 +146,43 @@ describe("testops plugin", () => {
   let plugin: TestOpsPlugin;
   let store: AllureStore;
 
-  describe("constructor", () => {
-    it("should call resolvePluginOptions with provided options", () => {
-      (resolvePluginOptions as Mock).mockReturnValue({
-        accessToken: fixtures.accessToken,
-        endpoint: fixtures.endpoint,
-        projectId: fixtures.projectId,
-        launchName: "Allure Report",
-        launchTags: [],
-      });
+  beforeEach(() => {
+    store = new AllureStoreMock() as unknown as AllureStore;
+    AllureStoreMock.prototype.allTestResults.mockResolvedValue([]);
+  });
 
-      const options = {
-        accessToken: fixtures.accessToken,
-        endpoint: fixtures.endpoint,
-        projectId: fixtures.projectId,
-      } as TestOpsPluginOptions;
+  describe("initialization", () => {
+    it("applies CI overrides and creates the client only at start", async () => {
+      vi.stubEnv("ALLURE_PROJECT_ID", "original");
+      vi.stubEnv("ALLURE_CI_ENV", Buffer.from(JSON.stringify({ ALLURE_PROJECT_ID: "changed" })).toString("base64"));
+      vi.mocked(resolvePluginOptions).mockReturnValue(uploadOptions);
+      const options = { ...uploadOptions, limit: 3 };
 
-      new TestOpsPlugin(options);
+      plugin = new TestOpsPlugin(options);
 
+      expect(env.ALLURE_PROJECT_ID).toBe("original");
+      expect(detect).not.toHaveBeenCalled();
+      expect(TestOpsClientMock).not.toHaveBeenCalled();
+
+      await plugin.start({} as PluginContext, store);
+
+      expect(env.ALLURE_PROJECT_ID).toBe("changed");
       expect(resolvePluginOptions).toHaveBeenCalledWith(options);
-    });
-
-    it("should not initialize client when accessToken is missing", () => {
-      (resolvePluginOptions as Mock).mockReturnValue({
-        accessToken: "",
-        endpoint: fixtures.endpoint,
-        projectId: fixtures.projectId,
-        launchName: "Allure Report",
-        launchTags: [],
-      });
-
-      plugin = new TestOpsPlugin({} as TestOpsPluginOptions);
-
-      expect(plugin).toBeInstanceOf(TestOpsPlugin);
-      expect(TestOpsClientMock).not.toHaveBeenCalled();
-    });
-
-    it("should not initialize client when endpoint is missing", () => {
-      (resolvePluginOptions as Mock).mockReturnValue({
-        accessToken: fixtures.accessToken,
-        endpoint: "",
-        projectId: fixtures.projectId,
-        launchName: "Allure Report",
-        launchTags: [],
-      });
-
-      plugin = new TestOpsPlugin({} as TestOpsPluginOptions);
-
-      expect(plugin).toBeInstanceOf(TestOpsPlugin);
-      expect(TestOpsClientMock).not.toHaveBeenCalled();
-    });
-
-    it("should not initialize client when projectId is missing", () => {
-      (resolvePluginOptions as Mock).mockReturnValue({
-        accessToken: fixtures.accessToken,
-        endpoint: fixtures.endpoint,
-        projectId: "",
-        launchName: "Allure Report",
-        launchTags: [],
-      });
-
-      plugin = new TestOpsPlugin({} as TestOpsPluginOptions);
-
-      expect(plugin).toBeInstanceOf(TestOpsPlugin);
-      expect(TestOpsClientMock).not.toHaveBeenCalled();
-    });
-
-    it("should create a new instance and initialize testops client with the resolved options", () => {
-      (resolvePluginOptions as Mock).mockReturnValue({
-        accessToken: fixtures.accessToken,
-        endpoint: fixtures.endpoint,
-        projectId: fixtures.projectId,
-        launchName: "Allure Report",
-        launchTags: [],
-      });
-
-      plugin = new TestOpsPlugin({ limit: 3 } as TestOpsPluginOptions);
-
-      expect(plugin).toBeInstanceOf(TestOpsPlugin);
       expect(TestOpsClientMock).toHaveBeenCalledWith({
         baseUrl: fixtures.endpoint,
         accessToken: fixtures.accessToken,
         projectId: fixtures.projectId,
         limit: 3,
       });
+    });
+
+    it.each(["accessToken", "endpoint", "projectId"])("skips upload when %s is missing", async (key) => {
+      vi.mocked(resolvePluginOptions).mockReturnValue({ ...uploadOptions, [key]: "" });
+      plugin = new TestOpsPlugin(uploadOptions);
+
+      await plugin.start({} as PluginContext, store);
+
+      expect(TestOpsClientMock).not.toHaveBeenCalled();
     });
   });
 
@@ -240,7 +193,7 @@ describe("testops plugin", () => {
       { type: "local", ci: "true", jobRunId: undefined, launchId: 42 },
     ])(
       "honors the environment opt-out with $type, job $jobRunId, launch $launchId",
-      ({ type, ci, jobRunId, launchId }) => {
+      async ({ type, ci, jobRunId, launchId }) => {
         vi.stubEnv("ALLURE_TESTOPS_ENABLED", "false");
         vi.stubEnv("ALLURE_JOB_RUN_ID", jobRunId);
         vi.stubEnv("CI", ci);
@@ -250,7 +203,9 @@ describe("testops plugin", () => {
 
         const disabled = new TestOpsPlugin(options);
 
-        expect(disabled.enabled).toBe(false);
+        await disabled.start({} as PluginContext, store);
+
+        expect(TestOpsClientMock).not.toHaveBeenCalled();
         expect(resolvePluginOptions).not.toHaveBeenCalled();
       },
     );
@@ -258,24 +213,9 @@ describe("testops plugin", () => {
 
   describe("start", () => {
     describe("ci mode", () => {
-      it("should enable uploads on detected CI without an explicit setting", () => {
+      it("should start upload when ci is detected (non-local)", async () => {
         vi.stubEnv("ALLURE_TESTOPS_ENABLED", undefined);
         vi.stubEnv("CI", undefined);
-        (detect as unknown as Mock).mockReturnValue({ type: "github" } as CiDescriptor);
-        (resolvePluginOptions as Mock).mockReturnValue({
-          accessToken: fixtures.accessToken,
-          endpoint: fixtures.endpoint,
-          projectId: fixtures.projectId,
-          launchName: "Allure Report",
-          launchTags: fixtures.launchTags,
-        });
-
-        plugin = new TestOpsPlugin({} as TestOpsPluginOptions);
-
-        expect(plugin.enabled).toBe(true);
-      });
-
-      it("should start upload when ci is detected (non-local)", async () => {
         (detect as unknown as Mock).mockReturnValue({ type: "github" } as CiDescriptor);
         (resolvePluginOptions as Mock).mockReturnValue({
           accessToken: fixtures.accessToken,
@@ -340,66 +280,31 @@ describe("testops plugin", () => {
         vi.stubEnv("CI", "");
       });
 
-      it("should return false from enabled getter when ci is local", () => {
-        (detect as unknown as Mock).mockReturnValue({ type: "local" } as CiDescriptor);
-        (resolvePluginOptions as Mock).mockReturnValue({
-          accessToken: fixtures.accessToken,
-          endpoint: fixtures.endpoint,
-          projectId: fixtures.projectId,
-          launchName: "Allure Report",
-          launchTags: fixtures.launchTags,
-        });
-
-        plugin = new TestOpsPlugin({} as TestOpsPluginOptions);
-
-        expect(plugin.enabled).toBe(false);
-      });
-
-      it("should return true from enabled getter when ci is local but ALLURE_JOB_RUN_ID is set", () => {
+      it("joins an explicit job run outside CI", async () => {
         vi.stubEnv("ALLURE_JOB_RUN_ID", "491277");
+        vi.mocked(detect).mockReturnValue({ type: "local" } as CiDescriptor);
+        vi.mocked(resolvePluginOptions).mockReturnValue(uploadOptions);
+        plugin = new TestOpsPlugin(uploadOptions);
 
-        (detect as unknown as Mock).mockReturnValue({ type: "local" } as CiDescriptor);
-        (resolvePluginOptions as Mock).mockReturnValue({
-          accessToken: fixtures.accessToken,
-          endpoint: fixtures.endpoint,
-          projectId: fixtures.projectId,
-          launchName: "Allure Report",
-          launchTags: fixtures.launchTags,
-        });
+        await plugin.start({} as PluginContext, store);
 
-        plugin = new TestOpsPlugin({} as TestOpsPluginOptions);
-
-        expect(plugin.enabled).toBe(true);
-
-        vi.unstubAllEnvs();
+        expect(TestOpsClientMock.prototype.startUpload).toHaveBeenCalledWith({ type: "local" }, 491277);
       });
 
       it.each([
         { flag: "false", enabled: true },
         { flag: "true", enabled: undefined },
         { flag: "1", enabled: undefined },
-      ])("enables local uploads with config $enabled and flag $flag", ({ flag, enabled }) => {
+      ])("enables local uploads with config $enabled and flag $flag", async ({ flag, enabled }) => {
         vi.stubEnv("ALLURE_TESTOPS_ENABLED", flag);
         (detect as unknown as Mock).mockReturnValue({ type: "local" } as CiDescriptor);
         vi.mocked(resolvePluginOptions).mockClear().mockReturnValue(uploadOptions);
 
         plugin = new TestOpsPlugin(uploadOptions, enabled === undefined ? {} : { enabled });
 
-        expect(resolvePluginOptions).toHaveBeenCalledTimes(1);
-        expect(plugin.enabled).toBe(true);
-      });
+        await plugin.start({} as PluginContext, store);
 
-      it("disables uploads when config is false even with an explicit environment opt-in on CI", () => {
-        vi.stubEnv("ALLURE_TESTOPS_ENABLED", "true");
-        (detect as unknown as Mock).mockReturnValue({ type: "github" } as CiDescriptor);
-        TestOpsClientMock.mockClear();
-        vi.mocked(resolvePluginOptions).mockClear().mockReturnValue(uploadOptions);
-
-        plugin = new TestOpsPlugin(uploadOptions, { enabled: false });
-
-        expect(plugin.enabled).toBe(false);
-        expect(resolvePluginOptions).not.toHaveBeenCalled();
-        expect(TestOpsClientMock).not.toHaveBeenCalled();
+        expect(TestOpsClientMock.prototype.startUpload).toHaveBeenCalledOnce();
       });
 
       it("should not start upload when ci is local", async () => {
@@ -2033,6 +1938,7 @@ describe("testops plugin", () => {
       });
 
       plugin = new TestOpsPlugin({} as TestOpsPluginOptions);
+      await plugin.start({} as PluginContext, store);
       const result = await plugin.info({} as PluginContext, store);
 
       expect(result).toBeUndefined();
@@ -2040,6 +1946,7 @@ describe("testops plugin", () => {
 
     it("should return undefined when launchUrl is not available", async () => {
       TestOpsClientMock.prototype.launchUrl = undefined;
+      await plugin.start({} as PluginContext, store);
 
       const result = await plugin.info({} as PluginContext, store);
 
@@ -2047,6 +1954,7 @@ describe("testops plugin", () => {
     });
 
     it("should return plugin summary with correct remoteHref", async () => {
+      await plugin.start({} as PluginContext, store);
       TestOpsClientMock.prototype.launchUrl = fixtures.launchUrl;
       AllureStoreMock.prototype.allTestResults.mockResolvedValue(fixtures.testResults);
       AllureStoreMock.prototype.allNewTestResults.mockResolvedValue([]);
@@ -2076,6 +1984,7 @@ describe("testops plugin", () => {
       });
 
       plugin = new TestOpsPlugin({ filter } as TestOpsPluginOptions);
+      await plugin.start({} as PluginContext, store);
 
       TestOpsClientMock.prototype.launchUrl = fixtures.launchUrl;
       AllureStoreMock.prototype.allTestResults.mockResolvedValue(fixtures.testResults);

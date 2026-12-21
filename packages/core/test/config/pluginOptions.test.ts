@@ -35,14 +35,12 @@ describe("TestOps configuration", () => {
     });
 
     const instances = config.plugins?.flatMap(({ id, enabled, options, plugin }) =>
-      plugin instanceof TestOpsPlugin
-        ? [{ id, enabled, launchName: options.launchName, uploadEnabled: plugin.enabled }]
-        : [],
+      plugin instanceof TestOpsPlugin ? [{ id, enabled, launchName: options.launchName }] : [],
     );
     expect(instances).toEqual([
-      { id: "testops", enabled: false, launchName: "Primary", uploadEnabled: false },
-      { id: "plugin-testops", enabled: false, launchName: "Secondary", uploadEnabled: false },
-      { id: "custom-testops", enabled: false, launchName: "Custom launch", uploadEnabled: false },
+      { id: "testops", enabled: false, launchName: "Primary" },
+      { id: "plugin-testops", enabled: false, launchName: "Secondary" },
+      { id: "custom-testops", enabled: false, launchName: "Custom launch" },
     ]);
   });
 
@@ -101,7 +99,7 @@ describe("TestOps configuration", () => {
       plugins: { "@example/testops": { import: "csv" }, "testops-2": { import: "log" } },
     });
     expect(config.plugins?.map(({ id }) => id)).toEqual(["testops", "testops-2", "testops-3", "agent"]);
-    expect(config.plugins?.[2].plugin).toMatchObject({ enabled: true, options: { projectId: "1" } });
+    expect(config.plugins?.[2]).toMatchObject({ enabled: true, options: { projectId: "1" } });
   });
 
   it("leaves project TestOps settings unread when a command overrides plugins", async () => {
@@ -141,7 +139,7 @@ describe("TestOps configuration", () => {
         const config = await resolveConfig({ plugins: { upload: { import: pluginImport, enabled: true } } });
         const instance = config.plugins?.find(({ id }) => id === "upload");
 
-        expect(instance).toMatchObject({ enabled: true, plugin: { enabled: true, options: {} } });
+        expect(instance).toMatchObject({ enabled: true, plugin: { options: {} } });
       },
     );
 
@@ -152,7 +150,7 @@ describe("TestOps configuration", () => {
       const config = await resolveConfig({ plugins: { testops: descriptor } });
       const instance = config.plugins?.find(({ id }) => id === "testops");
 
-      expect(instance).toMatchObject({ enabled: false, plugin: { enabled: false } });
+      expect(instance).toMatchObject({ enabled: false });
     });
   });
 });

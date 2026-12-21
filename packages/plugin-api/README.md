@@ -16,6 +16,17 @@
 
 The interfaces in the package describe the entities used for building Allure Plugins.
 
+## Plugin initialization
+
+Setting `enabled: false` skips all lifecycle hooks, not configuration loading. Allure may
+still import the module, evaluate options and construct the plugin. Omit the descriptor
+if the module is unavailable.
+
+Plugin authors are responsible for keeping module initialization and constructors free
+of external side effects. Store and validate options during construction. Defer network
+requests, environment changes, event subscriptions and terminal interception to `start()`
+or the hook that needs them. A disabled plugin will not receive `done()` to clean up.
+
 ## Configuration expressions
 
 A plugin can opt in to configuration expressions with optional static `configExpressions`

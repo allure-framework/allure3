@@ -31,7 +31,7 @@ import { resolvePluginOptions, toPositiveInteger } from "./utils/options.js";
 import { attachmentsResolverFactory, fixturesResolverFactory } from "./utils/resolvers.js";
 import { toSessionVariables } from "./utils/sessionEnvironment.js";
 
-const resolveJobRunIdFromEnv = (): number | undefined => toPositiveInteger(env.ALLURE_JOB_RUN_ID);
+const isEnabled = (value: string | undefined) => value === "true" || value === "1";
 
 export class TestOpsPlugin implements Plugin {
   static readonly configExpressions = {
@@ -40,124 +40,17 @@ export class TestOpsPlugin implements Plugin {
   } as const satisfies PluginExpressionFields;
 
   #logger = new Logger("TestOpsPlugin");
-  #ci: CiDescriptor;
+  #ci!: CiDescriptor;
   #client!: TestOpsClient;
   #uploader!: TestOpsUploader;
   #launchName: string = "";
-  #launchTags: string[] = [];
-  #autocloseLaunch: boolean = false;
-  #launchStarted: boolean = false;
-  #launchId?: number;
-  #gitFlow!: LaunchGitFlow;
-  #enabledByConfig: boolean = false;
+  #autocloseLaunch = false;
+  #launchStarted = false;
 
   constructor(
     readonly options: TestOpsPluginOptions,
-    context: PluginConstructorContext = {},
-  ) {
-    applyAllureCiEnv();
-    this.#ci = applyCiOverrides(detect());
-    this.#enabledByConfig = context.enabled === true;
-
-    if (context.enabled === false || (context.enabled === undefined && env.ALLURE_TESTOPS_ENABLED === "false")) {
-      return;
-    }
-
-    if (isLocalCiDescriptor(this.#ci) && !this.isManuallyEnabled) {
-      this.#logger.info(
-        `plugin is disabled - no CI environment detected. To enable, set ${bold("ALLURE_TESTOPS_ENABLED")}=true or ${bold("CI")}=true.`,
-      );
-      return;
-    }
-
-    const {
-      accessToken,
-      endpoint,
-      projectId,
-      launchName,
-      launchTags,
-      autocloseLaunch = true,
-      uploadRateLimit,
-      reopenClosedLaunch = false,
-      launchId,
-    } = resolvePluginOptions(options);
-
-    // don't initialize the client when some options are missing
-    // we can' throw an error here because it would break the report execution flow
-    if ([accessToken, endpoint, projectId].every(Boolean)) {
-      this.#client = new TestOpsClient({
-        baseUrl: endpoint,
-        accessToken,
-        projectId,
-        limit: options.limit,
-        uploadRateLimit,
-      });
-      this.#uploader = new TestOpsUploader(this.#client, this.#logger, reopenClosedLaunch);
-      this.#launchName = launchName;
-      this.#launchTags = launchTags;
-    }
-
-    this.#autocloseLaunch = autocloseLaunch;
-    this.#launchId = launchId;
-    const gitFlowOptions = resolveGitFlowOptions(options);
-
-    this.#gitFlow = new LaunchGitFlow({
-      ci: this.#ci,
-      gitFlow: gitFlowOptions.gitFlow,
-      ancestorLimit: gitFlowOptions.ancestorLimit,
-      logger: this.#logger,
-    });
-
-    if (!accessToken) {
-      this.#logger.warn(
-        `Allure TestOps ${bold("access token")} is missing. Please provide a valid access token in the plugin options.`,
-      );
-    }
-
-    if (!endpoint) {
-      this.#logger.warn(
-        `Allure TestOps ${bold("endpoint")} is missing. Please provide a valid endpoint in the plugin options.`,
-      );
-    }
-
-    if (!projectId) {
-      this.#logger.warn(
-        `Allure TestOps ${bold("project ID")} is missing. Please provide a valid project ID in the plugin options.`,
-      );
-    }
-  }
-
-  get isOverridenByEnv(): boolean {
-    const isEnabled = (value: string | undefined) => {
-      if (!value) {
-        return false;
-      }
-
-      return ["true", "1"].includes(value);
-    };
-
-    return isEnabled(env.ALLURE_TESTOPS_ENABLED) || isEnabled(env.CI) || resolveJobRunIdFromEnv() !== undefined;
-  }
-
-  get isManuallyEnabled(): boolean {
-    return this.#enabledByConfig || this.isOverridenByEnv;
-  }
-
-  get enabled(): boolean {
-    if (!(this.#client instanceof TestOpsClient)) {
-      return false;
-    }
-
-    if (this.isManuallyEnabled) {
-      return true;
-    }
-
-    if (!this.#ci || this.#ci.type === "local") {
-      return false;
-    }
-
-    return true;
-  }
+    private readonly constructorContext: PluginConstructorContext = {},
+  ) {}
 
   async #upload(
     store: AllureStore,
@@ -365,9 +258,74 @@ export class TestOpsPlugin implements Plugin {
   }
 
   async start(context: PluginContext, store: AllureStore) {
-    if (!this.enabled) {
+    const { enabled } = this.constructorContext;
+
+    applyAllureCiEnv();
+    if (enabled === undefined && env.ALLURE_TESTOPS_ENABLED === "false") {
       return;
     }
+
+    this.#ci = applyCiOverrides(detect());
+    const jobRunId = toPositiveInteger(env.ALLURE_JOB_RUN_ID);
+    const manuallyEnabled =
+      enabled || isEnabled(env.ALLURE_TESTOPS_ENABLED) || isEnabled(env.CI) || jobRunId !== undefined;
+
+    if (isLocalCiDescriptor(this.#ci) && !manuallyEnabled) {
+      this.#logger.info(
+        `plugin is disabled - no CI environment detected. To enable, set ${bold("ALLURE_TESTOPS_ENABLED")}=true or ${bold("CI")}=true.`,
+      );
+      return;
+    }
+
+    const {
+      accessToken,
+      endpoint,
+      projectId,
+      launchName,
+      launchTags,
+      autocloseLaunch = true,
+      uploadRateLimit,
+      reopenClosedLaunch = false,
+      launchId,
+    } = resolvePluginOptions(this.options);
+
+    if (!accessToken) {
+      this.#logger.warn(
+        `Allure TestOps ${bold("access token")} is missing. Please provide a valid access token in the plugin options.`,
+      );
+    }
+
+    if (!endpoint) {
+      this.#logger.warn(
+        `Allure TestOps ${bold("endpoint")} is missing. Please provide a valid endpoint in the plugin options.`,
+      );
+    }
+
+    if (!projectId) {
+      this.#logger.warn(
+        `Allure TestOps ${bold("project ID")} is missing. Please provide a valid project ID in the plugin options.`,
+      );
+    }
+
+    if (!accessToken || !endpoint || !projectId) {
+      return;
+    }
+
+    this.#client = new TestOpsClient({
+      baseUrl: endpoint,
+      accessToken,
+      projectId,
+      limit: this.options.limit,
+      uploadRateLimit,
+    });
+    this.#uploader = new TestOpsUploader(this.#client, this.#logger, reopenClosedLaunch);
+    this.#launchName = launchName;
+    this.#autocloseLaunch = autocloseLaunch;
+    const gitFlow = new LaunchGitFlow({
+      ci: this.#ci,
+      ...resolveGitFlowOptions(this.options),
+      logger: this.#logger,
+    });
 
     // an explicit --verbose/--quiet (global log level) must not be overridden by real-time mode
     if (context.realTime && getGlobalLogLevel() === undefined) {
@@ -376,15 +334,13 @@ export class TestOpsPlugin implements Plugin {
 
     this.#logger.verbose("Starting upload…");
 
-    const started = await this.#uploader.startUpload(this.#ci, {
-      jobRunId: resolveJobRunIdFromEnv(),
-      launchId: this.#launchId,
-      launchName: this.#launchName,
-      launchTags: this.#launchTags,
-      gitContext: () => this.#gitFlow.resolve(),
+    this.#launchStarted = await this.#uploader.startUpload(this.#ci, {
+      jobRunId,
+      launchId,
+      launchName,
+      launchTags,
+      gitContext: () => gitFlow.resolve(),
     });
-
-    this.#launchStarted ||= started;
 
     if (!this.#launchStarted) {
       return;
@@ -396,10 +352,6 @@ export class TestOpsPlugin implements Plugin {
   }
 
   async update(context: PluginContext, store: AllureStore) {
-    if (!this.enabled) {
-      return;
-    }
-
     if (!this.#launchStarted) {
       this.#logger.verbose("Skipping update: the TestOps launch was never started");
       return;
@@ -411,10 +363,6 @@ export class TestOpsPlugin implements Plugin {
   }
 
   async done(context: PluginContext, store: AllureStore) {
-    if (!this.enabled) {
-      return;
-    }
-
     if (!this.#launchStarted) {
       this.#logger.verbose("Skipping finalization: the TestOps launch was never started");
       return;
@@ -435,11 +383,7 @@ export class TestOpsPlugin implements Plugin {
   }
 
   async info(context: PluginContext, store: AllureStore) {
-    if (!this.enabled) {
-      return undefined;
-    }
-
-    if (!this.#client.launchUrl) {
+    if (!this.#launchStarted || !this.#client.launchUrl) {
       return undefined;
     }
 
