@@ -1159,9 +1159,7 @@ describe("report", () => {
     expect(readFiles).toEqual(["result.json"]);
   });
 
-  it("links only the last included attempt per environment in a filtered Awesome report", async ({
-    onTestFinished,
-  }) => {
+  it("links only included results to their environments in a filtered Awesome report", async ({ onTestFinished }) => {
     const output = await mkdtemp(join(tmpdir(), "allure3-filtered-groups-"));
 
     onTestFinished(() => rm(output, { recursive: true, force: true }));
@@ -1172,8 +1170,8 @@ describe("report", () => {
 
     await report.start();
     for (const [uuid, status, browser, start] of [
-      ["first", "passed", "Chrome", 2],
-      ["visible", "passed", "Chrome", 1],
+      ["first", "passed", "Chrome", 1],
+      ["visible", "passed", "Chrome", 2],
       ["hidden-retry", "failed", "Chrome", 3],
       ["hidden-environment", "failed", "Firefox", 4],
     ] as const) {

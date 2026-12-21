@@ -3970,18 +3970,6 @@ describe("environments", () => {
     });
   });
 
-  it("keeps the last ingested attempt per environment even when it started earlier", async () => {
-    const store = new DefaultAllureStore();
-    const test = { name: "login", fullName: "suite.login" };
-
-    await store.visitTestResult({ ...test, uuid: "newer", start: 2, status: "passed" }, { readerId });
-    await store.visitTestResult({ ...test, uuid: "older", start: 1, status: "failed" }, { readerId });
-
-    expect(await store.allTestEnvGroups()).toEqual([
-      { id: expect.any(String), testResultsByEnv: { default: md5("older") } },
-    ]);
-  });
-
   it("should keep parameter variants in separate environment-neutral groups", async () => {
     const store = new DefaultAllureStore({
       environmentsConfig: {

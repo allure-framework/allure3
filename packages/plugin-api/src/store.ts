@@ -83,7 +83,7 @@ export interface AllureStore {
   allEnvironmentIdentities: () => Promise<EnvironmentIdentity[]>;
   testResultsByEnvironment: (env: string, options?: { includeRetries?: boolean }) => Promise<TestResult[]>;
   testResultsByEnvironmentId: (envId: string, options?: { includeRetries?: boolean }) => Promise<TestResult[]>;
-  /** Groups the supplied attempts in order, keeping the last one per environment. Defaults to all stored attempts. */
+  /** Groups the supplied attempts by test case and parameters. Defaults to all stored attempts. */
   allTestEnvGroups: (testResults?: Iterable<TestResult>) => Promise<TestEnvGroup[]>;
   // variables
   allVariables: () => Promise<Record<string, any>>;
