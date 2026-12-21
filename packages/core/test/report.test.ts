@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 
 import { resolveConfig } from "../src/index.js";
 import { AllureReport } from "../src/report.js";
+import { mockRequests } from "./testops/features/helpers.js";
 import { AllureServiceClientMock, AllureTestOpsClientMock } from "./utils.js";
 
 // Token payload: { "accessToken": "ELzFh8...", "url": "http://localhost:3000" }
@@ -546,6 +547,38 @@ describe("report", () => {
       expect(appendHistory).not.toHaveBeenCalled();
       expect(await readdir(output)).toEqual(["a"]);
       expect(await readdir(join(output, "a"))).toEqual(["seed.txt"]);
+    });
+
+    it("finalizes TestOps and preserves the ZIP error even if preparation also fails", async ({ onTestFinished }) => {
+      const dir = await mkdtemp(join(tmpdir(), "allure3-dump-error-"));
+      onTestFinished(() => rm(dir, { recursive: true, force: true }));
+      const dump = join(dir, "shard");
+      await mkdir(`${dump}.zip`);
+      (detect as Mock).mockReturnValue({ type: "github" });
+      vi.stubEnv("ALLURE_CI_ENV", undefined);
+      vi.stubEnv("ALLURE_JOB_RUN_ID", undefined);
+      const { startUploadRequest, stopUploadRequest } = mockRequests();
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      onTestFinished(() => {
+        vi.restoreAllMocks();
+        vi.unstubAllEnvs();
+      });
+      const config = await resolveConfig({
+        dump,
+        output: join(dir, "report"),
+        testops: { enabled: true, accessToken: "test", endpoint: "http://example.com", projectId: "12345" },
+      });
+      const failing = createDumpPlugin("failing");
+      failing.plugin.prepare.mockRejectedValue(new PluginFatalError("push failed"));
+      const report = new AllureReport({ ...config, plugins: [...config.plugins!, failing] });
+
+      await report.start();
+      await expect(report.done()).rejects.toMatchObject({ syscall: "rename", dest: `${dump}.zip` });
+
+      expect(startUploadRequest).toHaveBeenCalledOnce();
+      expect(stopUploadRequest).toHaveBeenCalledOnce();
+      expect(failing.plugin.prepare).toHaveBeenCalledOnce();
+      expect(failing.plugin.info).toHaveBeenCalledOnce();
     });
 
     it("records fatal preparation before dump consumers and rejects after info", async ({ onTestFinished }) => {

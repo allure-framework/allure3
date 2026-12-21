@@ -1352,8 +1352,14 @@ export class AllureReport {
 
       this.#store.updateHistoryFlags();
 
+      let dumpFailure: { error: unknown } | undefined;
       if (this.#dump) {
-        await this.dumpState();
+        try {
+          await this.dumpState();
+        } catch (error) {
+          // Finish plugins that already started before propagating the archive failure.
+          dumpFailure = { error };
+        }
       } else {
         // resolve report url from available sources so it is available to plugins
         await this.#resolveReportUrl();
@@ -1413,6 +1419,9 @@ export class AllureReport {
         });
       });
 
+      if (dumpFailure) {
+        throw dumpFailure.error;
+      }
       if (this.#dump) {
         return;
       }
