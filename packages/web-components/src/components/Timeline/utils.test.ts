@@ -5,6 +5,70 @@ import type { TimelineChartData } from "./types";
 import { fitTimeTicks, toTimelineData } from "./utils";
 
 describe("toTimelineData", () => {
+  const attempt = {
+    id: "a",
+    name: "First",
+    host: "host",
+    thread: "worker",
+    status: "failed",
+    flaky: false,
+    isRetry: true,
+    retryHash: "retry-hash",
+    start: 10.25,
+    duration: 0.5,
+  } as const;
+
+  it("keeps the first attempt as the link and deduplicates only IDs with their own segment", () => {
+    const other = { ...attempt, id: "b", name: "Second", status: "passed", isRetry: false } as const;
+    const [row] = toTimelineData(
+      [attempt, other, { ...attempt, name: "Duplicate" }, { ...attempt, start: 12 }, { ...other, start: 12 }],
+      "timeline",
+    );
+
+    expect(row.segments).toEqual([
+      expect.objectContaining({
+        id: "a",
+        testResultId: "a",
+        labelGroup: ["First", "Second"],
+        timeRange: [10.25, 10.75],
+        status: "failed",
+        isRetry: true,
+      }),
+      expect.objectContaining({ id: "b", labelGroup: ["Second"], timeRange: [12, 12.5] }),
+    ]);
+  });
+
+  it("matches both endpoints within a host and thread, preserving row and segment order", () => {
+    const rows = toTimelineData(
+      [
+        attempt,
+        { ...attempt, host: "other" },
+        { ...attempt, thread: "other" },
+        { ...attempt, id: "same-start", duration: 0.75 },
+        { ...attempt, id: "same-stop", start: 10, duration: 0.75 },
+      ],
+      "timeline",
+    );
+
+    expect(rows.map(({ name, segments }) => [name, segments.map(({ id }) => id)])).toEqual([
+      ["worker", ["a", "same-start", "same-stop"]],
+      ["worker", ["a"]],
+      ["other", ["a"]],
+    ]);
+  });
+
+  it("does not merge attempts with missing end times", () => {
+    const [row] = toTimelineData(
+      [
+        { ...attempt, duration: undefined },
+        { ...attempt, id: "b", duration: undefined },
+      ],
+      "timeline",
+    );
+
+    expect(row.segments.map(({ id }) => id)).toEqual(["a", "b"]);
+  });
+
   it("keeps all 10,000 sequential setups in a single fixture lane", () => {
     const data: TimelineChartData = Array.from({ length: 10_000 }, (_, i) => ({
       id: `setup-${i}`,

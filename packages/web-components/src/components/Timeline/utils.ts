@@ -1,6 +1,5 @@
 import { type Axis, axisBottom, axisLeft, axisTop } from "d3-axis";
 import { type ScaleLinear, scaleUtc } from "d3-scale";
-import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { FixtureLabels, TimelineChartData, TimelineData, TimelineDataGroup } from "./types";
 
@@ -77,43 +76,43 @@ export type ZoomRange = readonly [number | null, number | null] | null;
 export const isZoomEqual = (a: ZoomRange, b: ZoomRange) =>
   a === b || (a !== null && b !== null && a[0] === b[0] && a[1] === b[1]);
 
-/**
- * Exports state value to ref to use in closures
- */
-export const useStateRef = <T>(initialValue: T | (() => T), onRefChange: (ref: T) => void = noop) => {
-  const [value, setValue] = useState<T>(initialValue);
-  const ref = useRef<T>(value);
-  const onRefChangeRef = useRef(onRefChange);
-
-  useEffect(() => {
-    onRefChangeRef.current = onRefChange;
-  }, [onRefChange]);
-
-  useEffect(() => {
-    ref.current = value;
-    onRefChangeRef.current(ref.current);
-  }, [value]);
-
-  return [ref, value, setValue] as const;
+type TimelineThread = {
+  id: string;
+  rows: Map<string, TimelineDataGroup>;
+  testIds: Set<string>;
+  labelsByRange: Map<string, string[]>;
 };
-
-export const noop = () => {};
 
 export const toTimelineData = (
   timelineData: TimelineChartData,
   dataId: string,
   labels: FixtureLabels = { before: "Set up", after: "Tear down", unknown: "Unknown" },
 ): TimelineData => {
-  const threads = new Map<string, Map<string, TimelineDataGroup>>();
+  const hosts = new Map<string, Map<string, TimelineThread>>();
+  const orderedThreads: TimelineThread[] = [];
 
   for (const item of timelineData) {
     const { host, thread, fixture, start, duration, name } = item;
     const stop = start! + duration!;
-    const threadId = JSON.stringify([dataId, host, thread]);
-    const rows = threads.get(threadId) ?? new Map<string, TimelineDataGroup>();
+    let threads = hosts.get(host);
+    if (!threads) {
+      threads = new Map();
+      hosts.set(host, threads);
+    }
 
-    threads.set(threadId, rows);
+    let current = threads.get(thread);
+    if (!current) {
+      current = {
+        id: JSON.stringify([dataId, host, thread]),
+        rows: new Map(),
+        testIds: new Set(),
+        labelsByRange: new Map(),
+      };
+      threads.set(thread, current);
+      orderedThreads.push(current);
+    }
 
+    const { rows, id: threadId } = current;
     const groupId = fixture ? JSON.stringify([threadId, fixture.type, fixture.lane]) : threadId;
     let group = rows.get(groupId);
 
@@ -129,25 +128,31 @@ export const toTimelineData = (
       rows.set(groupId, group);
     }
 
-    const segments = group.segments;
-    const id = fixture ? `fixture/${item.id}` : item.id;
+    const labelGroup = [name];
+    if (!fixture) {
+      if (current.testIds.has(item.id)) {
+        continue;
+      }
 
-    // Fixture IDs are already unique across all owners in the generated timeline.
-    if (!fixture && segments.some((segment) => segment.id === id)) {
-      continue;
+      // Missing timestamps produce NaN, which never matched an interval in the original equality check.
+      if (!Number.isNaN(stop)) {
+        const range = `${start}:${stop}`;
+        const coincident = current.labelsByRange.get(range);
+        if (coincident) {
+          coincident.push(name);
+          continue;
+        }
+        current.labelsByRange.set(range, labelGroup);
+      }
+
+      // Only the first attempt for an interval owns a segment and its link.
+      current.testIds.add(item.id);
     }
 
-    const coincident = !fixture && segments.find(({ timeRange }) => timeRange[0] === start && timeRange[1] === stop);
-
-    if (coincident) {
-      coincident.labelGroup.push(name);
-      continue;
-    }
-
-    segments.push({
-      id,
+    group.segments.push({
+      id: fixture ? `fixture/${item.id}` : item.id,
       label: name,
-      labelGroup: [name],
+      labelGroup,
       timeRange: [start!, stop],
       val: duration!,
       status: item.status,
@@ -157,7 +162,7 @@ export const toTimelineData = (
     });
   }
 
-  return [...threads.values()].flatMap((rows) => [...rows.values()]);
+  return orderedThreads.flatMap(({ rows }) => [...rows.values()]);
 };
 
 export const minPositive = (value: number | undefined) => {
