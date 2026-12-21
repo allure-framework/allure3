@@ -29,7 +29,17 @@ export const writeConcurrently = async <T>(
 export const mapConcurrently = async <T, R>(items: readonly T[], map: (item: T) => Promise<R>, concurrency = 8) => {
   const results: R[] = [];
   for (let i = 0; i < items.length; i += concurrency) {
-    results.push(...(await Promise.all(items.slice(i, i + concurrency).map(map))));
+    const batch: Promise<R>[] = [];
+    try {
+      for (const item of items.slice(i, i + concurrency)) {
+        batch.push(map(item));
+      }
+      results.push(...(await Promise.all(batch)));
+    } catch (error) {
+      // Report cleanup can remove temporary files still in use by other attachment operations.
+      await Promise.allSettled(batch);
+      throw error;
+    }
   }
   return results;
 };
