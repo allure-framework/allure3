@@ -1,3 +1,9 @@
+export const validateUploadLimit = (limit = 1): void => {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 5) {
+    throw new RangeError("limit must be an integer from 1 to 5");
+  }
+};
+
 export const validateExecutableName = (name: unknown): name is string => {
   if (typeof name !== "string" || name.length === 0 || name.trim().length === 0) {
     return false;

@@ -18,6 +18,7 @@ import {
   type TestOpsUploadTestResult,
   uploadFilenameForLink,
   validateExecutableName,
+  validateUploadLimit,
 } from "@allurereport/service/testops";
 import { groupBy, isEqual, stubTrue } from "lodash-es";
 import { bold } from "yoctocolors";
@@ -50,7 +51,9 @@ export class TestOpsPlugin implements Plugin {
   constructor(
     readonly options: TestOpsPluginOptions,
     private readonly constructorContext: PluginConstructorContext = {},
-  ) {}
+  ) {
+    validateUploadLimit(options.limit);
+  }
 
   async #upload(
     store: AllureStore,
@@ -258,6 +261,7 @@ export class TestOpsPlugin implements Plugin {
   }
 
   async start(context: PluginContext, store: AllureStore) {
+    this.#launchStarted = false;
     const { enabled } = this.constructorContext;
 
     applyAllureCiEnv();

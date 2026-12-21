@@ -152,6 +152,26 @@ describe("testops plugin", () => {
   });
 
   describe("initialization", () => {
+    it("rejects invalid upload concurrency during configuration", () => {
+      expect(() => new TestOpsPlugin({ ...uploadOptions, limit: 0 }, { enabled: true })).toThrow(
+        new RangeError("limit must be an integer from 1 to 5"),
+      );
+    });
+
+    it("does not finalize a previous launch after opting out on a reused plugin", async () => {
+      vi.mocked(resolvePluginOptions).mockReturnValue(uploadOptions);
+      plugin = new TestOpsPlugin(uploadOptions);
+      const context = {} as PluginContext;
+      await plugin.start(context, store);
+      await plugin.done(context, store);
+
+      vi.stubEnv("ALLURE_TESTOPS_ENABLED", "false");
+      await plugin.start(context, store);
+      await plugin.done(context, store);
+
+      expect(TestOpsClientMock.prototype.stopUpload).toHaveBeenCalledTimes(1);
+    });
+
     it("applies CI overrides and creates the client only at start", async () => {
       vi.stubEnv("ALLURE_PROJECT_ID", "original");
       vi.stubEnv("ALLURE_CI_ENV", Buffer.from(JSON.stringify({ ALLURE_PROJECT_ID: "changed" })).toString("base64"));
