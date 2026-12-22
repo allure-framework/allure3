@@ -59,7 +59,6 @@ const fixtures = {
       contentType: "text/plain",
     } as AttachmentLink,
   ],
-  fixtures: [{ name: "before hook" } as TestStepResult, { name: "after hook" } as TestStepResult],
 };
 
 const axiosError = (status?: number, retryAfter?: string, code?: string) =>
@@ -1822,6 +1821,90 @@ describe("testops http client", () => {
     });
   });
 
+  describe("result requests", () => {
+    const createClient = () =>
+      new TestOpsClient({
+        accessToken: fixtures.accessToken,
+        projectId: fixtures.projectId,
+        baseUrl: fixtures.endpoint,
+      });
+
+    it("maps only complete UUID and remote ID pairs from a single result POST", async () => {
+      const client = createClient();
+      AxiosMock.post.mockResolvedValueOnce({
+        data: { results: [{ uuid: "a", id: 12 }, { uuid: "b" }, { id: 13 }] },
+      });
+
+      const ids = await client.postTestResultsChunk(77, [
+        { ...fixtures.testResults[0], id: "a", namedEnv: { id: 9 }, error: { message: "failed", trace: "stack" } },
+        { ...fixtures.testResults[1], id: "b" },
+      ]);
+
+      expect(AxiosMock.post).toHaveBeenCalledTimes(1);
+      expect(AxiosMock.post).toHaveBeenCalledWith(
+        "/api/upload/test-result",
+        {
+          testSessionId: 77,
+          results: [
+            expect.objectContaining({ uuid: "a", namedEnv: { id: 9 }, message: "failed", trace: "stack" }),
+            expect.objectContaining({ uuid: "b" }),
+          ],
+        },
+        expect.any(Object),
+      );
+      expect([...ids]).toEqual([["a", 12]]);
+    });
+
+    it("propagates a transient result POST failure after one request", async () => {
+      const client = createClient();
+      AxiosMock.post.mockRejectedValueOnce(axiosError(503, "0"));
+
+      await expect(client.postTestResultsChunk(77, fixtures.testResults)).rejects.toThrow();
+      expect(AxiosMock.post).toHaveBeenCalledTimes(1);
+    });
+
+    it("posts a multipart attachment batch to the specified result", async () => {
+      const client = createClient();
+      AxiosMock.post.mockResolvedValueOnce({ data: {} });
+
+      await client.postAttachments(12, [
+        { originalFileName: "log.txt", contentType: "text/plain", content: Buffer.from("run log") },
+      ]);
+
+      expect(AxiosMock.post).toHaveBeenCalledTimes(1);
+      const [url, form, config] = AxiosMock.post.mock.calls[0];
+      expect(url).toBe("/api/upload/test-result/12/attachment");
+      expect(config.headers["content-type"]).toBe(`multipart/form-data; boundary=${form.getBoundary()}`);
+      expect(form.getBuffer().toString()).toContain('filename="log.txt"');
+    });
+
+    it("posts fixture DTOs to the specified result", async () => {
+      const client = createClient();
+      AxiosMock.post.mockResolvedValueOnce({ data: {} });
+
+      await client.postFixtures(12, [
+        {
+          id: "setup",
+          testResultIds: ["a"],
+          name: "before hook",
+          type: "BEFORE",
+          status: "passed",
+          steps: [],
+          sourceMetadata: { readerId: "test", metadata: {} },
+        },
+      ]);
+
+      expect(AxiosMock.post).toHaveBeenCalledTimes(1);
+      expect(AxiosMock.post).toHaveBeenCalledWith(
+        "/api/upload/test-result/12/test-fixture-result",
+        { fixtures: [{ uuid: "setup", name: "before hook", type: "BEFORE", status: "passed", steps: [] }] },
+        expect.objectContaining({
+          headers: expect.objectContaining({ Authorization: `api-token ${fixtures.accessToken}` }),
+        }),
+      );
+    });
+  });
+
   describe("uploadTestResults", () => {
     it("should upload test results into the given session", async () => {
       let sessionId = 0;
@@ -1866,57 +1949,6 @@ describe("testops http client", () => {
       const uploadCall = AxiosMock.post.mock.calls.find((call: any[]) => call[0] === "/api/upload/test-result");
 
       expect((uploadCall![1] as any).testSessionId).toBe(1);
-    });
-
-    it("should resolve attachments and upload them", async () => {
-      AxiosMock.post.mockImplementation((url: string) => {
-        if (url === "/api/launch") {
-          return Promise.resolve({ data: fixtures.launch });
-        }
-
-        if (url === "/api/upload/test-result") {
-          return Promise.resolve({
-            data: {
-              results: fixtures.testOpsResults,
-            },
-          });
-        }
-
-        return Promise.resolve({ data: {} });
-      });
-
-      const client = new TestOpsClient({
-        accessToken: fixtures.accessToken,
-        projectId: fixtures.projectId,
-        baseUrl: fixtures.endpoint,
-      });
-
-      const attachmentsResolver = vi.fn().mockImplementation(async (tr) => {
-        if (tr.id === fixtures.testResults[0].id) {
-          return fixtures.attachments;
-        }
-        return [];
-      });
-
-      await client.createLaunch(fixtures.launchName, fixtures.launchTags);
-      const session = await client.createSession();
-      await client.uploadTestResults({
-        session,
-        trs: fixtures.testResults,
-        environments: [],
-        attachmentsResolver,
-        fixturesResolver: () => Promise.resolve([]),
-      });
-
-      expect(attachmentsResolver).toHaveBeenCalledTimes(fixtures.testResults.length);
-      expect(attachmentsResolver).toHaveBeenNthCalledWith(1, fixtures.testResults[0]);
-      expect(attachmentsResolver).toHaveBeenNthCalledWith(2, fixtures.testResults[1]);
-      expect(attachmentsResolver).toHaveBeenNthCalledWith(3, fixtures.testResults[2]);
-      expect(AxiosMock.post).toHaveBeenCalledWith(
-        `/api/upload/test-result/${fixtures.testOpsResults[0].id}/attachment`,
-        expect.any(FormData),
-        expect.anything(),
-      );
     });
 
     it("should omit non-string step names from JSON and upload linked attachments as multipart", async () => {
@@ -2630,59 +2662,6 @@ describe("testops http client", () => {
       const namedEnvCalls = AxiosMock.post.mock.calls.filter((call: any[]) => call[0] === "/api/launch/named-env/bulk");
 
       expect(namedEnvCalls).toHaveLength(0);
-    });
-
-    it("should resolve fixtures and upload them", async () => {
-      AxiosMock.post.mockImplementation((url: string) => {
-        if (url === "/api/launch") {
-          return Promise.resolve({ data: fixtures.launch });
-        }
-
-        if (url === "/api/upload/test-result") {
-          return Promise.resolve({
-            data: {
-              results: fixtures.testOpsResults,
-            },
-          });
-        }
-
-        return Promise.resolve({ data: {} });
-      });
-
-      const client = new TestOpsClient({
-        accessToken: fixtures.accessToken,
-        projectId: fixtures.projectId,
-        baseUrl: fixtures.endpoint,
-      });
-
-      const fixturesResolver = vi.fn().mockImplementation(async (tr) => {
-        if (tr.id === fixtures.testResults[0].id) {
-          return fixtures.fixtures;
-        }
-        return [];
-      });
-
-      await client.createLaunch(fixtures.launchName, fixtures.launchTags);
-      const session = await client.createSession();
-      await client.uploadTestResults({
-        session,
-        trs: fixtures.testResults,
-        environments: [],
-        attachmentsResolver: () => Promise.resolve([]),
-        fixturesResolver,
-      });
-
-      expect(fixturesResolver).toHaveBeenCalledTimes(fixtures.testResults.length);
-      expect(fixturesResolver).toHaveBeenNthCalledWith(1, fixtures.testResults[0]);
-      expect(fixturesResolver).toHaveBeenNthCalledWith(2, fixtures.testResults[1]);
-      expect(fixturesResolver).toHaveBeenNthCalledWith(3, fixtures.testResults[2]);
-      expect(AxiosMock.post).toHaveBeenCalledWith(
-        `/api/upload/test-result/${fixtures.testOpsResults[0].id}/test-fixture-result`,
-        { fixtures: fixtures.fixtures },
-        expect.objectContaining({
-          headers: expect.objectContaining({ Authorization: `api-token ${fixtures.accessToken}` }),
-        }),
-      );
     });
   });
 
