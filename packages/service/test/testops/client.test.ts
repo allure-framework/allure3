@@ -1,6 +1,7 @@
 import { performance } from "node:perf_hooks";
 import { Readable } from "node:stream";
 
+import { Logger } from "@allurereport/cli-commons";
 import type {
   AttachmentLink,
   CiDescriptor,
@@ -22,6 +23,7 @@ beforeEach(async () => {
 
 import { TestOpsClient } from "../../src/testops/client.js";
 import type { TestOpsLaunch, TestOpsNamedEnv } from "../../src/testops/model.js";
+import { TestOpsUploader } from "../../src/testops/uploader.js";
 import { AxiosCreateMock, AxiosMock } from "./utils.js";
 
 const fixtures = {
@@ -210,46 +212,55 @@ describe("testops http client", () => {
       expect(AxiosMock.post.mock.calls.filter(([url]) => url === "/api/launch/error/bulk")).toHaveLength(1);
     });
 
-    it("should retry only a failed result chunk", async () => {
-      const client = await clientWithLaunch();
-
-      AxiosMock.post.mockImplementation((url: string, body: any) => {
-        if (url === "/api/upload/session") {
-          return Promise.resolve({ data: { id: 1 } });
-        }
-
+    it("bounds result requests across submission and final flush", async () => {
+      const client = new TestOpsClient({
+        baseUrl: fixtures.endpoint,
+        accessToken: fixtures.accessToken,
+        projectId: fixtures.projectId,
+      });
+      const uploader = new TestOpsUploader(client, new Logger("TestOpsUploader", "silent"), false);
+      const results = Array.from({ length: 101 }, (_, i) => ({ id: `tr-${i}`, name: `Test ${i}` }) as TestResult);
+      AxiosMock.get.mockResolvedValue({ data: { closed: false, ready: true } });
+      AxiosMock.post.mockImplementation(async (url: string, body: any) => {
+        if (url === "/api/upload/start") return { data: { jobRunId: 7 } };
+        if (url === "/api/upload/session") return { data: { id: 1 } };
         if (url === "/api/upload/test-result") {
-          const uuid = body.results[0].uuid;
-
-          if (uuid === "result-100" && AxiosMock.post.mock.calls.filter((call) => call[0] === url).length === 2) {
-            return Promise.reject(axiosError(503, "0"));
-          }
-
-          return Promise.resolve({
-            data: { results: body.results.map((result: any, index: number) => ({ id: index + 1, uuid: result.uuid })) },
-          });
+          if (body.results[0].uuid === "tr-100") throw axiosError(503, "0");
+          return {
+            data: { results: body.results.map(({ uuid }: { uuid: string }, i: number) => ({ uuid, id: i + 1 })) },
+          };
         }
-
-        return Promise.resolve({ data: {} });
+        return { data: {} };
       });
-
-      const session = await client.createSession();
-      await client.uploadTestResults({
-        session,
-        trs: Array.from(
-          { length: 101 },
-          (_, index) => ({ id: `result-${index}`, name: `Result ${index}` }) as TestResult,
-        ),
-        environments: [],
-        attachmentsResolver: () => Promise.resolve([]),
-        fixturesResolver: () => Promise.resolve([]),
+      const posts = (uuid: string) =>
+        AxiosMock.post.mock.calls.filter(
+          ([url, body]) => url === "/api/upload/test-result" && body.results[0].uuid === uuid,
+        );
+      await uploader.startUpload(fixtures.ci, {
+        launchId: fixtures.launch.id,
+        launchName: fixtures.launchName,
+        launchTags: [],
       });
+      const prepared = await uploader.prepareUploadSession({}, true);
+      if (!prepared.ready || !prepared.session) throw new Error("Missing session");
+      const session = prepared.session;
 
-      const resultCalls = AxiosMock.post.mock.calls.filter((call) => call[0] === "/api/upload/test-result");
+      await uploader.uploadTestResults(results, [], {
+        queueName: "results",
+        session: async () => session,
+        attachmentsResolver: async () => [],
+        fixturesResolver: async () => [],
+      });
+      const attemptsAtSubmission = posts("tr-100").length;
+      await uploader.finishUpload(fixtures.ci, "failed", true);
 
-      expect(resultCalls).toHaveLength(3);
-      expect(resultCalls.filter((call) => call[1].results[0].uuid === "result-0")).toHaveLength(1);
-      expect(resultCalls.filter((call) => call[1].results[0].uuid === "result-100")).toHaveLength(2);
+      expect(attemptsAtSubmission).toBe(4);
+      expect(posts("tr-100")).toHaveLength(8);
+      expect(posts("tr-0")).toHaveLength(1);
+      expect(AxiosMock.post.mock.calls.filter(([url]) => url === "/api/upload/stop")).toHaveLength(1);
+      expect(
+        AxiosMock.post.mock.calls.filter(([url]) => url === `/api/launch/${fixtures.launch.id}/close`),
+      ).toHaveLength(0);
     });
 
     it("does not re-create named environments when the chunk it created them for is retried", async () => {
@@ -281,13 +292,17 @@ describe("testops http client", () => {
       });
 
       const session = await client.createSession();
-      await client.uploadTestResults({
-        session,
-        trs: [{ id: "result-0", name: "Result 0", environment: "chrome" } as TestResult],
-        environments: [{ id: "chrome", name: "chrome" }],
-        attachmentsResolver: () => Promise.resolve([]),
-        fixturesResolver: () => Promise.resolve([]),
-      });
+      const uploader = new TestOpsUploader(client, new Logger("TestOpsUploader", "silent"), false);
+      await uploader.uploadTestResults(
+        [{ id: "result-0", name: "Result 0", environment: "chrome" } as TestResult],
+        [{ id: "chrome", name: "chrome" }],
+        {
+          queueName: "results",
+          session: async () => session,
+          attachmentsResolver: () => Promise.resolve([]),
+          fixturesResolver: () => Promise.resolve([]),
+        },
+      );
 
       expect(resultAttempts).toBe(2);
       expect(AxiosMock.post.mock.calls.filter((call) => call[0] === "/api/launch/named-env/bulk")).toHaveLength(1);
@@ -326,41 +341,6 @@ describe("testops http client", () => {
             baseUrl: "",
           }),
       ).toThrow();
-    });
-
-    it.each([0, -1, 1.5, 6, NaN, Infinity])("rejects invalid upload concurrency %s during construction", (limit) => {
-      expect(
-        () =>
-          new TestOpsClient({
-            accessToken: fixtures.accessToken,
-            projectId: fixtures.projectId,
-            baseUrl: fixtures.endpoint,
-            limit,
-          }),
-      ).toThrow("limit must be an integer from 1 to 5");
-    });
-
-    it.each([1, 5])("accepts upload concurrency %i", (limit) => {
-      expect(
-        () =>
-          new TestOpsClient({
-            accessToken: fixtures.accessToken,
-            projectId: fixtures.projectId,
-            baseUrl: fixtures.endpoint,
-            limit,
-          }),
-      ).not.toThrow();
-    });
-
-    it("should not throw when limit is not provided", () => {
-      expect(
-        () =>
-          new TestOpsClient({
-            accessToken: fixtures.accessToken,
-            projectId: fixtures.projectId,
-            baseUrl: fixtures.endpoint,
-          }),
-      ).not.toThrow();
     });
 
     it("should set authorization header from access token in request config", async () => {
@@ -1938,13 +1918,9 @@ describe("testops http client", () => {
       const firstSession = await client.createSession();
       await client.createSession();
 
-      await client.uploadTestResults({
-        session: firstSession,
-        trs: [{ id: "tr-1", name: "Test", status: "passed", steps: [] } as any as TestResult],
-        environments: [],
-        attachmentsResolver: () => Promise.resolve([]),
-        fixturesResolver: () => Promise.resolve([]),
-      });
+      await client.postTestResultsChunk(firstSession.id, [
+        { ...fixtures.testResults[0], id: "tr-1", status: "passed", steps: [] },
+      ]);
 
       const uploadCall = AxiosMock.post.mock.calls.find((call: any[]) => call[0] === "/api/upload/test-result");
 
@@ -2011,10 +1987,10 @@ describe("testops http client", () => {
         someUnknownField: "nope",
       } as any as TestResult;
 
-      await client.uploadTestResults({
-        session,
-        trs: [tr],
-        environments: [{ id: "chrome", name: "Chrome" }],
+      const uploader = new TestOpsUploader(client, new Logger("TestOpsUploader", "silent"), false);
+      await uploader.uploadTestResults([tr], [{ id: "chrome", name: "Chrome" }], {
+        queueName: "results",
+        session: async () => session,
         attachmentsResolver: () =>
           Promise.resolve([
             {
@@ -2073,314 +2049,6 @@ describe("testops http client", () => {
       expect(multipartBody.subarray(contentStart, contentEnd)).toEqual(pngBytes);
     });
 
-    it("should limit concurrent per-TR uploads to the configured limit", async () => {
-      let concurrentCount = 0;
-      let maxConcurrentCount = 0;
-      const limit = 2;
-
-      AxiosMock.post.mockImplementation(async (url: string) => {
-        if (url === "/api/launch") {
-          return { data: fixtures.launch };
-        }
-
-        if (url === "/api/upload/session") {
-          return { data: { id: 1 } };
-        }
-
-        if (url === "/api/upload/test-result") {
-          return { data: { results: fixtures.testOpsResults } };
-        }
-
-        concurrentCount++;
-        maxConcurrentCount = Math.max(maxConcurrentCount, concurrentCount);
-        await new Promise((resolve) => setTimeout(resolve, 10));
-        concurrentCount--;
-
-        return { data: {} };
-      });
-
-      const client = new TestOpsClient({
-        accessToken: fixtures.accessToken,
-        projectId: fixtures.projectId,
-        baseUrl: fixtures.endpoint,
-        limit,
-      });
-
-      await client.createLaunch(fixtures.launchName, fixtures.launchTags);
-      const session = await client.createSession();
-      await client.uploadTestResults({
-        session,
-        trs: fixtures.testResults,
-        environments: [],
-        attachmentsResolver: () =>
-          Promise.resolve(
-            fixtures.attachments.map((attachment) => ({
-              originalFileName: attachment.originalFileName ?? "attachment.bin",
-              contentType: attachment.contentType ?? "application/octet-stream",
-              content: Buffer.from("test"),
-            })),
-          ),
-        fixturesResolver: () => Promise.resolve([]),
-      });
-
-      expect(maxConcurrentCount).toBeLessThanOrEqual(limit);
-    });
-
-    it("does not resend an already-acknowledged chunk when a later chunk fails and retries", async () => {
-      const trs = Array.from(
-        { length: 101 },
-        (_, index) => ({ id: `tr-${index}`, name: `Test ${index}` }) as TestResult,
-      );
-      let secondChunkAttempts = 0;
-
-      AxiosMock.post.mockImplementation((url: string, body: any) => {
-        if (url === "/api/launch") return Promise.resolve({ data: fixtures.launch });
-        if (url === "/api/upload/session") return Promise.resolve({ data: { id: 1 } });
-
-        if (url === "/api/upload/test-result") {
-          const isSecondChunk = body.results.length === 1;
-
-          if (isSecondChunk) {
-            secondChunkAttempts += 1;
-
-            if (secondChunkAttempts === 1) {
-              return Promise.reject({ isAxiosError: true, response: { status: 503, data: {} } });
-            }
-          }
-
-          return Promise.resolve({
-            data: {
-              results: body.results.map((submittedResult: any, index: number) => ({
-                id: index + 1,
-                uuid: submittedResult.uuid,
-              })),
-            },
-          });
-        }
-
-        return Promise.resolve({ data: {} });
-      });
-
-      const client = new TestOpsClient({
-        accessToken: fixtures.accessToken,
-        projectId: fixtures.projectId,
-        baseUrl: fixtures.endpoint,
-      });
-
-      await client.createLaunch(fixtures.launchName, fixtures.launchTags);
-      const session = await client.createSession();
-
-      const uploaded = await client.uploadTestResults({
-        session,
-        trs,
-        environments: [],
-        attachmentsResolver: () => Promise.resolve([]),
-        fixturesResolver: () => Promise.resolve([]),
-      });
-
-      expect(uploaded).toHaveLength(101);
-
-      const resultCalls = AxiosMock.post.mock.calls.filter((call: any[]) => call[0] === "/api/upload/test-result");
-      expect(resultCalls).toHaveLength(3);
-      expect(resultCalls.filter((call: any[]) => call[1].results.length === 100)).toHaveLength(1);
-      expect(resultCalls.filter((call: any[]) => call[1].results.length === 1)).toHaveLength(2);
-    });
-
-    it("should leave results without remote ids retryable and avoid undefined requests", async () => {
-      AxiosMock.post.mockImplementation((url: string) => {
-        if (url === "/api/launch") return Promise.resolve({ data: fixtures.launch });
-        if (url === "/api/upload/session") return Promise.resolve({ data: { id: 1 } });
-        if (url === "/api/upload/test-result") return Promise.resolve({ data: { results: [] } });
-        return Promise.resolve({ data: {} });
-      });
-
-      const client = new TestOpsClient({
-        accessToken: fixtures.accessToken,
-        projectId: fixtures.projectId,
-        baseUrl: fixtures.endpoint,
-      });
-      const attachmentsResolver = vi.fn().mockResolvedValue([]);
-      const fixturesResolver = vi.fn().mockResolvedValue([]);
-
-      await client.createLaunch(fixtures.launchName, fixtures.launchTags);
-      const session = await client.createSession();
-      const params = {
-        session,
-        trs: [{ id: "valid", name: "Valid" } as TestResult],
-        environments: [],
-        attachmentsResolver,
-        fixturesResolver,
-      };
-
-      expect(await client.uploadTestResults(params)).toEqual([]);
-      expect(await client.uploadTestResults(params)).toEqual([]);
-
-      const resultCalls = AxiosMock.post.mock.calls.filter((call: any[]) => call[0] === "/api/upload/test-result");
-      expect(resultCalls).toHaveLength(2);
-      expect(resultCalls[0][1].results).toEqual([expect.objectContaining({ uuid: "valid", name: "Valid" })]);
-      expect(attachmentsResolver).not.toHaveBeenCalled();
-      expect(fixturesResolver).not.toHaveBeenCalled();
-      expect(AxiosMock.post.mock.calls.some((call: any[]) => String(call[0]).includes("undefined"))).toBe(false);
-    });
-
-    it("should exclude invalid fixtures before fixture upload", async () => {
-      AxiosMock.post.mockImplementation((url: string) => {
-        if (url === "/api/launch") return Promise.resolve({ data: fixtures.launch });
-        if (url === "/api/upload/session") return Promise.resolve({ data: { id: 1 } });
-        if (url === "/api/upload/test-result")
-          return Promise.resolve({ data: { results: [{ uuid: "valid", id: 1 }] } });
-        return Promise.resolve({ data: {} });
-      });
-
-      const client = new TestOpsClient({
-        accessToken: fixtures.accessToken,
-        projectId: fixtures.projectId,
-        baseUrl: fixtures.endpoint,
-      });
-      await client.createLaunch(fixtures.launchName, fixtures.launchTags);
-      const session = await client.createSession();
-      await client.uploadTestResults({
-        session,
-        trs: [{ id: "valid", name: "Valid" } as TestResult],
-        environments: [],
-        attachmentsResolver: () => Promise.resolve([]),
-        fixturesResolver: () =>
-          Promise.resolve([
-            { id: "invalid", type: "BEFORE", name: "bad\u0000name" },
-            { id: "fixture", type: "AFTER", name: "Fixture" },
-          ] as any),
-      });
-
-      const fixtureCall = AxiosMock.post.mock.calls.find((call: any[]) =>
-        String(call[0]).includes("test-fixture-result"),
-      );
-      expect(fixtureCall?.[1].fixtures).toEqual([expect.objectContaining({ uuid: "fixture", name: "Fixture" })]);
-    });
-
-    it("should project nested fixture steps before fixture upload", async () => {
-      AxiosMock.post.mockImplementation((url: string) => {
-        if (url === "/api/launch") return Promise.resolve({ data: fixtures.launch });
-        if (url === "/api/upload/session") return Promise.resolve({ data: { id: 1 } });
-        if (url === "/api/upload/test-result")
-          return Promise.resolve({ data: { results: [{ uuid: "valid", id: 1 }] } });
-        return Promise.resolve({ data: {} });
-      });
-
-      const client = new TestOpsClient({
-        accessToken: fixtures.accessToken,
-        projectId: fixtures.projectId,
-        baseUrl: fixtures.endpoint,
-      });
-      await client.createLaunch(fixtures.launchName, fixtures.launchTags);
-      const session = await client.createSession();
-      await client.uploadTestResults({
-        session,
-        trs: [{ id: "valid", name: "Valid" } as TestResult],
-        environments: [],
-        attachmentsResolver: () => Promise.resolve([]),
-        fixturesResolver: () =>
-          Promise.resolve([
-            {
-              id: "fixture",
-              type: "BEFORE",
-              name: "Fixture",
-              steps: [
-                { type: "step", name: "bad\u0000step", steps: [{ type: "attachment", link: { id: "removed" } }] },
-                { type: "step", name: "valid step" },
-              ],
-            },
-          ] as any),
-      });
-
-      const fixtureCall = AxiosMock.post.mock.calls.find((call: any[]) =>
-        String(call[0]).includes("test-fixture-result"),
-      );
-      expect(fixtureCall?.[1].fixtures[0].steps).toEqual([
-        expect.objectContaining({ type: "body", body: "valid step" }),
-      ]);
-    });
-
-    it("should resolve attachments from projected client results", async () => {
-      AxiosMock.post.mockImplementation((url: string) => {
-        if (url === "/api/launch") return Promise.resolve({ data: fixtures.launch });
-        if (url === "/api/upload/session") return Promise.resolve({ data: { id: 1 } });
-        if (url === "/api/upload/test-result") {
-          return Promise.resolve({ data: { results: [{ uuid: "valid", id: 1 }] } });
-        }
-        return Promise.resolve({ data: {} });
-      });
-
-      const attachmentsResolver = vi
-        .fn()
-        .mockResolvedValue([
-          { originalFileName: "kept.txt", contentType: "text/plain", content: Buffer.from("content") },
-        ]);
-      const client = new TestOpsClient({
-        accessToken: fixtures.accessToken,
-        projectId: fixtures.projectId,
-        baseUrl: fixtures.endpoint,
-      });
-
-      await client.createLaunch(fixtures.launchName, fixtures.launchTags);
-      const session = await client.createSession();
-      await client.uploadTestResults({
-        session,
-        trs: [
-          {
-            id: "valid",
-            name: "Valid",
-            steps: [
-              { type: "step", name: "bad\u0000step", steps: [{ type: "attachment", link: { id: "removed" } }] },
-              { type: "attachment", link: { id: "kept", originalFileName: "kept.txt" } },
-            ],
-          } as any,
-        ],
-        environments: [],
-        attachmentsResolver,
-        fixturesResolver: () => Promise.resolve([]),
-      });
-
-      expect(attachmentsResolver).toHaveBeenCalledTimes(1);
-      expect(attachmentsResolver).toHaveBeenCalledWith(
-        expect.objectContaining({
-          steps: [{ type: "attachment", link: { id: "kept", originalFileName: "kept.txt" } }],
-        }),
-      );
-      expect(AxiosMock.post).toHaveBeenCalledWith(
-        "/api/upload/test-result/1/attachment",
-        expect.any(FormData),
-        expect.anything(),
-      );
-    });
-
-    it("should keep acknowledged result uploaded after subordinate fixture failure", async () => {
-      AxiosMock.post.mockImplementation((url: string) => {
-        if (url === "/api/launch") return Promise.resolve({ data: fixtures.launch });
-        if (url === "/api/upload/session") return Promise.resolve({ data: { id: 1 } });
-        if (url === "/api/upload/test-result")
-          return Promise.resolve({ data: { results: [{ uuid: "valid", id: 1 }] } });
-        return Promise.resolve({ data: {} });
-      });
-
-      const client = new TestOpsClient({
-        accessToken: fixtures.accessToken,
-        projectId: fixtures.projectId,
-        baseUrl: fixtures.endpoint,
-      });
-      await client.createLaunch(fixtures.launchName, fixtures.launchTags);
-      const session = await client.createSession();
-      const params = {
-        session,
-        trs: [{ id: "valid", name: "Valid" } as TestResult],
-        environments: [],
-        attachmentsResolver: () => Promise.resolve([]),
-        fixturesResolver: () => Promise.reject(new Error("fixture failure")),
-      };
-
-      expect(await client.uploadTestResults(params)).toEqual([expect.objectContaining({ id: "valid", name: "Valid" })]);
-      expect(AxiosMock.post.mock.calls.filter((call: any[]) => call[0] === "/api/upload/test-result")).toHaveLength(1);
-    });
-
     it("should create named environments for test results with environment ids and display names", async () => {
       const namedEnvs: TestOpsNamedEnv[] = [
         { id: 10, name: "Chrome", externalId: "chrome", jobRunId: 1, launchId: fixtures.launch.id },
@@ -2426,16 +2094,20 @@ describe("testops http client", () => {
 
       await client.createLaunch(fixtures.launchName, fixtures.launchTags);
       const session = await client.createSession();
-      await client.uploadTestResults({
-        session,
-        trs: trsWithEnv,
-        environments: [
+      const uploader = new TestOpsUploader(client, new Logger("TestOpsUploader", "silent"), false);
+      await uploader.uploadTestResults(
+        trsWithEnv,
+        [
           { id: "chrome", name: "Chrome" },
           { id: "firefox", name: "Firefox" },
         ],
-        attachmentsResolver: () => Promise.resolve([]),
-        fixturesResolver: () => Promise.resolve([]),
-      });
+        {
+          queueName: "results",
+          session: async () => session,
+          attachmentsResolver: () => Promise.resolve([]),
+          fixturesResolver: () => Promise.resolve([]),
+        },
+      );
 
       expect(AxiosMock.post).toHaveBeenCalledWith(
         "/api/launch/named-env/bulk",
@@ -2513,19 +2185,23 @@ describe("testops http client", () => {
 
       await client.createLaunch(fixtures.launchName, fixtures.launchTags);
       const session = await client.createSession();
-      await client.uploadTestResults({
-        session,
-        trs: [
+      const uploader = new TestOpsUploader(client, new Logger("TestOpsUploader", "silent"), false);
+      await uploader.uploadTestResults(
+        [
           { ...fixtures.testResults[0], environment: "qa_a" } as TestResult,
           { ...fixtures.testResults[1], environment: "qa_b" } as TestResult,
         ],
-        environments: [
+        [
           { id: "qa_a", name: "QA" },
           { id: "qa_b", name: "QA" },
         ],
-        attachmentsResolver: () => Promise.resolve([]),
-        fixturesResolver: () => Promise.resolve([]),
-      });
+        {
+          queueName: "results",
+          session: async () => session,
+          attachmentsResolver: () => Promise.resolve([]),
+          fixturesResolver: () => Promise.resolve([]),
+        },
+      );
 
       expect(AxiosMock.post).toHaveBeenCalledWith(
         "/api/launch/named-env/bulk",
@@ -2587,10 +2263,10 @@ describe("testops http client", () => {
 
       await client.createLaunch(fixtures.launchName, fixtures.launchTags);
       const session = await client.createSession();
-      await client.uploadTestResults({
-        session,
-        trs: fixtures.testResults,
-        environments: [],
+      const uploader = new TestOpsUploader(client, new Logger("TestOpsUploader", "silent"), false);
+      await uploader.uploadTestResults(fixtures.testResults, [], {
+        queueName: "results",
+        session: async () => session,
         attachmentsResolver: () => Promise.resolve([]),
         fixturesResolver: () => Promise.resolve([]),
       });
@@ -2633,13 +2309,17 @@ describe("testops http client", () => {
 
       await client.createLaunch(fixtures.launchName, fixtures.launchTags);
       const session = await client.createSession();
-      await client.uploadTestResults({
-        session,
-        trs: [{ ...fixtures.testResults[0], environment: "chrome" } as TestResult],
-        environments: [{ id: "chrome", name: "Chrome" }],
-        attachmentsResolver: () => Promise.resolve([]),
-        fixturesResolver: () => Promise.resolve([]),
-      });
+      const uploader = new TestOpsUploader(client, new Logger("TestOpsUploader", "silent"), false);
+      await uploader.uploadTestResults(
+        [{ ...fixtures.testResults[0], environment: "chrome" } as TestResult],
+        [{ id: "chrome", name: "Chrome" }],
+        {
+          queueName: "results",
+          session: async () => session,
+          attachmentsResolver: () => Promise.resolve([]),
+          fixturesResolver: () => Promise.resolve([]),
+        },
+      );
 
       vi.clearAllMocks();
 
@@ -2651,13 +2331,16 @@ describe("testops http client", () => {
         return Promise.resolve({ data: {} });
       });
 
-      await client.uploadTestResults({
-        session,
-        trs: [{ ...fixtures.testResults[1], environment: "chrome" } as TestResult],
-        environments: [{ id: "chrome", name: "Chrome" }],
-        attachmentsResolver: () => Promise.resolve([]),
-        fixturesResolver: () => Promise.resolve([]),
-      });
+      await uploader.uploadTestResults(
+        [{ ...fixtures.testResults[1], environment: "chrome" } as TestResult],
+        [{ id: "chrome", name: "Chrome" }],
+        {
+          queueName: "results",
+          session: async () => session,
+          attachmentsResolver: () => Promise.resolve([]),
+          fixturesResolver: () => Promise.resolve([]),
+        },
+      );
 
       const namedEnvCalls = AxiosMock.post.mock.calls.filter((call: any[]) => call[0] === "/api/launch/named-env/bulk");
 

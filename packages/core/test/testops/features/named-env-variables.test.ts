@@ -515,8 +515,8 @@ describe("named environment variables", () => {
     });
     const plugin = createPlugin();
 
-    // a service error defers the base group without suspending the queue, so the chrome session is created
-    failures.upload = failTimes(503, 16, isBase);
+    // Exhaust the base group’s four attempts without suspending the queue.
+    failures.upload = failTimes(503, 4, isBase);
     await plugin.start(context, store);
 
     expect(sessionIdOf("0")).toBeUndefined();
@@ -536,8 +536,8 @@ describe("named environment variables", () => {
       envVariables: { chrome: { Browser: "chrome" } },
     });
 
-    // fails every chunk attempt of the first task run, so the whole task is retried
-    failures.upload = failTimes(503, 4, isChrome);
+    // Retry within the queue budget using the same environment session.
+    failures.upload = failTimes(503, 1, isChrome);
 
     await createPlugin().start(context, store);
 

@@ -8,24 +8,18 @@ import type {
   CiDescriptor,
   EnvironmentIdentity,
   TestError,
-  TestResult,
   TestStatus,
 } from "@allurereport/core-api";
 import { AxiosError, isAxiosError, type AxiosResponse } from "axios";
 import FormData from "form-data";
 import { chunk } from "lodash-es";
-import pLimit from "p-limit";
 import { bold } from "yoctocolors";
 
 import { KnownError, createServiceHttpClient } from "../utils/http.js";
-import type { RetryOptions } from "./errors.js";
-import { withUploadRetry } from "./errors.js";
 import type { LaunchGitContextDto } from "./gitContext.js";
 import type {
   AttachmentForUpload,
-  AttachmentsResolver,
   ExternalRunStartResponse,
-  FixtureResolver,
   LaunchCategoryBulkItem,
   LaunchCategoryBulkResult,
   TestOpsClientParams,
@@ -44,8 +38,7 @@ import { toUploadFixturesResultsDto } from "./utils/fixtures.js";
 import { attachmentByteLength, retryRequest } from "./utils/httpRetry.js";
 import { TESTOPS_CI_TYPE, ciEndpoint, externalParameters } from "./utils/jobParameters.js";
 import { testStatusToLaunchStatus } from "./utils/launches.js";
-import { normalizeTestStepsResults, toUploadResultsDto } from "./utils/testResults.js";
-import { validateExecutableName, validateUploadLimit } from "./utils/validation.js";
+import { toUploadResultsDto } from "./utils/testResults.js";
 
 class TestOpsClientError extends AxiosError<{
   message: string;
@@ -65,7 +58,6 @@ class TestOpsClientError extends AxiosError<{
 
 const UNKNOWN_ERROR_MESSAGE = "Unknown error";
 const MAX_LAUNCH_NAME_LENGTH = 255;
-const CHUNK_SIZE = 100;
 const BULK_UPLOAD_CHUNK_SIZE = 1000;
 
 export class TestOpsClient {
@@ -78,7 +70,6 @@ export class TestOpsClient {
   #jobRunId?: number;
   #session?: TestOpsSession;
   #uploadInProgress: boolean = false;
-  #uploadLimit: number;
   #uploadPacer: UploadPacer;
   #namedEnvsIdsByEnv: Map<string, TestOpsNamedEnv> = new Map();
 
@@ -95,9 +86,6 @@ export class TestOpsClient {
       throw new Error("baseUrl is required");
     }
 
-    const { limit = 1 } = params;
-    validateUploadLimit(limit);
-
     this.#baseUrl = params.baseUrl;
     this.#accessToken = params.accessToken;
     this.#projectId = params.projectId;
@@ -106,7 +94,6 @@ export class TestOpsClient {
       apiToken: this.#accessToken,
     });
 
-    this.#uploadLimit = limit;
     this.#uploadPacer = new UploadPacer(params.uploadRateLimit);
   }
 
@@ -506,82 +493,6 @@ export class TestOpsClient {
     });
   }
 
-  async uploadTestResults(params: {
-    trs: TestOpsUploadTestResult[];
-    environments: EnvironmentIdentity[];
-    attachmentsResolver: AttachmentsResolver;
-    fixturesResolver: FixtureResolver;
-    onProgress?: () => void;
-    onRetry?: RetryOptions["onRetry"];
-    onChunkUploaded?: (uploadedChunkTrs: TestResult[]) => void;
-    session: TestOpsSession;
-  }) {
-    const { session, trs, environments, attachmentsResolver, fixturesResolver, onProgress, onRetry, onChunkUploaded } =
-      params;
-    const projectedTrs = trs.map((tr) => ({
-      ...tr,
-      ...(tr.steps ? { steps: normalizeTestStepsResults(tr.steps) } : {}),
-    }));
-    const trsChunks = chunk(projectedTrs, CHUNK_SIZE);
-    const uploadLimitFn = pLimit(this.#uploadLimit);
-    const uploadedTrs: TestResult[] = [];
-    const envNamesById = new Map(environments.map(({ id, name }) => [id, name]));
-
-    for (const trsChunk of trsChunks) {
-      const chunkEnvs = new Map<string, EnvironmentIdentity>();
-
-      for (const tr of trsChunk) {
-        const environmentId = tr.environment;
-
-        if (environmentId && !this.#namedEnvsIdsByEnv.has(environmentId)) {
-          chunkEnvs.set(environmentId, {
-            id: environmentId,
-            name: envNamesById.get(environmentId) ?? environmentId,
-          });
-        }
-      }
-
-      const reportIdsToTestOpsIds = await withUploadRetry(
-        async () => {
-          const envsToCreate = Array.from(chunkEnvs.values()).filter(
-            (environment) => !this.#namedEnvsIdsByEnv.has(environment.id),
-          );
-
-          if (envsToCreate.length > 0) {
-            await this.createNamedEnvs(envsToCreate);
-          }
-
-          const results = trsChunk.map((tr) => {
-            const namedEnv = tr.environment && this.getNamedEnvFor(tr.environment);
-
-            return namedEnv ? { ...tr, namedEnv: { id: namedEnv.id } } : tr;
-          });
-
-          return this.postTestResultsChunk(session.id, results);
-        },
-        { onRetry },
-      );
-
-      const uploadedChunkTrs = trsChunk.filter((tr) => reportIdsToTestOpsIds.has(tr.id));
-
-      uploadedTrs.push(...uploadedChunkTrs);
-      onChunkUploaded?.(uploadedChunkTrs);
-
-      await this.#uploadChunkAttachmentsAndFixtures(
-        trsChunk,
-        reportIdsToTestOpsIds,
-        attachmentsResolver,
-        fixturesResolver,
-        uploadLimitFn,
-        onProgress,
-      );
-    }
-
-    this.#logger.verbose("Test results upload completed");
-
-    return uploadedTrs;
-  }
-
   async postTestResultsChunk(sessionId: number, trs: TestOpsUploadTestResult[]): Promise<Map<string, number>> {
     const results = trs.map((tr) => ({
       ...tr,
@@ -606,53 +517,6 @@ export class TestOpsClient {
     return reportIdsToTestOpsIds;
   }
 
-  async #uploadChunkAttachmentsAndFixtures(
-    trsChunk: TestOpsUploadTestResult[],
-    reportIdsToTestOpsIds: Map<string, number>,
-    attachmentsResolver: AttachmentsResolver,
-    fixturesResolver: FixtureResolver,
-    uploadLimitFn: (fn: () => Promise<void>) => Promise<void>,
-    onProgress?: () => void,
-  ): Promise<void> {
-    await Promise.all(
-      trsChunk.map((tr) =>
-        uploadLimitFn(async () => {
-          const testOpsId = reportIdsToTestOpsIds.get(tr.id);
-
-          if (typeof testOpsId !== "number") {
-            return;
-          }
-
-          try {
-            const attachments = await attachmentsResolver(tr);
-            const fixtures = (await fixturesResolver(tr))
-              .filter((fixture) => validateExecutableName(fixture.name))
-              .map((fixture) => ({
-                ...fixture,
-                ...(fixture.steps ? { steps: normalizeTestStepsResults(fixture.steps) } : {}),
-              }));
-
-            for (const files of chunk(Array.isArray(attachments) ? attachments : [attachments], CHUNK_SIZE)) {
-              try {
-                await this.postAttachments(testOpsId, files);
-              } catch (error) {
-                this.#logResultUploadFailure("attachments", testOpsId, error);
-              }
-            }
-
-            if (fixtures.length > 0) {
-              await this.postFixtures(testOpsId, fixtures);
-            }
-          } catch (error) {
-            this.#logResultUploadFailure("fixtures", testOpsId, error);
-          } finally {
-            onProgress?.();
-          }
-        }),
-      ),
-    );
-  }
-
   async postAttachments(resultId: number, files: AttachmentForUpload[]): Promise<void> {
     const formData = new FormData();
     let bytes = 0;
@@ -671,16 +535,6 @@ export class TestOpsClient {
       body: formData,
       headers: formData.getHeaders(),
     });
-  }
-
-  #logResultUploadFailure(label: string, testOpsResultId: number, error: unknown): void {
-    if (this.isTestOpsClientError(error)) {
-      this.#logger.error(`Failed to upload ${label} for result ${testOpsResultId}: ${error.response?.data.message}`);
-    } else if (error instanceof Error) {
-      this.#logger.error(`Failed to upload ${label} for result ${testOpsResultId}: ${error.message}`);
-    } else {
-      this.#logger.error(`Failed to upload ${label} for result ${testOpsResultId}`);
-    }
   }
 
   async postFixtures(resultId: number, fixtures: TestOpsFixtureResult[]): Promise<void> {
