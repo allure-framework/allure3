@@ -30,6 +30,7 @@ import type {
   TestOpsNamedEnv,
   TestOpsSession,
   TestOpsUploadTestResult,
+  UploadProgress,
   UploadResultsDto,
   UploadResultsResponseDto,
 } from "./model.js";
@@ -71,7 +72,6 @@ export class TestOpsClient {
   #session?: TestOpsSession;
   #uploadInProgress: boolean = false;
   #uploadPacer: UploadPacer;
-  #namedEnvsIdsByEnv: Map<string, TestOpsNamedEnv> = new Map();
 
   constructor(params: TestOpsClientParams) {
     if (!params.accessToken) {
@@ -361,29 +361,14 @@ export class TestOpsClient {
     return data;
   }
 
-  getNamedEnvFor(id: string) {
-    return this.#namedEnvsIdsByEnv.get(id);
-  }
-
-  #namedEnvByIdOrName(environment: string) {
-    return (
-      this.#namedEnvsIdsByEnv.get(environment) ??
-      [...this.#namedEnvsIdsByEnv.values()].find(({ name }) => name === environment)
-    );
-  }
-
-  async createNamedEnvs(environments: EnvironmentIdentity[], onProgress?: (percent: number, total: number) => void) {
-    if (!this.#session) {
-      throw new Error("Session isn't created! Call createSession first");
-    }
-
-    if (!this.#launch) {
-      throw new Error("Launch isn't created! Call createLaunch first");
-    }
-
-    const data = await this.#client.post<Pick<TestOpsNamedEnv, "id" | "externalId">[]>("/api/launch/named-env/bulk", {
+  async createNamedEnvs(
+    launchId: number,
+    environments: EnvironmentIdentity[],
+    onProgress?: UploadProgress,
+  ): Promise<Pick<TestOpsNamedEnv, "id" | "externalId">[]> {
+    return this.#client.post<Pick<TestOpsNamedEnv, "id" | "externalId">[]>("/api/launch/named-env/bulk", {
       body: {
-        launchId: this.#launch.id,
+        launchId,
         items: environments.map(({ id, name }) => ({
           externalId: id,
           name,
@@ -397,15 +382,6 @@ export class TestOpsClient {
         const percent = total > 0 ? Math.min(100, Math.max(0, (progressEvent.loaded / total) * 100)) : 0;
         onProgress?.(percent, total);
       },
-    });
-
-    const namesById = new Map(environments.map(({ id, name }) => [id, name]));
-
-    data.forEach((env) => {
-      this.#namedEnvsIdsByEnv.set(env.externalId, {
-        ...env,
-        name: namesById.get(env.externalId) ?? env.externalId,
-      });
     });
   }
 
@@ -549,46 +525,28 @@ export class TestOpsClient {
     );
   }
 
-  async uploadQualityGateResults(
-    results: AllureQualityGateResult[],
-    onProgress?: (percent: number, total: number) => void,
-  ) {
-    if (!this.#launch) {
-      throw new Error("Launch isn't created! Call createLaunch first");
-    }
-
-    const launchId = this.#launch.id;
+  async postQualityGateResults(
+    launchId: number,
+    results: (AllureQualityGateResult & { namedEnvId?: number })[],
+    onProgress?: UploadProgress,
+  ): Promise<void> {
     const items: Omit<TestOpsLaunchQualityGate, "id" | "launchId">[] = results.map((result) => {
       const message = result.details?.message ?? result.details?.stderr ?? result.details?.stdout;
-      const item: Omit<TestOpsLaunchQualityGate, "id" | "launchId"> = {
+      return {
         name: result.key,
         ...(message !== undefined ? { message } : {}),
+        ...(typeof result.namedEnvId === "number" ? { namedEnvId: result.namedEnvId } : {}),
       };
-
-      // core reports quality gate results by environment name, named envs are keyed by environment id
-      const namedEnvId = !!result.environment && this.#namedEnvByIdOrName(result.environment)?.id;
-
-      if (typeof namedEnvId === "number") {
-        item.namedEnvId = namedEnvId;
-      }
-
-      return item;
     });
 
     await this.#uploadPacer.wait({ requests: 1 });
-
-    await retryRequest(() =>
-      this.#client.post("/api/launch/quality-gate/bulk", {
-        body: {
-          launchId,
-          items,
-        },
-        onUploadProgress(progressEvent) {
-          const total = progressEvent.total ?? 100;
-          const percent = total > 0 ? Math.min(100, Math.max(0, (progressEvent.loaded / total) * 100)) : 0;
-          onProgress?.(percent, total);
-        },
-      }),
-    );
+    await this.#client.post("/api/launch/quality-gate/bulk", {
+      body: { launchId, items },
+      onUploadProgress(progressEvent) {
+        const total = progressEvent.total ?? 100;
+        const percent = total > 0 ? Math.min(100, Math.max(0, (progressEvent.loaded / total) * 100)) : 0;
+        onProgress?.(percent, total);
+      },
+    });
   }
 }

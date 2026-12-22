@@ -290,6 +290,8 @@ export type TestOpsLaunch = {
 
 export type TestOpsLaunchStatus = "passed" | "cancelled" | "unknown" | "failed";
 
+export type UploadProgress = (percent: number, total: number) => void;
+
 export type TestOpsNamedEnv = {
   id: number;
   name: string;

@@ -692,7 +692,7 @@ describe("testops plugin", () => {
 
       await plugin.start({} as PluginContext, store);
 
-      expect(TestOpsClientMock.prototype.createNamedEnvs).toHaveBeenCalledWith([{ id: "qa", name: "QA" }]);
+      expect(TestOpsClientMock.prototype.createNamedEnvs).toHaveBeenCalledWith(123, [{ id: "qa", name: "QA" }]);
       expect(storeFacingResult.environment).toBe("QA");
       expect(TestOpsClientMock.prototype.postTestResultsChunk).toHaveBeenCalledWith(1, [
         expect.objectContaining({ id: storeFacingResult.id, environment: "qa" }),

@@ -469,10 +469,11 @@ describe("named environment variables", () => {
   });
 
   test("should close launch when a failed environment group is uploaded at finalization", async () => {
-    const { store, failures, closeLaunchRequest, sessionEnvironmentOf } = setup({
-      trs: [tr("1", "chrome")],
-      envVariables: bothBrowsers,
-    });
+    const { store, storeMock, uploadQualityGateResultsRequest, failures, closeLaunchRequest, sessionEnvironmentOf } =
+      setup({
+        trs: [tr("1", "chrome")],
+        envVariables: bothBrowsers,
+      });
     const plugin = createPlugin();
 
     failures.session = (browser) => (isChrome(browser) ? 400 : undefined);
@@ -480,7 +481,14 @@ describe("named environment variables", () => {
 
     // a resource error defers the group in done; the finalization flush then uploads it
     failures.session = failTimes(423, 4, isChrome);
+    storeMock.qualityGateResults.mockResolvedValue([
+      { key: "maxFailures", status: "failed", source: { type: "rule" }, environment: "Chrome" },
+    ]);
     await plugin.done(context, store);
+
+    expect(uploadQualityGateResultsRequest.mock.calls[0][1].items).toEqual([
+      expect.objectContaining({ name: "maxFailures", namedEnvId: 1 }),
+    ]);
 
     expect(valueOf(sessionEnvironmentOf("1"), "Browser")).toEqual([{ key: "Browser", value: "chrome" }]);
     expect(closeLaunchRequest).toHaveBeenCalledTimes(1);

@@ -51,6 +51,70 @@ const resultOptions = () => ({
 });
 
 describe("TestOpsUploader", () => {
+  it("shares named IDs across a chunk retry and a gate without conflating display names", async () => {
+    const client = createClient();
+    const uploader = createUploader(client);
+    const environments = ["a", "b"].map((id) => ({ id, name: "Shared" }));
+    const results = environments.map(({ id }) => ({ ...result(id), environment: id }));
+    const create = vi.spyOn(client, "createNamedEnvs").mockResolvedValue([
+      { externalId: "b", id: 42 },
+      { externalId: "a", id: 41 },
+    ]);
+    const post = vi
+      .spyOn(client, "postTestResultsChunk")
+      .mockRejectedValueOnce({ isAxiosError: true, response: { status: 503, headers: { "retry-after": "0" } } })
+      .mockResolvedValue(
+        new Map([
+          ["a", 1],
+          ["b", 2],
+        ]),
+      );
+    const gates = vi.spyOn(client, "postQualityGateResults").mockResolvedValue(undefined);
+
+    await uploader.startUpload(ci, launch);
+    await uploader.uploadTestResults(results, environments, resultOptions());
+    await uploader.uploadQualityGateResults([
+      { key: "limit", status: "failed", source: { type: "rule" }, environment: "b" },
+    ]);
+
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(create).toHaveBeenCalledWith(launch.launchId, environments);
+    expect(post.mock.calls[1][1].map((tr) => tr.namedEnv?.id)).toEqual([41, 42]);
+    expect(gates.mock.calls[0][1][0].namedEnvId).toBe(42);
+  });
+
+  it("registers unlisted environments once across snapshots and skips results without an environment", async () => {
+    const client = createClient();
+    const uploader = createUploader(client);
+    const create = vi.spyOn(client, "createNamedEnvs").mockResolvedValue([{ externalId: "qa", id: 7 }]);
+    const post = vi
+      .spyOn(client, "postTestResultsChunk")
+      .mockImplementation(async (_, trs) => new Map(trs.map(({ id }, i) => [id, i + 1])));
+    const qa = (id: string) => ({ ...result(id), environment: "qa" });
+
+    await uploader.startUpload(ci, launch);
+    await uploader.uploadTestResults([qa("a"), qa("b"), result("c")], [], resultOptions());
+    await uploader.uploadTestResults([qa("d")], [], resultOptions());
+
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(create).toHaveBeenCalledWith(launch.launchId, [{ id: "qa", name: "qa" }]);
+    expect(post.mock.calls.flatMap(([, trs]) => trs.map((tr) => tr.namedEnv?.id))).toEqual([7, 7, undefined, 7]);
+  });
+
+  it("keeps distinct gate key and environment pairs containing hyphens", async () => {
+    const client = createClient();
+    const uploader = createUploader(client);
+    const post = vi.spyOn(client, "postQualityGateResults").mockResolvedValue(undefined);
+    await uploader.startUpload(ci, launch);
+
+    await uploader.uploadQualityGateResults([
+      { key: "a-b", environment: "c", status: "failed", source: { type: "rule" } },
+      { key: "a", environment: "b-c", status: "failed", source: { type: "rule" } },
+    ]);
+
+    expect(post.mock.calls[0][1]).toHaveLength(2);
+  });
+
   it.each([0, -1, 1.5, 6, NaN, Infinity])("rejects invalid upload concurrency %s", (limit) => {
     expect(() => new TestOpsUploader(createClient(), new Logger("TestOpsUploader", "silent"), false, limit)).toThrow(
       "limit must be an integer from 1 to 5",

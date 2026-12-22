@@ -21,6 +21,7 @@ export type {
   TestOpsUploadTestResult,
   UploadCategory,
   UploadCategoryGrouping,
+  UploadProgress,
   UploadRateLimit,
 } from "./model.js";
 export { TestOpsUploader } from "./uploader.js";
