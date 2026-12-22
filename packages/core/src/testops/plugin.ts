@@ -366,8 +366,7 @@ export class TestOpsPlugin implements Plugin {
 
   async done(context: PluginContext, store: AllureStore) {
     if (!this.#uploader?.started) {
-      this.#logger.verbose("Skipping finalization: the TestOps launch was never started");
-      return;
+      return this.#uploader?.resumePendingClosure();
     }
 
     const allTrs = await store.allTestResults({

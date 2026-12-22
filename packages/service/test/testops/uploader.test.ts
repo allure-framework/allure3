@@ -226,6 +226,28 @@ describe("TestOpsUploader", () => {
     expect(uploader.hasUploadedTestResult("a")).toBe(true);
   });
 
+  it("excludes results acknowledged while acquiring a session", async () => {
+    const client = createClient();
+    const uploader = createUploader(client);
+    const post = vi.spyOn(client, "postTestResultsChunk").mockResolvedValue(new Map([["shared", 1]]));
+    let release!: () => void;
+    const waiting = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const slow = resultOptions();
+    slow.session.mockImplementation(async () => {
+      await waiting;
+      return baseSession;
+    });
+
+    const first = uploader.uploadTestResults([result("shared"), result("other")], [], slow);
+    await uploader.uploadTestResults([result("shared")], [], resultOptions());
+    release();
+    await first;
+
+    expect(post.mock.calls.map(([, items]) => items.map(({ id }) => id))).toEqual([["shared"], ["other"]]);
+  });
+
   it("counts each acknowledgement once across a later chunk retry", async () => {
     const client = createClient();
     const logger = new Logger("TestOpsUploader", "silent");
@@ -281,6 +303,81 @@ describe("TestOpsUploader", () => {
     expect(details.mock.calls.map(([id]) => id)).toEqual([12, 13]);
     expect(uploader.hasUploadedTestResult("unknown")).toBe(false);
     expect(uploader.hasUploadedTestResult("b")).toBe(true);
+  });
+
+  it.each(["errors", "attachments"])("keeps the launch open when global %s lack a base session", async (kind) => {
+    const client = createClient();
+    const uploader = createUploader(client);
+    vi.spyOn(client, "checkLaunchProgress").mockResolvedValue(true);
+    const close = vi.spyOn(client, "closeLaunch").mockResolvedValue(undefined);
+    await uploader.startUpload(ci, launch);
+    await uploader.prepareUploadSession({}, false);
+
+    if (kind === "errors") {
+      await uploader.uploadGlobalErrors([{ message: "failure" }]);
+    } else {
+      await uploader.uploadGlobalAttachments([attachment("file")], async () => ({
+        originalFileName: "file",
+        contentType: "text/plain",
+        content: Buffer.from("data"),
+      }));
+    }
+    await uploader.finishUpload(ci, "failed", true);
+
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it("reads getter-backed global attachment fields", async () => {
+    class File {
+      originalFileName = "original";
+      get content() {
+        return Buffer.from("data");
+      }
+      get contentLength() {
+        return 4;
+      }
+      get contentType() {
+        return "text/plain";
+      }
+    }
+    const client = createClient();
+    const uploader = createUploader(client);
+    vi.spyOn(client, "createSession").mockResolvedValue(baseSession);
+    const post = vi.spyOn(client, "postGlobalAttachments").mockResolvedValue(undefined);
+    await uploader.startUpload(ci, launch);
+    await uploader.prepareUploadSession({}, true);
+
+    await uploader.uploadGlobalAttachments([attachment("file")], async () => new File());
+
+    expect(post.mock.calls[0][2]).toEqual([
+      {
+        originalFileName: "file",
+        content: Buffer.from("data"),
+        contentLength: 4,
+        contentType: "text/plain",
+      },
+    ]);
+  });
+
+  it("reads getter-backed quality gate fields", async () => {
+    class Gate {
+      status = "failed" as const;
+      source = { type: "rule" as const };
+      get key() {
+        return "limit";
+      }
+      get details() {
+        return { message: "failure" };
+      }
+    }
+    const client = createClient();
+    const uploader = createUploader(client);
+    const post = vi.spyOn(client, "postQualityGateResults").mockResolvedValue(undefined);
+    await uploader.startUpload(ci, launch);
+
+    await uploader.uploadQualityGateResults([new Gate()]);
+
+    expect(post.mock.calls[0][1][0]).toMatchObject({ key: "limit", details: { message: "failure" } });
   });
 
   it("skips unresolved files and counts pending links for pacing", async () => {
@@ -535,6 +632,20 @@ describe("TestOpsUploader", () => {
     expect(getLaunch).toHaveBeenCalledTimes(1);
     expect(reopenLaunch).toHaveBeenCalledTimes(Number(reopen));
     expect(createSession).toHaveBeenCalledTimes(Number(reopen));
+  });
+
+  it("resumes a failed progress check on a second finish call", async () => {
+    const client = createClient();
+    const uploader = createUploader(client);
+    vi.spyOn(client, "checkLaunchProgress").mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(true);
+    const close = vi.spyOn(client, "closeLaunch").mockResolvedValue(undefined);
+    await uploader.startUpload(ci, launch);
+
+    await expect(uploader.finishUpload(ci, "passed", true)).rejects.toThrow("offline");
+    await uploader.finishUpload(ci, "passed", true);
+    await uploader.finishUpload(ci, "passed", true);
+
+    expect(close).toHaveBeenCalledTimes(1);
   });
 
   it("completes CI after flush and closes only a ready launch", async () => {

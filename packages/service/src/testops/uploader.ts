@@ -48,6 +48,7 @@ export class TestOpsUploader {
   #skippedUploadCycle = false;
   #namedEnvs = new Map<string, TestOpsNamedEnv>();
   #started = false;
+  #pendingCloseLaunchId?: number;
   #launchId?: number;
   #launchUrl?: string;
   #jobRunId?: number;
@@ -272,7 +273,7 @@ export class TestOpsUploader {
   }
 
   #globalBinding() {
-    if (!this.#baseSession) throw new Error("Prepare a base session before uploading globals");
+    if (!this.#baseSession) return undefined;
     return { launchId: this.#requireLaunchId(), jobRunId: this.#baseSession.jobRunId };
   }
 
@@ -295,8 +296,9 @@ export class TestOpsUploader {
     try {
       for (const link of pending) {
         const file = await resolve(link);
-        if (file?.content instanceof Readable) {
-          const stream = file.content;
+        const content = file?.content;
+        if (content instanceof Readable) {
+          const stream = content;
           const release = () => {
             stream.off("error", recordError);
             stream.off("close", release);
@@ -309,8 +311,13 @@ export class TestOpsUploader {
           if (stream.errored) throw stream.errored;
         }
         if (streamError) throw streamError;
-        if (!file) continue;
-        files.push({ ...file, originalFileName: link.name || file.originalFileName });
+        if (!file || !content) continue;
+        files.push({
+          originalFileName: link.name || file.originalFileName,
+          content,
+          contentType: file.contentType,
+          contentLength: file.contentLength,
+        });
         resolvedIds.push(link.id);
       }
       if (!files.length) return;
@@ -353,7 +360,7 @@ export class TestOpsUploader {
 
     try {
       progressLogger.log(true);
-      const { launchId, jobRunId } = this.#globalBinding();
+      const binding = this.#globalBinding();
       const result = await this.#uploadQueue.run(
         "global-attachments",
         async () => {
@@ -361,7 +368,8 @@ export class TestOpsUploader {
           if (!pending.length) {
             return;
           }
-          await this.#postGlobalBatch(launchId, jobRunId, pending, attachmentsResolver, (percent) => {
+          if (!binding) throw new Error("Prepare a base session before uploading globals");
+          await this.#postGlobalBatch(binding.launchId, binding.jobRunId, pending, attachmentsResolver, (percent) => {
             if (!completed && percent >= 100) {
               completed = true;
               progressLogger.increment();
@@ -403,7 +411,7 @@ export class TestOpsUploader {
 
     try {
       progressLogger.log(true);
-      const { launchId, jobRunId } = this.#globalBinding();
+      const binding = this.#globalBinding();
       const result = await this.#uploadQueue.run(
         "global-errors",
         async () => {
@@ -411,7 +419,8 @@ export class TestOpsUploader {
           if (!pending.length) {
             return;
           }
-          await this.client.postGlobalErrors(launchId, jobRunId, pending, (percent) => {
+          if (!binding) throw new Error("Prepare a base session before uploading globals");
+          await this.client.postGlobalErrors(binding.launchId, binding.jobRunId, pending, (percent) => {
             if (!completed && percent >= 100) {
               completed = true;
               progressLogger.increment();
@@ -476,10 +485,10 @@ export class TestOpsUploader {
       const result = await this.#uploadQueue.run(
         options.queueName,
         async () => {
-          const pending = trsToUpload.filter(({ id }) => !this.hasUploadedTestResult(id));
-          if (!pending.length) return;
+          if (trsToUpload.every(({ id }) => this.hasUploadedTestResult(id))) return;
 
           const session = await options.session();
+          const pending = trsToUpload.filter(({ id }) => !this.hasUploadedTestResult(id));
           for (const batch of chunk(pending, CHUNK_SIZE)) {
             const projected = batch.map((tr) => ({
               ...tr,
@@ -630,7 +639,15 @@ export class TestOpsUploader {
         () => {
           const gates = uniqueResults.map((result) => {
             const namedEnv = result.environment ? this.#namedEnvByIdOrName(result.environment) : undefined;
-            return { ...result, namedEnvId: namedEnv?.id };
+            return {
+              key: result.key,
+              status: result.status,
+              source: result.source,
+              environment: result.environment,
+              tags: result.tags,
+              details: result.details,
+              namedEnvId: namedEnv?.id,
+            };
           });
           return this.client.postQualityGateResults(this.#requireLaunchId(), gates, (percent) => {
             if (!completed && percent >= 100) {
@@ -659,7 +676,7 @@ export class TestOpsUploader {
   }
 
   async finishUpload(ci: CiDescriptor, status: TestStatus, autocloseLaunch: boolean) {
-    if (!this.#started) return;
+    if (!this.#started) return this.resumePendingClosure();
     this.#started = false;
     const launchId = this.#requireLaunchId();
 
@@ -707,10 +724,25 @@ export class TestOpsUploader {
       return;
     }
 
+    this.#pendingCloseLaunchId = launchId;
+    await this.resumePendingClosure();
+  }
+
+  /** Resume interrupted progress polling without replaying uploads or completing CI again. */
+  async resumePendingClosure() {
+    const launchId = this.#pendingCloseLaunchId;
+    if (launchId === undefined) return;
+    this.#pendingCloseLaunchId = undefined;
+
     let launchIsReady = false;
 
     for (let attempt = 0; attempt < LAUNCH_PROGRESS_ATTEMPTS_LIMIT; attempt += 1) {
-      launchIsReady = await this.client.checkLaunchProgress(launchId);
+      try {
+        launchIsReady = await this.client.checkLaunchProgress(launchId);
+      } catch (error) {
+        this.#pendingCloseLaunchId = launchId;
+        throw error;
+      }
 
       if (launchIsReady) {
         break;

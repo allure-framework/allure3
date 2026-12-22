@@ -1811,6 +1811,23 @@ describe("testops plugin", () => {
       }, 15_000);
     });
 
+    it("resumes finalization after a progress failure without repeating uploads or CI completion", async () => {
+      AllureStoreMock.prototype.allTestResults.mockResolvedValue([]);
+      await plugin.start({} as PluginContext, store);
+      vi.clearAllMocks();
+      const serviceDownError = new Error("progress unavailable");
+      TestOpsClientMock.prototype.checkLaunchProgress
+        .mockRejectedValueOnce(serviceDownError)
+        .mockResolvedValueOnce(true);
+
+      await expect(plugin.done({} as PluginContext, store)).rejects.toBe(serviceDownError);
+      await plugin.done({} as PluginContext, store);
+
+      expect(AllureStoreMock.prototype.allGlobalErrors).toHaveBeenCalledTimes(1);
+      expect(TestOpsClientMock.prototype.completeJobRun).toHaveBeenCalledTimes(1);
+      expect(TestOpsClientMock.prototype.closeLaunch).toHaveBeenCalledWith(123);
+    });
+
     it("should call closeLaunch when launchId is set", async () => {
       AllureStoreMock.prototype.allTestResults.mockResolvedValue([]);
 
