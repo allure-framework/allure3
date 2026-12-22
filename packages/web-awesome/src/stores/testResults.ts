@@ -2,6 +2,7 @@ import { ReportFetchError, errorMessageFromUnknown, fetchReportJsonData } from "
 import { signal } from "@preact/signals";
 
 import { type ReportTestResult } from "../../types";
+import { currentEnvironment } from "./env";
 import { currentTrId } from "./testResult";
 import { type StoreSignalState } from "./types";
 
@@ -23,24 +24,67 @@ export const testResultNavStore = signal<StoreSignalState<TrNavStoreState>>({
   data: undefined,
 });
 
-let latestNavRequest = 0;
+let latestNavRequest: { env: string; controller: AbortController; data: Promise<TrNavStoreState> } | undefined;
 
-export const fetchTestResultNav = async (env?: string) => {
-  const requestId = ++latestNavRequest;
+// A previous request must not keep the live server waiting after the user leaves its scope.
+export const cancelTestResultNav = () => latestNavRequest?.controller.abort();
+
+export const fetchTestResultNav = async (env = "") => {
+  cancelTestResultNav();
+  if (latestNavRequest?.env !== env) {
+    testResultNavStore.value = { loading: true };
+  }
+
+  const path = env ? `widgets/${env}/nav.json` : "widgets/nav.json";
+  const controller = new AbortController();
+  const request = {
+    env,
+    controller,
+    data: fetchReportJsonData<TrNavStoreState>(path, { bustCache: true, signal: controller.signal }),
+  };
+  latestNavRequest = request;
+
   let next: StoreSignalState<TrNavStoreState>;
-
   try {
-    const data = await fetchReportJsonData<string[]>(env ? `widgets/${env}/nav.json` : "widgets/nav.json", {
-      bustCache: true,
-    });
-
-    next = { data, loading: false };
+    next = { data: await request.data, loading: false };
   } catch (err) {
     next = { ...testResultNavStore.peek(), error: errorMessageFromUnknown(err), loading: false };
   }
 
-  if (requestId === latestNavRequest) {
-    testResultNavStore.value = next;
+  if (request === latestNavRequest) {
+    testResultNavStore.value = controller.signal.aborted ? { ...testResultNavStore.peek(), loading: false } : next;
+  }
+};
+
+export const refreshTestResultNav = async (environments: Promise<void>) => {
+  // The report-wide path is known before the list resolves. A stored selection may be migrated.
+  const initialEnv = currentEnvironment.peek();
+  const early = initialEnv ? undefined : fetchTestResultNav();
+  const initialRequest = latestNavRequest;
+
+  await environments;
+  if (!currentTrId.peek()) {
+    return;
+  }
+
+  const env = currentEnvironment.peek();
+  const selection = latestNavRequest;
+
+  if (initialEnv === env && initialRequest === selection) {
+    return early ?? fetchTestResultNav(env);
+  }
+
+  // The selection effect owns any changes, including switching away and back to All.
+  if (selection?.env !== env) {
+    return;
+  }
+
+  try {
+    await selection.data;
+  } catch {
+    if (!selection.controller.signal.aborted && currentEnvironment.peek() === env) {
+      await fetchTestResultNav(env);
+    }
   }
 };
 

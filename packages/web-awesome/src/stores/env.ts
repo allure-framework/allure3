@@ -47,7 +47,7 @@ export const setCurrentEnvironment = (env: string) => {
 };
 
 export const environmentNameById = (environmentId: string) =>
-  resolveEnvironmentNameById(environmentsStore.peek().data, environmentId);
+  resolveEnvironmentNameById(environmentsStore.value.data, environmentId);
 
 export const testEnvGroupId = (testResult?: Pick<TestResult, "testCaseHash" | "parametersHash">) =>
   testResult &&

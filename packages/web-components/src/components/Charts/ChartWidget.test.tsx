@@ -20,6 +20,35 @@ afterEach(() => {
 });
 
 describe("shared async chart widget", () => {
+  it("applies a live generation time only to the current bar", async ({ onTestFinished }) => {
+    vi.stubGlobal("matchMedia", () => Object.assign(new EventTarget(), { matches: false }));
+    vi.stubGlobal("allureReportOptions", { createdAt: 200 });
+    vi.doMock("./StatusDynamicsChartWidget", () => ({
+      StatusDynamicsChartWidget: ({ data }: { data: { timestamp: number }[] }) => (
+        <div>{data.map((point) => point.timestamp).join(",")}</div>
+      ),
+    }));
+    onTestFinished(() => {
+      vi.doUnmock("./StatusDynamicsChartWidget");
+      vi.unstubAllGlobals();
+    });
+
+    const { ChartWidget } = await import("./ChartWidget");
+    const chartData: UIChartData = {
+      type: ChartType.StatusDynamics,
+      data: [
+        { id: "history", timestamp: 100, name: "Previous", statistic: { total: 1, passed: 1 } },
+        { id: "current", timestamp: 150, name: "Latest", statistic: { total: 1, passed: 1 } },
+      ],
+    };
+    const view = render(<ChartWidget chartData={chartData} t={t} empty={empty} />);
+
+    await waitFor(() => expect(view.container.textContent).toBe("100,200"));
+    view.rerender(<ChartWidget chartData={chartData} t={t} empty={empty} createdAt={300} />);
+    expect(view.container.textContent).toBe("100,300");
+    expect(chartData.data[1].timestamp).toBe(150);
+  });
+
   it("loads only the selected renderer and reuses it for another widget", async () => {
     const pieFactory = vi.fn(() => ({
       ChartRenderer: ({ chartData }: ChartWidgetProps) => <div>{chartData.title}</div>,

@@ -22,7 +22,7 @@ describe("sections store", () => {
   });
 
   it("normalizes direct links to disabled sections", () => {
-    expect(availableSections).toEqual(["charts", "timeline"]);
+    expect(availableSections.value).toEqual(["charts", "timeline"]);
     expect(currentSection.value).toBe("default");
   });
 });

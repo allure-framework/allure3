@@ -24,13 +24,14 @@ import { fetchEnvInfo } from "@/stores/envInfo";
 import { fetchGlobals } from "@/stores/globals";
 import { isLayoutLoading, layoutStore } from "@/stores/layout";
 import { fetchMetricsData } from "@/stores/metrics";
-import { fetchTestResult, fetchTestResultNav } from "@/stores/testResults";
+import { cancelTestResultNav, fetchTestResult, fetchTestResultNav, refreshTestResultNav } from "@/stores/testResults";
 import { fetchEnvTreesData } from "@/stores/tree";
 
 import { fetchQualityGateResults } from "./stores/qualityGate";
+import { fetchLiveReportInfo } from "./stores/reportInfo";
 import { fetchResolutionCategoriesData } from "./stores/resolutionCategories";
 import { rootTabRoute, testResultRoute } from "./stores/router";
-import { currentSection, resolveReportLanding } from "./stores/sections";
+import { availableSections, currentSection, resolveReportLanding } from "./stores/sections";
 import { currentTrId } from "./stores/testResult";
 import { fetchTreeFiltersData } from "./stores/treeFilters/actions";
 import { migrateFilterParam } from "./stores/treeFilters/utils";
@@ -60,15 +61,27 @@ const getEnvironmentIds = () =>
     .data.map(({ id }) => id)
     .filter(Boolean);
 
-const refreshEnvironmentData = async () => {
-  // The updated list can also change the current selection.
-  await fetchEnvironments();
+const fetchReportWidgets = () =>
+  Promise.all([fetchReportStats(), fetchEnvInfo(), fetchGlobals(), fetchQualityGateResults()]);
 
-  const env = currentEnvironment.value;
+const refreshReportInfo = async (reportUuid: string) => {
+  const info = await fetchLiveReportInfo(reportUuid);
+
+  if (info?.sections?.includes("metrics")) {
+    await fetchMetricsData();
+  }
+};
+
+const refreshEnvironmentData = async () => {
+  const environments = fetchEnvironments();
+  const navigation = refreshTestResultNav(environments);
+
+  await environments;
+  const env = currentEnvironment.peek();
   const environmentIds = getEnvironmentIds();
 
   await Promise.all([
-    fetchTestResultNav(env),
+    navigation,
     fetchEnvTreesData(env ? [env] : environmentIds, { force: true }),
     fetchEnvStats(environmentIds, { force: true }),
     fetchPieChartData(env),
@@ -88,7 +101,13 @@ window.__allureLiveReload = async (reportUuid) => {
     const testResultId = currentTrId.value;
 
     if (isTestResultRoute.value && testResultId) {
-      await Promise.all([fetchTestResult(testResultId, { force: true }), fetchReportStats(), refreshEnvironmentData()]);
+      await Promise.all([
+        fetchTestResult(testResultId, { force: true }),
+        refreshEnvironmentData(),
+        refreshReportInfo(reportUuid),
+        fetchReportWidgets(),
+        fetchTreeFiltersData(),
+      ]);
       return;
     }
   }
@@ -110,16 +129,16 @@ const App = () => {
     try {
       const fns = [
         ensureReportDataReady,
-        fetchReportStats,
+        fetchReportWidgets,
         fetchPieChartData,
         fetchEnvironments,
-        fetchEnvInfo,
-        fetchGlobals,
-        fetchQualityGateResults,
         fetchCategoriesData,
-        fetchMetricsData,
         fetchResolutionCategoriesData,
       ];
+
+      if (availableSections.peek().includes("metrics")) {
+        fns.push(fetchMetricsData);
+      }
 
       if (globalThis) {
         fns.unshift(getLocale);
@@ -171,6 +190,8 @@ const App = () => {
     if (isTestResultRoute.value && testResultId) {
       fetchTestResult(testResultId);
       fetchTestResultNav(currentEnvironment.value);
+    } else {
+      cancelTestResultNav();
     }
   });
 

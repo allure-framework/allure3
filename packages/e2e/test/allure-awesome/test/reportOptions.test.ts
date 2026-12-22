@@ -1,7 +1,9 @@
 import { mkdir, rename } from "node:fs/promises";
 
+import { AllureReport, FileSystemReportFiles } from "@allurereport/core";
 import { md5 } from "@allurereport/plugin-api";
 import AwesomePlugin from "@allurereport/plugin-awesome";
+import { BufferResultFile } from "@allurereport/reader-api";
 import { serve } from "@allurereport/static-server";
 import { expect, test } from "@playwright/test";
 import { epic, feature, label, Stage, Status, story } from "allure-js-commons";
@@ -107,6 +109,76 @@ test.describe("allure-awesome", () => {
         expect(new URL(page.url()).hash).toBe(route);
       } finally {
         await server.stop();
+      }
+    });
+
+    test("refreshes widgets when a result arrives in the open report", async ({ page }, info) => {
+      const output = info.outputPath("report");
+      const server = await serve({ servePath: output });
+      const report = new AllureReport({
+        name: "Live report",
+        open: false,
+        port: undefined,
+        realTime: true,
+        output,
+        reportFiles: new FileSystemReportFiles(output),
+        plugins: [
+          {
+            id: "awesome",
+            enabled: true,
+            plugin: new AwesomePlugin({ charts: [], sections: ["metrics"], defaultSection: "metrics" }),
+            options: {},
+          },
+          {
+            id: "reload",
+            enabled: true,
+            plugin: { update: ({ reportUuid }) => server.reload({ reportUuid }) },
+            options: {},
+          },
+        ],
+      });
+      const result = { ...fixtures.testResults[0], uuid: "login", labels: [{ name: "tag", value: "smoke" }] };
+      const id = md5(result.uuid);
+      const read = (file: string, data: string) => report.readResult(new BufferResultFile(Buffer.from(data), file));
+
+      try {
+        await report.start();
+        await page.route("https://**/*", (route) => route.abort());
+        const missing = page.waitForResponse((response) => response.url().includes(`/test-results/${id}.json`));
+        await page.goto(`${server.url}/awesome/#testresult/${id}`);
+        expect((await missing).status()).toBe(404);
+        const initialDocument = await page.evaluateHandle(() => document);
+
+        report.realtimeDispatcher.sendGlobalError({ message: "Setup failed" });
+        await read("environment.properties", "browser=WebKit");
+        await read("executor.json", JSON.stringify({ name: "Live executor" }));
+        await read(
+          "timing-metric.json",
+          JSON.stringify([{ id: "duration", key: "duration", value: 42, start: 0, stop: 42 }]),
+        );
+        await read("login-result.json", JSON.stringify(result));
+
+        await expect(page.getByRole("heading", { name: result.name })).toBeVisible();
+        await page.getByRole("navigation", { name: "Breadcrumbs" }).getByRole("button").first().click();
+        await expect(page.getByTestId("nav-tab-globalErrors")).toBeVisible();
+        await expect(page.getByText("Tags", { exact: true })).toBeVisible();
+        await expect(page.getByText("WebKit", { exact: true })).toBeVisible();
+        await expect(page.getByText("Live executor", { exact: true })).toBeVisible();
+        await expect(page.getByTestId("report-data")).toContainText("(1s 0ms)");
+        await page.getByRole("button", { name: "Report", exact: true }).click();
+        await expect(page.getByText("Metrics", { exact: true })).toBeVisible();
+        await expect(page.getByText("Graphs", { exact: true })).toHaveCount(0);
+        await expect(page.getByText("Timeline", { exact: true })).toHaveCount(0);
+        await page.keyboard.press("Escape");
+        await page.evaluate(() => {
+          location.hash = "";
+        });
+        await expect(page).toHaveURL(/#metrics$/);
+        await expect(page.getByTestId("metrics-view")).toContainText("duration");
+        expect(await initialDocument.evaluate((initial) => initial === document)).toBe(true);
+      } finally {
+        await server.stop();
+        await report.done();
       }
     });
 

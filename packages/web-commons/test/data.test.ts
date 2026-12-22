@@ -93,6 +93,17 @@ describe("fetchReportJsonData", () => {
     vi.restoreAllMocks();
   });
 
+  it("honors a caller's abort signal when fetching report JSON", async () => {
+    (globalThis as any).allureReportDataReady = true;
+    (globalThis as any).allureReportData = { "widgets/nav.json": Buffer.from('["tr-1"]').toString("base64") };
+    const controller = new AbortController();
+    const options = { bustCache: true, signal: controller.signal };
+
+    await expect(fetchReportJsonData("widgets/nav.json", options)).resolves.toEqual(["tr-1"]);
+    controller.abort();
+    await expect(fetchReportJsonData("widgets/nav.json", options)).rejects.toMatchObject({ name: "AbortError" });
+  });
+
   it("should throw ReportFetchError with status 404 when key is absent in single-file mode", async () => {
     (globalThis as any).allureReportDataReady = true;
     (globalThis as any).allureReportData = {};

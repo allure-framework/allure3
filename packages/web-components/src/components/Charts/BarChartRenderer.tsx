@@ -11,8 +11,11 @@ import { StatusTransitionsChartWidget } from "./StatusTransitionsChartWidget";
 import { TestBaseGrowthDynamicsChartWidget } from "./TestBaseGrowthDynamicsChartWidget";
 import { TrSeveritiesChartWidget } from "./TrSeveritiesChartWidget";
 
-export const ChartRenderer = ({ chartData, t }: ChartWidgetProps) => {
-  const createdAt = getReportOptions<{ createdAt?: number }>()?.createdAt;
+export const ChartRenderer = ({
+  chartData,
+  t,
+  createdAt = getReportOptions<{ createdAt?: number }>()?.createdAt,
+}: ChartWidgetProps) => {
   const withReportTimestamp = <T extends { id: string; timestamp: number }>(data: T[]): T[] =>
     createdAt === undefined
       ? data

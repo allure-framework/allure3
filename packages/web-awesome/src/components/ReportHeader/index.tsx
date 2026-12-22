@@ -11,6 +11,7 @@ import { TrStatus } from "@/components/TestResult/TrStatus";
 import { useI18n } from "@/stores";
 import { currentEnvironment } from "@/stores/env";
 import { globalsStore } from "@/stores/globals";
+import { getReportInfo } from "@/stores/reportInfo";
 import { timestampToDate } from "@/utils/time";
 
 import * as styles from "./styles.scss";
@@ -42,7 +43,8 @@ const resolveHeaderStatus = (
 };
 
 export const ReportHeader = () => {
-  const { reportName, createdAt, runSummary, runSummaryByEnv } = getReportOptions<ReportOptions>() ?? {};
+  const { reportName } = getReportOptions<ReportOptions>() ?? {};
+  const { createdAt, runSummary, runSummaryByEnv } = getReportInfo() ?? {};
   const { t } = useI18n("ui");
   const environmentId = currentEnvironment.value;
   // With a single environment selected, show that environment's own launch interval instead of the
