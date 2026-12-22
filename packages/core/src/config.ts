@@ -44,6 +44,7 @@ export interface ConfigOverride {
   name?: Config["name"];
   output?: Config["output"];
   dump?: Config["dump"] | false;
+  realTime?: boolean;
   open?: Config["open"];
   port?: Config["port"];
   host?: Config["host"];
@@ -395,11 +396,12 @@ export const resolveConfig = async (config: Config, override: ConfigOverride = {
   const cwd = resolve(override.cwd ?? process.cwd());
   const variables = config.variables ?? {};
   const resultsDir = normalizeResultsDir(config.resultsDir);
+  const dumpOnly = !!dump && !override.realTime;
   const pluginInstances =
     override.plugins === undefined
-      ? await resolvePlugins(config.plugins ?? {}, nameContext, dump, config.testops)
+      ? await resolvePlugins(config.plugins ?? {}, nameContext, dumpOnly, config.testops)
       : Object.keys(override.plugins).length
-        ? await resolvePlugins(override.plugins, nameContext, dump)
+        ? await resolvePlugins(override.plugins, nameContext, dumpOnly)
         : [];
 
   return {
@@ -422,6 +424,7 @@ export const resolveConfig = async (config: Config, override: ConfigOverride = {
     historyPath: historyPath ? resolve(historyPath) : undefined,
     historyBaseUrl,
     dump,
+    realTime: override.realTime,
     reportFiles: new FileSystemReportFiles(output),
     plugins: pluginInstances,
     defaultLabels: config.defaultLabels ?? {},
@@ -579,7 +582,7 @@ const testOpsOptionKeys = [
 const resolvePlugins = async (
   configured: Record<string, PluginDescriptor>,
   context: NameContext,
-  dump: string | undefined,
+  dumpOnly: boolean,
   testops?: Config["testops"],
 ) => {
   if (testops !== undefined && (testops === null || typeof testops !== "object" || Array.isArray(testops))) {
@@ -620,7 +623,7 @@ const resolvePlugins = async (
       return;
     }
 
-    if (dump && Plugin.supportsDump !== true) {
+    if (dumpOnly && Plugin.supportsDump !== true) {
       return;
     }
 
@@ -669,7 +672,7 @@ const resolvePlugins = async (
     await addPlugin("awesome", { options: {} });
   }
 
-  if (testops && enabled !== false && (!dump || nativePlugin?.supportsDump === true)) {
+  if (testops && enabled !== false && (!dumpOnly || nativePlugin?.supportsDump === true)) {
     const ids = new Set(pluginInstances.map(({ id }) => id));
     let id = "testops";
 

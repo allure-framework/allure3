@@ -329,9 +329,10 @@ export class AllureReport {
       metrics: metricsConfig,
     });
     this.#readers = [...readers];
-    this.#plugins = dump
-      ? plugins.filter(({ plugin }) => (plugin.constructor as PluginConstructor)?.supportsDump === true)
-      : [...plugins];
+    this.#plugins =
+      dump && !realTime
+        ? plugins.filter(({ plugin }) => (plugin.constructor as PluginConstructor)?.supportsDump === true)
+        : [...plugins];
     this.#reportFiles = reportFiles;
     this.#output = output;
   }
@@ -1351,6 +1352,12 @@ export class AllureReport {
       this.#executionStage = "done";
 
       this.#store.updateHistoryFlags();
+
+      // Preserve watch's undocumented dump-on-exit behavior for now. Consider removing this support in the future.
+      if (this.#dump && this.#realTime) {
+        await this.dumpState();
+        return;
+      }
 
       let dumpFailure: { error: unknown } | undefined;
       if (this.#dump) {

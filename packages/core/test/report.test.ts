@@ -475,6 +475,29 @@ describe("report", () => {
   });
 
   describe("dump finalization", () => {
+    it("renders a live report before writing the watch dump without final hooks", async ({ onTestFinished }) => {
+      const dir = await mkdtemp(join(tmpdir(), "allure3-watch-dump-"));
+      onTestFinished(() => rm(dir, { recursive: true, force: true }));
+      const output = join(dir, "report");
+      const dump = join(dir, "shard");
+      const config = await resolveConfig({ output, dump }, { realTime: true });
+      const probe = createDumpPlugin("probe");
+      const report = new AllureReport({ ...config, plugins: [...config.plugins!, probe] });
+
+      await report.start();
+      await report.store.visitTestResult({ uuid: "test", name: "watched", status: "passed" }, { readerId: "test" });
+      await expect(readFile(join(output, "awesome", "index.html"), "utf8")).resolves.toContain("<html");
+      await report.done();
+
+      const restored = new AllureReport(await resolveConfig({}, { plugins: {} }));
+      await restored.restoreState([`${dump}.zip`]);
+      expect(await restored.store.allTestResults()).toMatchObject([{ name: "watched" }]);
+      expect(probe.plugin.update).toHaveBeenCalled();
+      expect(probe.plugin.prepare).not.toHaveBeenCalled();
+      expect(probe.plugin.done).not.toHaveBeenCalled();
+      expect(probe.plugin.info).not.toHaveBeenCalled();
+    });
+
     it("runs only enabled plugins that support dumps in phase order", async ({ onTestFinished }) => {
       const dir = await mkdtemp(join(tmpdir(), "allure3-dump-"));
       onTestFinished(() => rm(dir, { recursive: true, force: true }));
