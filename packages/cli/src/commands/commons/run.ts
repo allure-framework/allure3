@@ -429,6 +429,7 @@ export const executeAllureRun = async (params: {
   environmentVariables?: Record<string, string>;
   environment?: string;
   withQualityGate: boolean;
+  writingDump?: boolean;
   silent?: boolean;
   logs?: RunLogsMode;
   ignoreLogs?: boolean;
@@ -689,6 +690,11 @@ export const executeAllureRun = async (params: {
       processFailed,
       testProcessResult,
     });
+  }
+
+  // Keep the worker's failure code if a dump compatible plugin also fails during preparation.
+  if (params.writingDump && globalExitCode.original !== 0) {
+    globalExitCode.actual ??= globalExitCode.original;
   }
 
   allureReport.realtimeDispatcher.sendGlobalExitCode(globalExitCode);

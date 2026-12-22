@@ -29,6 +29,7 @@ import {
   type AllureStoreDump,
   AllureStoreDumpFiles,
   type Plugin,
+  type PluginConstructor,
   type PluginContext,
   type PluginReportFile,
   type PluginState,
@@ -328,7 +329,10 @@ export class AllureReport {
       metrics: metricsConfig,
     });
     this.#readers = [...readers];
-    this.#plugins = [...plugins];
+    this.#plugins =
+      dump && !realTime
+        ? plugins.filter(({ plugin }) => (plugin.constructor as PluginConstructor)?.supportsDump === true)
+        : [...plugins];
     this.#reportFiles = reportFiles;
     this.#output = output;
   }
@@ -1349,16 +1353,25 @@ export class AllureReport {
 
       this.#store.updateHistoryFlags();
 
-      // just dump state when dump is set and generate nothing
-      if (this.#dump) {
+      // Preserve watch's undocumented dump-on-exit behavior for now. Consider removing this support in the future.
+      if (this.#dump && this.#realTime) {
         await this.dumpState();
         return;
       }
 
-      // resolve report url from available sources so it is available to plugins
-      await this.#resolveReportUrl();
-
-      this.#overviewHref = await this.#resolveOverviewHref();
+      let dumpFailure: { error: unknown } | undefined;
+      if (this.#dump) {
+        try {
+          await this.dumpState();
+        } catch (error) {
+          // Finish plugins that already started before propagating the archive failure.
+          dumpFailure = { error };
+        }
+      } else {
+        // resolve report url from available sources so it is available to plugins
+        await this.#resolveReportUrl();
+        this.#overviewHref = await this.#resolveOverviewHref();
+      }
 
       // fatal plugin errors have to be in the store before any report, summary or history entry is written
       await this.#eachPlugin(false, async (plugin, context) => {
@@ -1388,12 +1401,12 @@ export class AllureReport {
       failedPlugins.forEach((id) => this.#failedGenerationPlugins.add(id));
       this.#finishGeneratePerfSpan();
 
-      const ciContext = createReportCiContext(this.#ci);
+      const ciContext = this.#dump ? undefined : createReportCiContext(this.#ci);
 
       await this.#eachPlugin(false, async (plugin, context) => {
         const summary = await plugin?.info?.(context, this.#store);
 
-        if (!summary) {
+        if (this.#dump || !summary) {
           return;
         }
 
@@ -1412,6 +1425,13 @@ export class AllureReport {
           href: `${context.id}/`,
         });
       });
+
+      if (dumpFailure) {
+        throw dumpFailure.error;
+      }
+      if (this.#dump) {
+        return;
+      }
 
       this.#summariesByPluginId = new Map(
         summaries

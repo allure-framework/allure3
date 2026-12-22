@@ -18,6 +18,50 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe("dump plugin selection", () => {
+  it("runs configured TestOps by default and skips unsupported plugin options", async () => {
+    const config = await resolveConfig(
+      {
+        plugins: {
+          log: {
+            get options(): never {
+              throw new Error("unexpected log options access");
+            },
+          },
+        },
+        testops: {},
+      },
+      { dump: "shard" },
+    );
+
+    expect(config.dump).toBe("shard");
+    expect(config.plugins).toMatchObject([{ id: "testops", enabled: true }]);
+  });
+
+  it("recognizes dump support through the plugin constructor regardless of the configured ID", async () => {
+    const config = await resolveConfig({
+      dump: "shard",
+      plugins: { uploader: { import: "@allurereport/core/testops" } },
+    });
+
+    expect(config.plugins).toMatchObject([{ id: "uploader", enabled: true }]);
+  });
+
+  it("skips disabled TestOps without reading credentials when dumping", async () => {
+    const config = await resolveConfig({
+      dump: "shard",
+      testops: {
+        enabled: false,
+        get accessToken(): never {
+          throw new Error("unexpected TestOps credentials access");
+        },
+      },
+    });
+
+    expect(config.plugins).toEqual([]);
+  });
+});
+
 describe("TestOps configuration", () => {
   it("preserves custom TestOps plugin IDs and legacy descriptor options", async () => {
     const { default: TestOpsPlugin } = await import("@allurereport/core/testops");
@@ -70,7 +114,11 @@ describe("TestOps configuration", () => {
     const config = await resolveConfig({
       testops: { enabled: false },
       plugins: {
-        testops: ignored,
+        testops: {
+          get enabled(): never {
+            throw new Error("unexpected legacy activation check");
+          },
+        },
         second: { ...ignored, import: "@allurereport/plugin-testops" },
         third: { ...ignored, import: "@allurereport/core/testops" },
         absolute: { ...ignored, import: createRequire(import.meta.url).resolve("@allurereport/plugin-testops") },

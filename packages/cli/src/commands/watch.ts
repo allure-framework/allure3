@@ -104,6 +104,7 @@ export class WatchCommand extends Command {
     });
 
     const config = await readConfig(cwd, this.config, {
+      realTime: true,
       output: this.output,
       name: this.reportName,
       open: this.open,
@@ -130,7 +131,6 @@ export class WatchCommand extends Command {
     });
     const allureReport = new AllureReport({
       ...config,
-      realTime: true,
       plugins: [
         ...(config.plugins?.length
           ? config.plugins

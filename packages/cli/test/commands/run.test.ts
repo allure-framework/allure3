@@ -545,22 +545,28 @@ describe("run command", () => {
     expect(exitCode).toEqual(0);
   });
 
-  it("should prefer run --dump over config dump", async () => {
+  it("should pass run --dump to config resolution and respect an empty plugin list", async () => {
     const { AllureReportMock } = await import("../utils.js");
     supervisorExitCodeMock.mockResolvedValueOnce(0);
 
     (readConfig as Mock).mockResolvedValueOnce({
       output: "./allure-report",
       open: false,
-      dump: "./snapshots/from-config",
+      dump: "./snapshots/from-cli",
       plugins: [],
     });
 
     const exitCode = await run(RunCommand, ["run", "--dump", "./snapshots/from-cli", "--", "npm", "test"]);
 
+    expect(readConfig).toHaveBeenCalledWith(
+      expect.any(String),
+      undefined,
+      expect.objectContaining({ dump: "./snapshots/from-cli" }),
+    );
     expect(AllureReportMock).toHaveBeenCalledWith(
       expect.objectContaining({
         dump: "./snapshots/from-cli",
+        plugins: [],
       }),
     );
     expect(exitCode).toEqual(0);
@@ -1432,6 +1438,22 @@ describe("run command", () => {
     expect(AllureReportMock.prototype.done).toHaveBeenCalledTimes(1);
     expect(console.error).toHaveBeenCalledWith(expect.stringContaining(message));
     expect(exitCode).toEqual(1);
+  });
+
+  it("keeps a nonzero worker exit when dump preparation fails", async () => {
+    const { AllureReportMock } = await import("../utils.js");
+    (readConfig as Mock).mockResolvedValueOnce({ output: "./allure-report", dump: "shard-1", plugins: [] });
+    supervisorExitCodeMock.mockResolvedValueOnce(7);
+    (AllureReportMock.prototype.done as Mock).mockRejectedValueOnce(new KnownError("prepare failed"));
+
+    const exitCode = await run(RunCommand, ["run", "--dump", "shard-1", "--", "npm", "test"]);
+
+    expect(AllureReportMock.prototype.done).toHaveBeenCalledOnce();
+    expect(exitCode).toBe(7);
+    expect(AllureReportMock.prototype.realtimeDispatcher.sendGlobalExitCode).toHaveBeenCalledWith({
+      original: 7,
+      actual: 7,
+    });
   });
 
   it("should keep the interruption exit code when a plugin also fails the report generation", async () => {

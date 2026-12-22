@@ -160,6 +160,12 @@ describe("watch command --new-only with dynamic directory discovery", () => {
     expect(server?.stop).toHaveBeenCalled();
     expect(vi.mocked(notifySignals).mock.results.at(-1)?.value.dispose).toHaveBeenCalled();
   });
+  it("requests real-time plugin selection when resolving the shared config", async () => {
+    await run(WatchCommand, ["watch"]);
+
+    expect(readConfig).toHaveBeenCalledWith("/cwd", undefined, expect.objectContaining({ realTime: true }));
+  });
+
   it("opens the first enabled report requesting open", async () => {
     vi.mocked(readConfig, { partial: true }).mockResolvedValueOnce({
       output: "./allure-report",
