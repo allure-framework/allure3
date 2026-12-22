@@ -190,7 +190,7 @@ __metadata:
     glob: "npm:^15.0.0"
     handlebars: "npm:^4.7.10"
     lodash-es: "npm:^4.18.1"
-    node-stream-zip: "npm:^1.16.0"
+    node-stream-zip: "npm:^1.17.0"
     p-limit: "npm:^7.3.3"
     rimraf: "npm:^6.1.3"
     tslib: "npm:^2.7.0"
@@ -13414,10 +13414,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"node-stream-zip@npm:^1.16.0":
-  version: 1.16.0
-  resolution: "node-stream-zip@npm:1.16.0"
-  checksum: 10c0/3e201e39b42b46c2e543bd11c71821aa675a98d6cb4901840bd952281696599c9c29c630cd00e8da9bee4b02879fee2d0194a225b359d48a3bf966bdd63d8648
+"node-stream-zip@npm:^1.17.0":
+  version: 1.17.0
+  resolution: "node-stream-zip@npm:1.17.0"
+  checksum: 10c0/97f9fdf47be1df75bb129b9373f08ffe1853710628845e69c23688483ed431acb524a4d1682afda5706db8b70eafc1202d72aa423c4638b281b86a55acae9d78
   languageName: node
   linkType: hard
 
