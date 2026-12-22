@@ -317,7 +317,26 @@ test.describe("environments", () => {
     await page.keyboard.press("Home");
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");
-    await expect(page.getByTestId("test-result-nav-current")).toHaveText("2/2");
+    await expect(page.getByTestId("test-result-info-title")).toHaveText("2 sample passed test");
+  });
+
+  test("opens the selected tree row after Escape from Labels in split layout", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 1080 });
+    await commonPage.selectEnv("foo");
+    await commonPage.toggleLayout();
+    await expect(commonPage.splitLayoutLocator).toBeVisible();
+    await treePage.openTestResultByTitle("1 sample passed test");
+
+    await page.keyboard.press("[");
+    await page.keyboard.press("End");
+    await page.keyboard.press("]");
+    const labels = page.getByRole("button", { name: /^Labels/ });
+    await labels.focus();
+    await expect(labels).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(labels).not.toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("test-result-info-title")).toHaveText("2 sample passed test");
   });
 
   test("should render environment variables for a chosen environment", async ({ page }) => {

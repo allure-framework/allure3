@@ -660,6 +660,12 @@ export const applyTestResultOverviewNavigation = (direction: MoveDirection) => {
 
 export const handleTestResultEscape = () => {
   if (isSplitMode.value) {
+    const active = document.activeElement;
+
+    if (active instanceof HTMLElement && active.closest('[data-pane="testResult"]')) {
+      active.blur();
+    }
+
     focusTreePane();
     return;
   }
