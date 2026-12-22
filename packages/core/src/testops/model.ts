@@ -17,7 +17,7 @@ export type TestResultWithCategories = Pick<
   };
 
 export type TestOpsUploaderOptions = TestOpsUploadOptions;
-export type TestOpsPluginOptions = TestOpsUploaderOptions;
+export type TestOpsPluginOptions = Partial<TestOpsUploaderOptions>;
 
 export interface TestResultWithAttachments extends TestResult {
   attachments: AttachmentLink[];

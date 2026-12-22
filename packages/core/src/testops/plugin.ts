@@ -49,10 +49,12 @@ export class TestOpsPlugin implements Plugin {
   #launchStarted = false;
 
   constructor(
-    readonly options: TestOpsPluginOptions,
+    readonly options: TestOpsPluginOptions = {},
     private readonly constructorContext: PluginConstructorContext = {},
   ) {
-    validateUploadLimit(options.limit);
+    if (constructorContext.enabled !== false) {
+      validateUploadLimit(options.limit);
+    }
   }
 
   async #upload(

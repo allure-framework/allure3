@@ -152,6 +152,14 @@ describe("testops plugin", () => {
   });
 
   describe("initialization", () => {
+    it("skips upload concurrency validation when explicitly disabled", () => {
+      const options = { ...uploadOptions, limit: 0 };
+
+      const disabled = new TestOpsPlugin(options, { enabled: false });
+
+      expect(disabled.options).toBe(options);
+    });
+
     it("rejects invalid upload concurrency during configuration", () => {
       expect(() => new TestOpsPlugin({ ...uploadOptions, limit: 0 }, { enabled: true })).toThrow(
         new RangeError("limit must be an integer from 1 to 5"),
