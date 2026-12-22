@@ -551,14 +551,18 @@ export class TestOpsClient {
             await this.createNamedEnvs(envsToCreate);
           }
 
-          await this.#uploadPacer.wait({ requests: 1, files: trsChunk.length });
+          const results = trsChunk.map((tr) => {
+            const namedEnv = tr.environment && this.getNamedEnvFor(tr.environment);
 
-          return this.#postTestResultsChunk(trsChunk, session);
+            return namedEnv ? { ...tr, namedEnv: { id: namedEnv.id } } : tr;
+          });
+
+          return this.postTestResultsChunk(session.id, results);
         },
         { onRetry },
       );
 
-      const uploadedChunkTrs = trsChunk.filter((tr) => typeof reportIdsToTestOpsIds[tr.id] === "number");
+      const uploadedChunkTrs = trsChunk.filter((tr) => reportIdsToTestOpsIds.has(tr.id));
 
       uploadedTrs.push(...uploadedChunkTrs);
       onChunkUploaded?.(uploadedChunkTrs);
@@ -578,45 +582,24 @@ export class TestOpsClient {
     return uploadedTrs;
   }
 
-  async #postTestResultsChunk(
-    trsChunk: TestOpsUploadTestResult[],
-    session: TestOpsSession,
-  ): Promise<Record<string, number>> {
-    const extendedChunk: TestOpsUploadTestResult[] = trsChunk.map((testResult) => {
-      const extendedTestResult: TestOpsUploadTestResult = {
-        ...testResult,
-        uuid: testResult.id,
-      };
+  async postTestResultsChunk(sessionId: number, trs: TestOpsUploadTestResult[]): Promise<Map<string, number>> {
+    const results = trs.map((tr) => ({
+      ...tr,
+      ...(typeof tr.error?.message === "string" ? { message: tr.error.message } : {}),
+      ...(typeof tr.error?.trace === "string" ? { trace: tr.error.trace } : {}),
+    }));
+    const body: UploadResultsDto = toUploadResultsDto(sessionId, results);
 
-      const namedEnvironment = !!testResult.environment && this.getNamedEnvFor(testResult.environment);
-
-      if (namedEnvironment) {
-        extendedTestResult.namedEnv = { id: namedEnvironment.id };
-      }
-
-      const error = extendedTestResult.error;
-
-      if (typeof error?.message === "string") {
-        extendedTestResult.message = error.message;
-      }
-
-      if (typeof error?.trace === "string") {
-        extendedTestResult.trace = error.trace;
-      }
-
-      return extendedTestResult;
-    });
-
-    const body: UploadResultsDto = toUploadResultsDto(session.id, extendedChunk);
+    await this.#uploadPacer.wait({ requests: 1, files: trs.length });
     const data = await this.#client.post<UploadResultsResponseDto>("/api/upload/test-result", {
       body,
       headers: { "Content-Type": "application/json" },
     });
-    const reportIdsToTestOpsIds: Record<string, number> = {};
+    const reportIdsToTestOpsIds = new Map<string, number>();
 
     for (const { id, uuid } of data.results ?? []) {
       if (typeof uuid === "string" && typeof id === "number") {
-        reportIdsToTestOpsIds[uuid] = id;
+        reportIdsToTestOpsIds.set(uuid, id);
       }
     }
 
@@ -625,7 +608,7 @@ export class TestOpsClient {
 
   async #uploadChunkAttachmentsAndFixtures(
     trsChunk: TestOpsUploadTestResult[],
-    reportIdsToTestOpsIds: Record<string, number>,
+    reportIdsToTestOpsIds: Map<string, number>,
     attachmentsResolver: AttachmentsResolver,
     fixturesResolver: FixtureResolver,
     uploadLimitFn: (fn: () => Promise<void>) => Promise<void>,
@@ -634,7 +617,7 @@ export class TestOpsClient {
     await Promise.all(
       trsChunk.map((tr) =>
         uploadLimitFn(async () => {
-          const testOpsId = reportIdsToTestOpsIds[tr.id];
+          const testOpsId = reportIdsToTestOpsIds.get(tr.id);
 
           if (typeof testOpsId !== "number") {
             return;
@@ -649,8 +632,17 @@ export class TestOpsClient {
                 ...(fixture.steps ? { steps: normalizeTestStepsResults(fixture.steps) } : {}),
               }));
 
-            await this.#uploadAttachmentsForResult(testOpsId, attachments as AttachmentForUpload[]);
-            await this.#uploadFixturesForResult(testOpsId, fixtures);
+            for (const files of chunk(Array.isArray(attachments) ? attachments : [attachments], CHUNK_SIZE)) {
+              try {
+                await this.postAttachments(testOpsId, files);
+              } catch (error) {
+                this.#logResultUploadFailure("attachments", testOpsId, error);
+              }
+            }
+
+            if (fixtures.length > 0) {
+              await this.postFixtures(testOpsId, fixtures);
+            }
           } catch (error) {
             this.#logResultUploadFailure("fixtures", testOpsId, error);
           } finally {
@@ -661,39 +653,24 @@ export class TestOpsClient {
     );
   }
 
-  async #uploadAttachmentsForResult(testOpsResultId: number, attachments: AttachmentForUpload[]): Promise<void> {
-    if (attachments.length === 0) {
-      return;
+  async postAttachments(resultId: number, files: AttachmentForUpload[]): Promise<void> {
+    const formData = new FormData();
+    let bytes = 0;
+
+    for (const file of files) {
+      bytes += attachmentByteLength(file);
+      formData.append("file", file.content, {
+        filename: file.originalFileName,
+        contentType: file.contentType,
+      });
     }
 
-    const attachmentsChunks = chunk(attachments, 100);
-
-    for (const attachmentsChunk of attachmentsChunks) {
-      const formData = new FormData();
-
-      let chunkBytes = 0;
-
-      for (const att of attachmentsChunk) {
-        chunkBytes += attachmentByteLength(att);
-
-        formData.append("file", att.content, {
-          filename: att.originalFileName,
-          contentType: att.contentType,
-        });
-      }
-
-      try {
-        // FormData consumes its streams when sent and cannot be replayed safely by retryRequest.
-        await this.#uploadPacer.wait({ requests: 1, files: attachmentsChunk.length, bytes: chunkBytes });
-
-        await this.#client.post(`/api/upload/test-result/${testOpsResultId}/attachment`, {
-          body: formData,
-          headers: formData.getHeaders(),
-        });
-      } catch (error) {
-        this.#logResultUploadFailure("attachments", testOpsResultId, error);
-      }
-    }
+    // FormData consumes its streams when sent and cannot be replayed safely by retryRequest.
+    await this.#uploadPacer.wait({ requests: 1, files: files.length, bytes });
+    await this.#client.post(`/api/upload/test-result/${resultId}/attachment`, {
+      body: formData,
+      headers: formData.getHeaders(),
+    });
   }
 
   #logResultUploadFailure(label: string, testOpsResultId: number, error: unknown): void {
@@ -706,15 +683,13 @@ export class TestOpsClient {
     }
   }
 
-  async #uploadFixturesForResult(testOpsResultId: number, fixtures: TestOpsFixtureResult[]): Promise<void> {
-    if (fixtures.length === 0) return;
-
+  async postFixtures(resultId: number, fixtures: TestOpsFixtureResult[]): Promise<void> {
     const body = toUploadFixturesResultsDto(fixtures);
 
     await this.#uploadPacer.wait({ requests: 1 });
 
     await retryRequest(() =>
-      this.#client.post(`/api/upload/test-result/${testOpsResultId}/test-fixture-result`, {
+      this.#client.post(`/api/upload/test-result/${resultId}/test-fixture-result`, {
         body,
       }),
     );
