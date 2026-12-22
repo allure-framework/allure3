@@ -150,6 +150,21 @@ describe("stores > search", () => {
     expect(searchIndexesStore.value.error).toBeUndefined();
   });
 
+  it("ignores a search index that arrives after a live reload", async () => {
+    const old = Promise.withResolvers<ReportSearchDocument[]>();
+
+    fetchReportJsonDataMock.mockReturnValueOnce(old.promise).mockResolvedValueOnce([documents[1]]);
+
+    const pending = fetchEnvSearchIndexes(["env-a"]);
+
+    resetSearchIndexes();
+    await fetchEnvSearchIndexes(["env-a"]);
+    old.resolve([documents[0]]);
+    await pending;
+
+    expect(searchIndexesStore.value.data?.["env-a"]).toEqual(createSearchIndex([documents[1]]));
+  });
+
   it("should preserve indexes loaded by overlapping fetches", async () => {
     let resolveFirstFetch: (documents: ReportSearchDocument[]) => void = () => {};
     let resolveSecondFetch: (documents: ReportSearchDocument[]) => void = () => {};

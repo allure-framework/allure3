@@ -939,36 +939,69 @@ export const injectLiveReloadScript = (html: string, reloadId: string) => {
         let eventSource;
         let lastReloadId = ${JSON.stringify(reloadId)};
 
-        const applyReload = () => {
-          const newHash = Math.random().toString(36).slice(2, 10);
-          const reload = () => window.location.reload();
-
-          window.localStorage.setItem("${ALLURE_LIVE_RELOAD_HASH_STORAGE_KEY}", newHash);
-
-          if (typeof window.__allureLiveReload !== "function") {
-            reload();
+        const documentId = lastReloadId.split(":")[0];
+        let refresh;
+        let latestId;
+        let retry;
+        const applyReload = async (id, attempt = 0) => {
+          clearTimeout(retry);
+          latestId = id;
+          if (id === lastReloadId) {
             return;
           }
 
-          Promise.resolve(window.__allureLiveReload()).catch(reload);
-        };
-        const connect = () => {
-          eventSource = new EventSource("/__live_reload");
+          const [nextDocument, encodedUuid, sequence] = id.split(":");
+          const currentReport = window.allureReportOptions?.reportUuid;
+          // Older servers send just the instance and the counter.
+          const sameDocument = sequence !== undefined && documentId === nextDocument;
+          const reportUuid = sequence === undefined ? "" :
+            decodeURIComponent(encodedUuid) || (sameDocument ? currentReport : "");
+          const embedded = currentReport && window.allureReportData;
+          const replace = currentReport && (currentReport !== reportUuid || (embedded && !sameDocument));
 
-          eventSource.onmessage = (event) => {
-            lastReloadId = event.lastEventId;
-            applyReload();
-          };
-          eventSource.addEventListener("sync", (event) => {
-            if (lastReloadId === event.data) {
+          // A restarted server may accept connections before the new report is written.
+          // Keep listening on this page until the server can serve a complete replacement.
+          if (replace && sequence !== undefined) {
+            const response = await fetch(location.href, { method: "HEAD", cache: "no-store" }).catch(() => undefined);
+            if (id !== latestId || id === lastReloadId || document.hidden) return;
+            if (response?.headers.get("X-Allure-Reload-Id") !== id) {
+              // The watcher can coalesce the last write. Leave the event replayable on reconnect.
+              if (attempt < 4) retry = setTimeout(() => applyReload(id, attempt + 1), 100 * 2 ** attempt);
               return;
             }
+          }
 
-            lastReloadId = event.data;
-            applyReload();
-          });
+          lastReloadId = id;
+          try {
+            window.localStorage.setItem("${ALLURE_LIVE_RELOAD_HASH_STORAGE_KEY}", Math.random().toString(36).slice(2, 10));
+          } catch {
+            // Updates still work when browser storage is disabled.
+          }
+
+          // Embedded data cannot change independently of its document.
+          if (embedded && sameDocument) return;
+          // Older viewers ignore the update id.
+          if (replace || typeof window.__allureLiveReload !== "function") {
+            window.location.reload();
+            return;
+          }
+
+          // Serialize data refreshes so a slower response cannot overwrite a newer result.
+          await refresh;
+          if (id === latestId) {
+            refresh = Promise.resolve().then(() => window.__allureLiveReload(reportUuid)).catch(() => {
+              if (id === latestId) window.location.reload();
+            });
+          }
+        };
+        const connect = () => {
+          const page = location.pathname.endsWith("/") ? location.pathname + "index.html" : location.pathname;
+          eventSource = new EventSource("/__live_reload?page=" + encodeURIComponent(page));
+          eventSource.onmessage = (event) => applyReload(event.lastEventId);
+          eventSource.addEventListener("sync", (event) => applyReload(event.data));
         };
         const disconnect = () => {
+          clearTimeout(retry);
           eventSource?.close();
           eventSource = undefined;
         };

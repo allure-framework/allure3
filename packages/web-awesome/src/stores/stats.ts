@@ -1,4 +1,4 @@
-import type { Statistic } from "@allurereport/core-api";
+import { type Statistic, createDictionary } from "@allurereport/core-api";
 import { errorMessageFromUnknown, fetchReportJsonData } from "@allurereport/web-commons";
 import { signal } from "@preact/signals";
 
@@ -17,7 +17,7 @@ export const statsByEnvStore = signal<
 >({
   loading: true,
   error: undefined,
-  data: {},
+  data: createDictionary<Statistic>(),
 });
 
 export const fetchReportStats = async () => {
@@ -44,8 +44,8 @@ export const fetchReportStats = async () => {
   }
 };
 
-export const fetchEnvStats = async (envs: string[]) => {
-  const envsToFetch = envs.filter((env) => !statsByEnvStore.peek().data?.[env]);
+export const fetchEnvStats = async (envs: string[], options?: { force?: boolean }) => {
+  const envsToFetch = options?.force ? envs : envs.filter((env) => !statsByEnvStore.peek().data?.[env]);
 
   // all envs have already been fetched
   if (envsToFetch.length === 0) {
@@ -62,18 +62,14 @@ export const fetchEnvStats = async (envs: string[]) => {
     const data = await Promise.all(
       envsToFetch.map((env) => fetchReportJsonData<Statistic>(`widgets/${env}/statistic.json`, { bustCache: true })),
     );
-    const previous = statsByEnvStore.peek().data;
+    const byEnv = Object.assign(createDictionary<Statistic>(), statsByEnvStore.peek().data);
+
+    envsToFetch.forEach((env, index) => {
+      byEnv[env] = data[index];
+    });
 
     statsByEnvStore.value = {
-      data: envsToFetch.reduce(
-        (acc, env, index) => {
-          return {
-            ...acc,
-            [env]: data[index],
-          };
-        },
-        { ...previous },
-      ),
+      data: byEnv,
       loading: false,
       error: undefined,
     };

@@ -1,9 +1,13 @@
+import { mkdir, rename } from "node:fs/promises";
+
+import { md5 } from "@allurereport/plugin-api";
 import AwesomePlugin from "@allurereport/plugin-awesome";
+import { serve } from "@allurereport/static-server";
 import { expect, test } from "@playwright/test";
 import { epic, feature, label, Stage, Status, story } from "allure-js-commons";
 
 import { CommonPage, TreePage } from "../../pageObjects/index.js";
-import { type ReportBootstrap, bootstrapReport } from "../../utils/index.js";
+import { type ReportBootstrap, bootstrapReport, generateReport } from "../../utils/index.js";
 
 let bootstrap: ReportBootstrap;
 let commonPage: CommonPage;
@@ -62,6 +66,48 @@ test.describe("allure-awesome", () => {
 
       await expect(commonPage.reportTitleLocator).toContainText("Sample allure report");
       expect(pageTitle).toContain("Sample allure report");
+    });
+
+    test("replaces the report while keeping the open result route", async ({ page }, info) => {
+      const current = info.outputPath("current");
+      const replacement = info.outputPath("replacement");
+      const result = { ...fixtures.testResults[0], uuid: "login" };
+      for (const [reportDir, name] of [
+        [current, "First report"],
+        [replacement, "Next report"],
+      ]) {
+        const resultsDir = reportDir + "-results";
+        await mkdir(resultsDir, { recursive: true });
+        await generateReport({
+          rootDir: info.outputDir,
+          resultsDir,
+          reportDir,
+          rawTestResults: [{ ...result, name: name + " result" }],
+          reportConfig: {
+            name,
+            appendHistory: false,
+            plugins: [{ id: "awesome", enabled: true, plugin: new AwesomePlugin({ charts: [] }), options: {} }],
+          },
+        });
+      }
+      const server = await serve({ servePath: current });
+      const route = `#testresult/${md5(result.uuid)}/environments`;
+      try {
+        await page.route("https://**/*", (route) => route.abort());
+        await page.goto(server.url + "/" + route);
+        await expect(page).toHaveTitle(/First report/);
+        await expect(page.getByRole("heading", { name: "First report result" })).toBeVisible();
+        await expect(page.getByText("No environments information available")).toBeVisible();
+        await rename(current, info.outputPath("original"));
+        await rename(replacement, current);
+        await server.reload();
+        await expect(page).toHaveTitle(/Next report/);
+        await expect(page.getByRole("heading", { name: "Next report result" })).toBeVisible();
+        await expect(page.getByText("No environments information available")).toBeVisible();
+        expect(new URL(page.url()).hash).toBe(route);
+      } finally {
+        await server.stop();
+      }
     });
 
     test.describe("layout switching", () => {

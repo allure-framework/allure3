@@ -9,3 +9,9 @@
   width: 100%;
   justify-content: center;
 }
+
+.test-result-environment-error {
+  padding: 4px;
+  overflow-wrap: anywhere;
+  color: var(--color-intent-danger-text);
+}

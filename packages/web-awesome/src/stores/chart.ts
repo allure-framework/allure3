@@ -11,12 +11,18 @@ export const pieChartStore = signal<StoreSignalState<PieChartValues>>({
   data: undefined,
 });
 
+let latestPieChartRequest = 0;
+
 export const fetchPieChartData = async (env: string) => {
+  const requestId = ++latestPieChartRequest;
+
   pieChartStore.value = {
     ...pieChartStore.peek(),
     loading: true,
     error: undefined,
   };
+
+  let next: StoreSignalState<PieChartValues>;
 
   try {
     const res = await fetchReportJsonData<PieChartValues>(
@@ -26,16 +32,13 @@ export const fetchPieChartData = async (env: string) => {
       },
     );
 
-    pieChartStore.value = {
-      data: res,
-      error: undefined,
-      loading: false,
-    };
+    next = { data: res, loading: false };
   } catch (err) {
-    pieChartStore.value = {
-      error: errorMessageFromUnknown(err),
-      loading: false,
-    };
+    next = { error: errorMessageFromUnknown(err), loading: false };
+  }
+
+  if (requestId === latestPieChartRequest) {
+    pieChartStore.value = next;
   }
 };
 

@@ -243,6 +243,21 @@ test.describe("environments", () => {
     expect(newTab.url()).not.toBe(pageUrl);
   });
 
+  test("keeps the open result visible when another environment cannot be loaded", async ({ page }) => {
+    await commonPage.selectEnv("bar");
+    await treePage.openTestResultByNthLeaf(0);
+
+    const tab = page.getByText("Environments");
+
+    await expect(tab).toContainText("2");
+    await page.route("**/data/test-results/*", (route) => route.fulfill({ status: 404 }));
+    await tab.click();
+
+    await expect(page.getByTestId("test-result-env-item")).toContainText("bar");
+    await expect(page.getByRole("alert")).toContainText("foo");
+    await expect(page.getByRole("alert")).toContainText("404");
+  });
+
   test("should use different navigations between all environments and a specific one", async ({ page }) => {
     const treeLeaves = page.getByTestId("tree-leaf");
     const navCounter = page.getByTestId("test-result-nav-current");

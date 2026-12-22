@@ -1,3 +1,4 @@
+import { createDictionary } from "@allurereport/core-api";
 import {
   buildFilterPredicate,
   collectExpandableSubtreeNodes,
@@ -18,7 +19,7 @@ import { compactTreeGroups } from "@/utils/tree";
 import { createRecursiveTree, isRecursiveTreeEmpty } from "@/utils/treeFilters";
 
 import { collapsedEnvironments, currentEnvironment, environmentsStore } from "./env";
-import { fetchEnvSearchIndexes, searchIndexesStore, searchNodeIds } from "./search";
+import { fetchEnvSearchIndexes, resetSearchIndexes, searchIndexesStore, searchNodeIds } from "./search";
 import { reportStatsStore, statsByEnvStore } from "./stats";
 import { treeNonQueryFilters, treeQueryFilterValue } from "./treeFilters/store";
 import { sortBy } from "./treeSort";
@@ -101,19 +102,27 @@ export const setTreeOpened = (id: string, shouldBeOpened: boolean, openedByDefau
   setTreeStoredState(id, shouldBeOpened, openedByDefault);
 };
 
-export const fetchEnvTreesData = async (envs: string[], options?: { force?: boolean }) => {
-  const envsToFetch = options?.force ? envs : envs.filter((env) => !treeStore.peek().data?.[env]);
+let latestTreeRequest = 0;
 
-  // all envs have already been fetched
+export const fetchEnvTreesData = async (envs: string[], options?: { force?: boolean }) => {
+  const requestId = ++latestTreeRequest;
+  const previous = treeStore.peek();
+  const cached = options?.force ? undefined : previous.data;
+  const envsToFetch = envs.filter((env) => !cached?.[env]);
+
+  if (options?.force) {
+    // Inactive environments will load their new trees and indexes on selection.
+    resetSearchIndexes();
+  }
+
   if (envsToFetch.length === 0) {
+    if (previous.loading || previous.error || options?.force) {
+      treeStore.value = { data: cached, loading: false };
+    }
     return;
   }
 
-  treeStore.value = {
-    ...treeStore.peek(),
-    loading: true,
-    error: undefined,
-  };
+  treeStore.value = { data: cached, loading: true };
 
   try {
     const data = await Promise.all(
@@ -133,21 +142,26 @@ export const fetchEnvTreesData = async (envs: string[], options?: { force?: bool
       }),
     );
 
-    const previous = treeStore.peek().data;
+    if (requestId !== latestTreeRequest) {
+      return;
+    }
+
+    const byEnv = Object.assign(createDictionary<ReportTree>(), cached);
+
+    envsToFetch.forEach((env, index) => {
+      byEnv[env] = data[index];
+    });
+
     treeStore.value = {
-      data: envsToFetch.reduce(
-        (acc, env, index) => {
-          return {
-            ...acc,
-            [env]: data[index],
-          };
-        },
-        { ...previous },
-      ),
+      data: byEnv,
       loading: false,
       error: undefined,
     };
   } catch (e) {
+    if (requestId !== latestTreeRequest) {
+      return;
+    }
+
     treeStore.value = {
       ...treeStore.peek(),
       error: errorMessageFromUnknown(e),
@@ -218,29 +232,25 @@ const searchFilterPredicate = (env: string) => {
 };
 
 export const filteredTree = computed(() => {
-  return treeEntries.value.reduce(
-    (acc, [key, value]) => {
-      if (!value) {
-        return acc;
-      }
+  return treeEntries.value.reduce((acc, [key, value]) => {
+    if (!value) {
+      return acc;
+    }
 
-      const { root, leavesById, groupsById } = value;
-      const envSearchFilterPredicate = searchFilterPredicate(key);
+    const { root, leavesById, groupsById } = value;
+    const envSearchFilterPredicate = searchFilterPredicate(key);
 
-      const tree = createRecursiveTree({
-        group: root as ReportTreeGroup,
-        leavesById,
-        groupsById,
-        filterPredicate: (leaf) => filterPredicate.value(leaf) && envSearchFilterPredicate(leaf),
-        sortBy: sortBy.value,
-      });
+    const tree = createRecursiveTree({
+      group: root as ReportTreeGroup,
+      leavesById,
+      groupsById,
+      filterPredicate: (leaf) => filterPredicate.value(leaf) && envSearchFilterPredicate(leaf),
+      sortBy: sortBy.value,
+    });
 
-      return Object.assign(acc, {
-        [key]: compactTreeGroups(tree, groupsById),
-      });
-    },
-    {} as Record<string, RecursiveTree>,
-  );
+    acc[key] = compactTreeGroups(tree, groupsById);
+    return acc;
+  }, createDictionary<RecursiveTree>());
 });
 
 export const noTestsFound = computed(
