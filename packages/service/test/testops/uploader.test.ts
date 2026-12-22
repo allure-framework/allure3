@@ -1,8 +1,14 @@
 import { Logger } from "@allurereport/cli-commons";
-import { type AttachmentLink, CiType, type CiDescriptor, type GlobalAttachmentLink } from "@allurereport/core-api";
+import {
+  type AttachmentLink,
+  CiType,
+  type CiDescriptor,
+  type GlobalAttachmentLink,
+  type TestResult,
+} from "@allurereport/core-api";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import { TestOpsClient, TestOpsUploader } from "../../src/testops/index.js";
+import { TestOpsClient, type TestOpsFixtureResult, TestOpsUploader } from "../../src/testops/index.js";
 
 const ci: CiDescriptor = {
   type: CiType.Local,
@@ -36,7 +42,169 @@ const attachment = (id: string): GlobalAttachmentLink => ({
   missed: false,
 });
 
+const result = (id: string) => ({ id, name: id }) as TestResult;
+const resultOptions = () => ({
+  queueName: "results",
+  session: vi.fn(async () => ({ id: 1, jobId: 2, jobRunId: 3, launchId: 4, projectId: 5 })),
+  attachmentsResolver: vi.fn(async () => []),
+  fixturesResolver: vi.fn(async () => []),
+});
+
 describe("TestOpsUploader", () => {
+  it.each([0, -1, 1.5, 6, NaN, Infinity])("rejects invalid upload concurrency %s", (limit) => {
+    expect(() => new TestOpsUploader(createClient(), new Logger("TestOpsUploader", "silent"), false, limit)).toThrow(
+      "limit must be an integer from 1 to 5",
+    );
+  });
+
+  it.each([undefined, 2, 5])("bounds concurrent detail jobs with limit %s", async (limit) => {
+    const client = createClient();
+    const uploader = new TestOpsUploader(client, new Logger("TestOpsUploader", "silent"), false, limit);
+    const results = Array.from({ length: 6 }, (_, i) => result(String(i)));
+    vi.spyOn(client, "postTestResultsChunk").mockResolvedValue(new Map(results.map(({ id }, i) => [id, i + 1])));
+    let active = 0;
+    let peak = 0;
+    const attachmentsResolver = async () => {
+      active++;
+      peak = Math.max(peak, active);
+      await Promise.resolve();
+      active--;
+      return [];
+    };
+
+    await uploader.uploadTestResults(results, [], { ...resultOptions(), attachmentsResolver });
+
+    expect(peak).toBe(limit ?? 1);
+  });
+
+  it("projects result and fixture steps without mutating the snapshot", async () => {
+    const client = createClient();
+    const uploader = createUploader(client);
+    const post = vi.spyOn(client, "postTestResultsChunk").mockResolvedValue(new Map([["a", 12]]));
+    const fixtures = vi.spyOn(client, "postFixtures").mockResolvedValue(undefined);
+    const kept = { type: "attachment", link: { id: "kept" } };
+    const steps = [
+      { type: "step", name: "bad\u0000step", steps: [{ type: "attachment", link: { id: "removed" } }] },
+      kept,
+    ];
+    const tr = { ...result("a"), steps } as TestResult;
+    const options = resultOptions();
+    const fixturesResolver = async () =>
+      [
+        { id: "invalid", type: "BEFORE", name: "bad\u0000name" },
+        { id: "valid", type: "AFTER", name: "teardown", steps },
+      ] as TestOpsFixtureResult[];
+
+    await uploader.uploadTestResults([tr], [], { ...options, fixturesResolver });
+
+    expect(tr.steps).toHaveLength(2);
+    expect(post).toHaveBeenCalledWith(1, [{ ...tr, steps: [kept] }]);
+    expect(options.attachmentsResolver).toHaveBeenCalledWith({ ...tr, steps: [kept] });
+    expect(fixtures).toHaveBeenCalledWith(12, [{ id: "valid", type: "AFTER", name: "teardown", steps: [kept] }]);
+  });
+
+  it("continues after a failed file batch and keeps the acknowledgement on fixture failure", async () => {
+    const client = createClient();
+    const uploader = createUploader(client);
+    const post = vi.spyOn(client, "postTestResultsChunk").mockResolvedValue(new Map([["a", 12]]));
+    const attachments = vi
+      .spyOn(client, "postAttachments")
+      .mockRejectedValueOnce(new Error("file failure"))
+      .mockResolvedValue(undefined);
+    const fixtures = vi.spyOn(client, "postFixtures").mockRejectedValue(new Error("fixture failure"));
+    const options = {
+      ...resultOptions(),
+      attachmentsResolver: async () =>
+        Array.from({ length: 101 }, (_, i) => ({
+          originalFileName: String(i),
+          contentType: "text/plain",
+          content: Buffer.from("data"),
+        })),
+      fixturesResolver: async () => [{ name: "setup", type: "BEFORE" } as TestOpsFixtureResult],
+    };
+
+    await uploader.uploadTestResults([result("a")], [], options);
+    await uploader.uploadTestResults([result("a")], [], options);
+
+    expect(attachments.mock.calls.map(([, files]) => files.length)).toEqual([100, 1]);
+    expect(fixtures).toHaveBeenCalledTimes(1);
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it("logs resolver failures without retrying the acknowledged result", async () => {
+    const client = createClient();
+    const logger = new Logger("TestOpsUploader", "silent");
+    const error = vi.spyOn(logger, "error");
+    const uploader = new TestOpsUploader(client, logger, false);
+    vi.spyOn(client, "postTestResultsChunk").mockResolvedValue(new Map([["a", 12]]));
+    const options = resultOptions();
+    options.attachmentsResolver.mockRejectedValue(new Error("attachment failure"));
+    options.fixturesResolver.mockRejectedValue(new Error("fixture failure"));
+
+    await uploader.uploadTestResults([result("a")], [], options);
+
+    expect(error).toHaveBeenCalledWith("Failed to upload attachments for result 12: attachment failure");
+    expect(error).toHaveBeenCalledWith("Failed to upload fixtures for result 12: fixture failure");
+    expect(uploader.hasUploadedTestResult("a")).toBe(true);
+  });
+
+  it("counts each acknowledgement once across a later chunk retry", async () => {
+    const client = createClient();
+    const logger = new Logger("TestOpsUploader", "silent");
+    const info = vi.spyOn(logger, "info");
+    const uploader = new TestOpsUploader(client, logger, false);
+    const options = resultOptions();
+    const results = Array.from({ length: 101 }, (_, i) => result(`tr-${i}`));
+    const chunks: string[][] = [];
+    vi.spyOn(client, "postTestResultsChunk").mockImplementation(async (_, trs) => {
+      chunks.push(trs.map(({ id }) => id));
+      if (chunks.length === 2) throw { isAxiosError: true, response: { status: 503, headers: { "retry-after": "0" } } };
+      return new Map(trs.map(({ id }, i) => [id, i + 1]));
+    });
+
+    await uploader.uploadTestResults(results, [], options);
+
+    expect(chunks.map((ids) => ids.length)).toEqual([100, 1, 1]);
+    expect(chunks.slice(1)).toEqual([["tr-100"], ["tr-100"]]);
+    expect(options.session).toHaveBeenCalledTimes(2);
+    expect(options.attachmentsResolver).toHaveBeenCalledTimes(101);
+    expect(info).toHaveBeenCalledWith("Uploaded 101 test results");
+  });
+
+  it("retries only the result missing a remote ID on the next snapshot", async () => {
+    const client = createClient();
+    const uploader = createUploader(client);
+    const results = [result("a"), result("b")];
+    const post = vi
+      .spyOn(client, "postTestResultsChunk")
+      .mockResolvedValueOnce(
+        new Map([
+          ["a", 12],
+          ["unknown", 99],
+        ]),
+      )
+      .mockResolvedValueOnce(new Map([["b", 13]]));
+    const details = vi.spyOn(client, "postAttachments").mockResolvedValue(undefined);
+    const options = {
+      ...resultOptions(),
+      attachmentsResolver: async () => ({
+        originalFileName: "file",
+        contentType: "text/plain",
+        content: Buffer.from("data"),
+      }),
+    };
+
+    await uploader.uploadTestResults(results, [], options);
+    await uploader.uploadTestResults(results, [], options);
+    await uploader.uploadTestResults(results, [], options);
+
+    expect(post.mock.calls.map(([, trs]) => trs.map(({ id }) => id))).toEqual([["a", "b"], ["b"]]);
+    expect(options.session).toHaveBeenCalledTimes(2);
+    expect(details.mock.calls.map(([id]) => id)).toEqual([12, 13]);
+    expect(uploader.hasUploadedTestResult("unknown")).toBe(false);
+    expect(uploader.hasUploadedTestResult("b")).toBe(true);
+  });
+
   it.each([503, 423])(
     "delivers deferred global errors and attachments before closing after HTTP %i",
     async (status) => {

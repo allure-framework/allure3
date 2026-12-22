@@ -231,7 +231,6 @@ export type TestOpsClientParams = {
   baseUrl: string;
   projectId: string;
   accessToken: string;
-  limit?: number;
   uploadRateLimit?: UploadRateLimit | false;
 };
 

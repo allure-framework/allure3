@@ -322,10 +322,9 @@ export class TestOpsPlugin implements Plugin {
       baseUrl: endpoint,
       accessToken,
       projectId,
-      limit: this.options.limit,
       uploadRateLimit,
     });
-    this.#uploader = new TestOpsUploader(this.#client, this.#logger, reopenClosedLaunch);
+    this.#uploader = new TestOpsUploader(this.#client, this.#logger, reopenClosedLaunch, this.options.limit);
     this.#launchName = launchName;
     this.#autocloseLaunch = autocloseLaunch;
     const gitFlow = new LaunchGitFlow({

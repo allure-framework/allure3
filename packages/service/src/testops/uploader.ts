@@ -8,7 +8,8 @@ import type {
   TestError,
   TestStatus,
 } from "@allurereport/core-api";
-import { uniqBy } from "lodash-es";
+import { chunk, uniqBy } from "lodash-es";
+import pLimit from "p-limit";
 import { bold } from "yoctocolors";
 
 import type { TestOpsClient } from "./client.js";
@@ -22,7 +23,10 @@ import type {
   TestOpsUploadTestResult,
 } from "./model.js";
 import { UploadQueue } from "./uploadQueue.js";
+import { normalizeTestStepsResults } from "./utils/testResults.js";
+import { validateExecutableName, validateUploadLimit } from "./utils/validation.js";
 
+const CHUNK_SIZE = 100;
 const LAUNCH_PROGRESS_POLL_DELAY_MS = 500;
 const LAUNCH_PROGRESS_ATTEMPTS_LIMIT = 10;
 
@@ -41,7 +45,10 @@ export class TestOpsUploader {
     private readonly client: TestOpsClient,
     private readonly logger: Pick<Logger, "debug" | "error" | "info" | "verbose" | "warn">,
     private readonly reopenClosedLaunch: boolean,
-  ) {}
+    private readonly limit: number = 1,
+  ) {
+    validateUploadLimit(limit);
+  }
 
   hasUploadedTestResult(id: string): boolean {
     return this.#uploadedTestResultsIds.has(id);
@@ -337,42 +344,54 @@ export class TestOpsUploader {
       silent: !!options.silent,
     });
 
+    let uploadedCount = 0;
+    let active = true;
+    const limit = pLimit(this.limit);
+    const names = new Map(environments.map(({ id, name }) => [id, name]));
+
     try {
       progressLogger.log(true);
-
-      const { onRetry, onDeferred } = this.#retryHooks(label);
-
       const result = await this.#uploadQueue.run(
         options.queueName,
-        async () =>
-          this.client.uploadTestResults({
-            session: await options.session(),
-            attachmentsResolver: options.attachmentsResolver,
-            fixturesResolver: options.fixturesResolver,
-            environments,
-            trs: trsToUpload.filter((tr) => !this.hasUploadedTestResult(tr.id)),
-            onProgress: () => progressLogger.increment(),
-            onRetry,
-            onChunkUploaded: (uploadedChunkTrs) => {
-              uploadedChunkTrs.forEach((tr) => this.#uploadedTestResultsIds.add(tr.id));
-            },
-          }),
-        { onRetry, onDeferred },
+        async () => {
+          const pending = trsToUpload.filter(({ id }) => !this.hasUploadedTestResult(id));
+          if (!pending.length) return;
+
+          const session = await options.session();
+          for (const batch of chunk(pending, CHUNK_SIZE)) {
+            const projected = batch.map((tr) => ({
+              ...tr,
+              ...(tr.steps ? { steps: normalizeTestStepsResults(tr.steps) } : {}),
+            }));
+            const results = await this.#bindNamedEnvironments(projected, names);
+            const ids = await this.client.postTestResultsChunk(session.id, results);
+            const acknowledged = [];
+            for (const tr of projected) {
+              const id = ids.get(tr.id);
+              if (id === undefined || this.hasUploadedTestResult(tr.id)) continue;
+              this.#uploadedTestResultsIds.add(tr.id);
+              acknowledged.push({ tr, id });
+            }
+            uploadedCount += acknowledged.length;
+            await Promise.all(
+              acknowledged.map(({ tr, id }) =>
+                limit(async () => {
+                  try {
+                    await this.#uploadDetails(tr, id, options.attachmentsResolver, options.fixturesResolver);
+                  } finally {
+                    if (active) progressLogger.increment();
+                  }
+                }),
+              ),
+            );
+          }
+        },
+        this.#retryHooks(label),
       );
 
-      if (result.deferred) {
-        return;
-      }
-
-      const uploadedTrs = result.value;
+      if (result.deferred) return;
 
       progressLogger.log(true);
-
-      uploadedTrs.forEach((tr) => {
-        this.#uploadedTestResultsIds.add(tr.id);
-      });
-
-      const uploadedCount = uploadedTrs.length;
 
       if (uploadedCount === 0) {
         this.logger.verbose("No test results were uploaded");
@@ -385,7 +404,65 @@ export class TestOpsUploader {
     } catch (error) {
       this.#logUploadFailure(label, error);
     } finally {
+      active = false;
       progressLogger.cancel?.();
+    }
+  }
+
+  async #bindNamedEnvironments(trs: TestOpsUploadTestResult[], names: Map<string, string>) {
+    const missing = new Map<string, EnvironmentIdentity>();
+    for (const { environment: id } of trs) {
+      if (id && !this.client.getNamedEnvFor(id)) {
+        missing.set(id, { id, name: names.get(id) ?? id });
+      }
+    }
+    if (missing.size) await this.client.createNamedEnvs([...missing.values()]);
+
+    return trs.map((tr) => {
+      const namedEnv = tr.environment && this.client.getNamedEnvFor(tr.environment);
+      return namedEnv ? { ...tr, namedEnv: { id: namedEnv.id } } : tr;
+    });
+  }
+
+  async #uploadDetails(
+    tr: TestOpsUploadTestResult,
+    id: number,
+    attachmentsResolver: AttachmentsResolver,
+    fixturesResolver: FixtureResolver,
+  ) {
+    try {
+      const attachments = await attachmentsResolver(tr);
+      for (const files of chunk(Array.isArray(attachments) ? attachments : [attachments], CHUNK_SIZE)) {
+        try {
+          await this.client.postAttachments(id, files);
+        } catch (error) {
+          this.#logResultUploadFailure("attachments", id, error);
+        }
+      }
+    } catch (error) {
+      this.#logResultUploadFailure("attachments", id, error);
+    }
+
+    try {
+      const fixtures = (await fixturesResolver(tr))
+        .filter((fixture) => validateExecutableName(fixture.name))
+        .map((fixture) => ({
+          ...fixture,
+          ...(fixture.steps ? { steps: normalizeTestStepsResults(fixture.steps) } : {}),
+        }));
+      if (fixtures.length) await this.client.postFixtures(id, fixtures);
+    } catch (error) {
+      this.#logResultUploadFailure("fixtures", id, error);
+    }
+  }
+
+  #logResultUploadFailure(label: string, testOpsResultId: number, error: unknown): void {
+    if (this.client.isTestOpsClientError(error)) {
+      this.logger.error(`Failed to upload ${label} for result ${testOpsResultId}: ${error.response?.data?.message}`);
+    } else if (error instanceof Error) {
+      this.logger.error(`Failed to upload ${label} for result ${testOpsResultId}: ${error.message}`);
+    } else {
+      this.logger.error(`Failed to upload ${label} for result ${testOpsResultId}`);
     }
   }
 
