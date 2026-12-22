@@ -33,6 +33,8 @@ describe("shared async chart widget", () => {
       vi.unstubAllGlobals();
     });
 
+    // Keep the cold renderer import outside the first render assertion.
+    await import("./BarChartRenderer");
     const { ChartWidget } = await import("./ChartWidget");
     const chartData: UIChartData = {
       type: ChartType.StatusDynamics,
