@@ -19,6 +19,10 @@ import type { AllureStore } from "./store.js";
 
 export interface PluginDescriptor {
   import?: string;
+  /**
+   * Set to false to skip all lifecycle hooks. Disabled plugins may still be
+   * loaded and instantiated, and their options may still be validated.
+   */
   enabled?: boolean;
   options?: Record<string, any>;
 }
@@ -42,6 +46,11 @@ export type PluginExpressionFields = {
     | { readonly items: PluginExpressionFields };
 };
 
+/**
+ * Plugin authors must keep module loading and construction free of external
+ * side effects. Store configuration and validate options here, but defer
+ * network requests, environment changes and subscriptions to lifecycle hooks.
+ */
 export interface PluginConstructor {
   new (options?: Record<string, any>, context?: PluginConstructorContext): Plugin;
   readonly configExpressions?: PluginExpressionFields;

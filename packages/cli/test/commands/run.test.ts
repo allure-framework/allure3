@@ -1606,6 +1606,24 @@ describe("with skipping muted tests", () => {
     expect(childEnvironment()).toEqual({ ALLURE_CLI_ACTIVE_COMMAND: "run" });
   });
 
+  it("enables muted selection from the encoded CI flag alone", async () => {
+    vi.stubEnv("ALLURE_CI_ENV", Buffer.from(JSON.stringify({ ALLURE_SKIP_MUTED_TESTS: "true" })).toString("base64"));
+
+    await execute([]);
+
+    expect(childEnvironment().ALLURE_TESTPLAN_PATH).toBe(planPath);
+  });
+
+  it("does not apply CI overrides when checking an inactive muted flag", async () => {
+    const ci = { ALLURE_SKIP_MUTED_TESTS: "false", ALLURE_TOKEN: "override" };
+    vi.stubEnv("ALLURE_CI_ENV", Buffer.from(JSON.stringify(ci)).toString("base64"));
+
+    await execute([]);
+
+    expect(mutedGetMock).not.toHaveBeenCalled();
+    expect(process.env.ALLURE_TOKEN).toBe(accessToken);
+  });
+
   it("preserves a CI-decoded testplan", async () => {
     vi.stubEnv(
       "ALLURE_CI_ENV",

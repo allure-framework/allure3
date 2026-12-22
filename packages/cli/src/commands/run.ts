@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 
-import { applyAllureCiEnv } from "@allurereport/ci";
+import { applyAllureCiEnv, readAllureCiEnv } from "@allurereport/ci";
 import { Logger } from "@allurereport/cli-commons";
 import { AllureReport, isFileNotFoundError, readConfig } from "@allurereport/core";
 import { formatDuration, type TestPlan } from "@allurereport/core-api";
@@ -180,7 +180,7 @@ export class RunCommand extends Command {
     };
 
     const skipEnabled =
-      this.skipMutedTests || (this.skipMutedTests === undefined && env.ALLURE_SKIP_MUTED_TESTS === "true");
+      this.skipMutedTests ?? (readAllureCiEnv().ALLURE_SKIP_MUTED_TESTS ?? env.ALLURE_SKIP_MUTED_TESTS) === "true";
 
     if (skipEnabled && env.ALLURE_TESTPLAN_PATH === undefined) {
       try {

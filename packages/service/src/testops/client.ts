@@ -45,7 +45,7 @@ import { attachmentByteLength, retryRequest } from "./utils/httpRetry.js";
 import { TESTOPS_CI_TYPE, ciEndpoint, externalParameters } from "./utils/jobParameters.js";
 import { testStatusToLaunchStatus } from "./utils/launches.js";
 import { normalizeTestStepsResults, toUploadResultsDto } from "./utils/testResults.js";
-import { validateExecutableName } from "./utils/validation.js";
+import { validateExecutableName, validateUploadLimit } from "./utils/validation.js";
 
 class TestOpsClientError extends AxiosError<{
   message: string;
@@ -96,9 +96,7 @@ export class TestOpsClient {
     }
 
     const { limit = 1 } = params;
-    if (!Number.isInteger(limit) || limit < 1 || limit > 5) {
-      throw new RangeError("limit must be an integer from 1 to 5");
-    }
+    validateUploadLimit(limit);
 
     this.#baseUrl = params.baseUrl;
     this.#accessToken = params.accessToken;

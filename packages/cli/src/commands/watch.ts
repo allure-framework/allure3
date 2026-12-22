@@ -219,7 +219,7 @@ export class WatchCommand extends Command {
       perDirectoryWatchers.clear();
     });
 
-    const pluginIdToOpen = config.plugins?.find((plugin) => !!plugin.options.open)?.id;
+    const pluginIdToOpen = config.plugins?.find((plugin) => plugin.enabled && plugin.options.open)?.id;
 
     if (pluginIdToOpen) {
       await server.open(join(server.url, pluginIdToOpen));

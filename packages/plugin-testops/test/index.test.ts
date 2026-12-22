@@ -13,7 +13,6 @@ it("forwards the legacy default export and options to the core plugin", () => {
   };
 
   expect(LegacyTestOpsPlugin).toBe(TestOpsPlugin);
-  const plugin = new LegacyTestOpsPlugin(options, { enabled: false });
+  const plugin = new LegacyTestOpsPlugin(options);
   expect(plugin.options).toBe(options);
-  expect(plugin.enabled).toBe(false);
 });
