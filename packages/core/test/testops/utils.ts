@@ -10,7 +10,12 @@ TestOpsClientMock.prototype = {
   createSession: vi.fn().mockResolvedValue({ id: 1 }),
   ensureLaunchOpen: vi.fn(),
   createSessionInOpenLaunch: vi.fn().mockResolvedValue({ id: 2 }),
-  createNamedEnvs: vi.fn(),
+  createNamedEnvs: vi
+    .fn()
+    .mockImplementation(async (_launchId: number, environments: { id: string }[]) =>
+      environments.map(({ id }, index) => ({ externalId: id, id: index + 1 })),
+    ),
+  postQualityGateResults: vi.fn(),
   postTestResultsChunk: vi
     .fn()
     .mockImplementation(
@@ -29,7 +34,6 @@ TestOpsClientMock.prototype = {
   createLaunchCategoriesBulk: vi.fn().mockResolvedValue([]),
   closeLaunch: vi.fn(),
   reopenLaunch: vi.fn(),
-  getNamedEnvFor: vi.fn().mockReturnValue(undefined),
 };
 
 export const AllureStoreMock = vi.fn(function () {});

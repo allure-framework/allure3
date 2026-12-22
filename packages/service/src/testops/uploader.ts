@@ -19,6 +19,7 @@ import type {
   AttachmentForUpload,
   AttachmentsResolver,
   FixtureResolver,
+  TestOpsNamedEnv,
   TestOpsSession,
   TestOpsUploadTestResult,
 } from "./model.js";
@@ -38,6 +39,7 @@ export class TestOpsUploader {
   #uploadedGlobalAttachmentIds = new Set<string>();
   #uploadedGlobalErrors = new Set<TestError>();
   #skippedUploadCycle = false;
+  #namedEnvs = new Map<string, TestOpsNamedEnv>();
   #environmentSessions = new Map<string, TestOpsSession>();
   #uploadQueue = new UploadQueue();
 
@@ -363,7 +365,13 @@ export class TestOpsUploader {
               ...tr,
               ...(tr.steps ? { steps: normalizeTestStepsResults(tr.steps) } : {}),
             }));
-            const results = await this.#bindNamedEnvironments(projected, names);
+            await this.#ensureNamedEnvs(
+              projected.flatMap(({ environment: id }) => (id ? [{ id, name: names.get(id) ?? id }] : [])),
+            );
+            const results = projected.map((tr) => {
+              const namedEnv = tr.environment && this.#namedEnvs.get(tr.environment);
+              return namedEnv ? { ...tr, namedEnv: { id: namedEnv.id } } : tr;
+            });
             const ids = await this.client.postTestResultsChunk(session.id, results);
             const acknowledged = [];
             for (const tr of projected) {
@@ -409,19 +417,28 @@ export class TestOpsUploader {
     }
   }
 
-  async #bindNamedEnvironments(trs: TestOpsUploadTestResult[], names: Map<string, string>) {
-    const missing = new Map<string, EnvironmentIdentity>();
-    for (const { environment: id } of trs) {
-      if (id && !this.client.getNamedEnvFor(id)) {
-        missing.set(id, { id, name: names.get(id) ?? id });
-      }
-    }
-    if (missing.size) await this.client.createNamedEnvs([...missing.values()]);
+  #requireLaunchId(): number {
+    const launchId = this.client.launchId;
+    if (launchId === undefined) throw new Error("Launch isn't created! Call startUpload first");
+    return launchId;
+  }
 
-    return trs.map((tr) => {
-      const namedEnv = tr.environment && this.client.getNamedEnvFor(tr.environment);
-      return namedEnv ? { ...tr, namedEnv: { id: namedEnv.id } } : tr;
-    });
+  async #ensureNamedEnvs(environments: EnvironmentIdentity[]): Promise<void> {
+    const missing = new Map<string, EnvironmentIdentity>();
+    for (const environment of environments) {
+      if (!this.#namedEnvs.has(environment.id)) missing.set(environment.id, environment);
+    }
+    if (!missing.size) return;
+
+    const created = await this.client.createNamedEnvs(this.#requireLaunchId(), [...missing.values()]);
+    for (const { id, externalId } of created) {
+      const environment = missing.get(externalId);
+      if (environment) this.#namedEnvs.set(externalId, { id, externalId, name: environment.name });
+    }
+  }
+
+  #namedEnvByIdOrName(environment: string): TestOpsNamedEnv | undefined {
+    return this.#namedEnvs.get(environment) ?? [...this.#namedEnvs.values()].find(({ name }) => name === environment);
   }
 
   async #uploadDetails(
@@ -469,7 +486,7 @@ export class TestOpsUploader {
   async uploadQualityGateResults(results: AllureQualityGateResult[]) {
     const uniqueResults = uniqBy(
       results.filter(({ status }) => status === "failed"),
-      ({ key, environment }) => `${key}-${environment}`,
+      ({ key, environment }) => JSON.stringify([key, environment]),
     );
 
     if (uniqueResults.length === 0) {
@@ -490,13 +507,18 @@ export class TestOpsUploader {
 
       const result = await this.#uploadQueue.run(
         "quality-gate",
-        () =>
-          this.client.uploadQualityGateResults(uniqueResults, (percent) => {
+        () => {
+          const gates = uniqueResults.map((result) => {
+            const namedEnv = result.environment ? this.#namedEnvByIdOrName(result.environment) : undefined;
+            return { ...result, namedEnvId: namedEnv?.id };
+          });
+          return this.client.postQualityGateResults(this.#requireLaunchId(), gates, (percent) => {
             if (!completed && percent >= 100) {
               completed = true;
               progressLogger.increment();
             }
-          }),
+          });
+        },
         this.#retryHooks("quality gate results"),
       );
 

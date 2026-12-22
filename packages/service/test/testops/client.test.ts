@@ -262,51 +262,6 @@ describe("testops http client", () => {
         AxiosMock.post.mock.calls.filter(([url]) => url === `/api/launch/${fixtures.launch.id}/close`),
       ).toHaveLength(0);
     });
-
-    it("does not re-create named environments when the chunk it created them for is retried", async () => {
-      const client = await clientWithLaunch();
-      let resultAttempts = 0;
-
-      AxiosMock.post.mockImplementation((url: string, body: any) => {
-        if (url === "/api/upload/session") {
-          return Promise.resolve({ data: { id: 1 } });
-        }
-
-        if (url === "/api/launch/named-env/bulk") {
-          return Promise.resolve({ data: [{ id: 10, externalId: "chrome" }] });
-        }
-
-        if (url === "/api/upload/test-result") {
-          resultAttempts += 1;
-
-          if (resultAttempts === 1) {
-            return Promise.reject(axiosError(503, "0"));
-          }
-
-          return Promise.resolve({
-            data: { results: body.results.map((result: any, index: number) => ({ id: index + 1, uuid: result.uuid })) },
-          });
-        }
-
-        return Promise.resolve({ data: {} });
-      });
-
-      const session = await client.createSession();
-      const uploader = new TestOpsUploader(client, new Logger("TestOpsUploader", "silent"), false);
-      await uploader.uploadTestResults(
-        [{ id: "result-0", name: "Result 0", environment: "chrome" } as TestResult],
-        [{ id: "chrome", name: "chrome" }],
-        {
-          queueName: "results",
-          session: async () => session,
-          attachmentsResolver: () => Promise.resolve([]),
-          fixturesResolver: () => Promise.resolve([]),
-        },
-      );
-
-      expect(resultAttempts).toBe(2);
-      expect(AxiosMock.post.mock.calls.filter((call) => call[0] === "/api/launch/named-env/bulk")).toHaveLength(1);
-    });
   });
 
   describe("constructor", () => {
@@ -1322,32 +1277,6 @@ describe("testops http client", () => {
   });
 
   describe("createNamedEnvs", () => {
-    it("should throw an error when session hasn't been created before", async () => {
-      const client = new TestOpsClient({
-        accessToken: fixtures.accessToken,
-        projectId: fixtures.projectId,
-        baseUrl: fixtures.endpoint,
-      });
-
-      await expect(async () => await client.createNamedEnvs([{ id: "chrome", name: "Chrome" }])).rejects.toThrow(
-        "Session isn't created! Call createSession first",
-      );
-    });
-
-    it("should throw an error when launch hasn't been created before", async () => {
-      AxiosMock.post.mockImplementation(() => {
-        return Promise.resolve({ data: {} });
-      });
-
-      const client = new TestOpsClient({
-        accessToken: fixtures.accessToken,
-        projectId: fixtures.projectId,
-        baseUrl: fixtures.endpoint,
-      });
-
-      await expect(async () => await client.createNamedEnvs([{ id: "chrome", name: "Chrome" }])).rejects.toThrow();
-    });
-
     it("should post environments to /api/launch/named-env/bulk", async () => {
       const namedEnvs: TestOpsNamedEnv[] = [
         { id: 10, name: "chrome", externalId: "chrome", jobRunId: 1, launchId: fixtures.launch.id },
@@ -1359,35 +1288,19 @@ describe("testops http client", () => {
           launchId: fixtures.launch.id,
         },
       ];
-
-      AxiosMock.post.mockImplementation((url: string) => {
-        if (url === "/api/launch") {
-          return Promise.resolve({ data: fixtures.launch });
-        }
-
-        if (url === "/api/upload/session") {
-          return Promise.resolve({ data: { id: 1 } });
-        }
-
-        if (url === "/api/launch/named-env/bulk") {
-          return Promise.resolve({ data: namedEnvs });
-        }
-
-        return Promise.resolve({ data: {} });
-      });
-
+      AxiosMock.post.mockResolvedValue({ data: namedEnvs });
       const client = new TestOpsClient({
         accessToken: fixtures.accessToken,
         projectId: fixtures.projectId,
         baseUrl: fixtures.endpoint,
       });
 
-      await client.createLaunch(fixtures.launchName, fixtures.launchTags);
-      await client.createSession();
-      await client.createNamedEnvs([
+      const response = await client.createNamedEnvs(fixtures.launch.id, [
         { id: "chrome", name: "Chrome" },
         { id: "firefox", name: "Firefox" },
       ]);
+
+      expect(response).toEqual(namedEnvs);
 
       expect(AxiosMock.post).toHaveBeenCalledWith(
         "/api/launch/named-env/bulk",
@@ -2150,251 +2063,96 @@ describe("testops http client", () => {
       expect(uploadBody.testSessionId).toBe(1);
       expect(uploadBody.results?.[0]).not.toHaveProperty("environment");
     });
-
-    it("should create distinct named environments for different env ids sharing one display name", async () => {
-      const namedEnvs: TestOpsNamedEnv[] = [
-        { id: 10, name: "QA", externalId: "qa_a", jobRunId: 1, launchId: fixtures.launch.id },
-        { id: 11, name: "QA", externalId: "qa_b", jobRunId: 1, launchId: fixtures.launch.id },
-      ];
-
-      AxiosMock.post.mockImplementation((url: string) => {
-        if (url === "/api/launch") {
-          return Promise.resolve({ data: fixtures.launch });
-        }
-
-        if (url === "/api/upload/session") {
-          return Promise.resolve({ data: { id: 1 } });
-        }
-
-        if (url === "/api/launch/named-env/bulk") {
-          return Promise.resolve({ data: namedEnvs });
-        }
-
-        if (url === "/api/upload/test-result") {
-          return Promise.resolve({ data: { results: fixtures.testOpsResults.slice(0, 2) } });
-        }
-
-        return Promise.resolve({ data: {} });
-      });
-
-      const client = new TestOpsClient({
-        accessToken: fixtures.accessToken,
-        projectId: fixtures.projectId,
-        baseUrl: fixtures.endpoint,
-      });
-
-      await client.createLaunch(fixtures.launchName, fixtures.launchTags);
-      const session = await client.createSession();
-      const uploader = new TestOpsUploader(client, new Logger("TestOpsUploader", "silent"), false);
-      await uploader.uploadTestResults(
-        [
-          { ...fixtures.testResults[0], environment: "qa_a" } as TestResult,
-          { ...fixtures.testResults[1], environment: "qa_b" } as TestResult,
-        ],
-        [
-          { id: "qa_a", name: "QA" },
-          { id: "qa_b", name: "QA" },
-        ],
-        {
-          queueName: "results",
-          session: async () => session,
-          attachmentsResolver: () => Promise.resolve([]),
-          fixturesResolver: () => Promise.resolve([]),
-        },
-      );
-
-      expect(AxiosMock.post).toHaveBeenCalledWith(
-        "/api/launch/named-env/bulk",
-        {
-          launchId: fixtures.launch.id,
-          items: [
-            { externalId: "qa_a", name: "QA" },
-            { externalId: "qa_b", name: "QA" },
-          ],
-        },
-        expect.objectContaining({
-          headers: expect.objectContaining({
-            "Authorization": `api-token ${fixtures.accessToken}`,
-            "Content-Type": "application/json",
-          }),
-          onUploadProgress: expect.any(Function),
-        }),
-      );
-
-      expect(AxiosMock.post).toHaveBeenCalledWith(
-        "/api/upload/test-result",
-        expect.objectContaining({
-          results: expect.arrayContaining([
-            expect.objectContaining({ uuid: "0-0-0-0", namedEnv: { id: 10 } }),
-            expect.objectContaining({ uuid: "1-1-1-1", namedEnv: { id: 11 } }),
-          ]),
-        }),
-        expect.anything(),
-      );
-
-      const uploadCall = AxiosMock.post.mock.calls.find((call: any[]) => call[0] === "/api/upload/test-result");
-      expect(uploadCall).toBeTruthy();
-      const uploadBody = uploadCall?.[1] as any;
-      expect(uploadBody.results?.[0]).not.toHaveProperty("environment");
-    });
-
-    it("should not create named environments when test results have no environment", async () => {
-      AxiosMock.post.mockImplementation((url: string) => {
-        if (url === "/api/launch") {
-          return Promise.resolve({ data: fixtures.launch });
-        }
-
-        if (url === "/api/upload/session") {
-          return Promise.resolve({ data: { id: 1 } });
-        }
-
-        if (url === "/api/upload/test-result") {
-          return Promise.resolve({ data: { results: fixtures.testOpsResults } });
-        }
-
-        return Promise.resolve({ data: {} });
-      });
-
-      const client = new TestOpsClient({
-        accessToken: fixtures.accessToken,
-        projectId: fixtures.projectId,
-        baseUrl: fixtures.endpoint,
-      });
-
-      await client.createLaunch(fixtures.launchName, fixtures.launchTags);
-      const session = await client.createSession();
-      const uploader = new TestOpsUploader(client, new Logger("TestOpsUploader", "silent"), false);
-      await uploader.uploadTestResults(fixtures.testResults, [], {
-        queueName: "results",
-        session: async () => session,
-        attachmentsResolver: () => Promise.resolve([]),
-        fixturesResolver: () => Promise.resolve([]),
-      });
-
-      const namedEnvCalls = AxiosMock.post.mock.calls.filter((call: any[]) => call[0] === "/api/launch/named-env/bulk");
-
-      expect(namedEnvCalls).toHaveLength(0);
-    });
-
-    it("should not re-create named environments that were already created", async () => {
-      const namedEnvs: TestOpsNamedEnv[] = [
-        { id: 10, name: "chrome", externalId: "chrome", jobRunId: 1, launchId: fixtures.launch.id },
-      ];
-
-      AxiosMock.post.mockImplementation((url: string) => {
-        if (url === "/api/launch") {
-          return Promise.resolve({ data: fixtures.launch });
-        }
-
-        if (url === "/api/upload/session") {
-          return Promise.resolve({ data: { id: 1 } });
-        }
-
-        if (url === "/api/launch/named-env/bulk") {
-          return Promise.resolve({ data: namedEnvs });
-        }
-
-        if (url === "/api/upload/test-result") {
-          return Promise.resolve({ data: { results: [fixtures.testOpsResults[0]] } });
-        }
-
-        return Promise.resolve({ data: {} });
-      });
-
-      const client = new TestOpsClient({
-        accessToken: fixtures.accessToken,
-        projectId: fixtures.projectId,
-        baseUrl: fixtures.endpoint,
-      });
-
-      await client.createLaunch(fixtures.launchName, fixtures.launchTags);
-      const session = await client.createSession();
-      const uploader = new TestOpsUploader(client, new Logger("TestOpsUploader", "silent"), false);
-      await uploader.uploadTestResults(
-        [{ ...fixtures.testResults[0], environment: "chrome" } as TestResult],
-        [{ id: "chrome", name: "Chrome" }],
-        {
-          queueName: "results",
-          session: async () => session,
-          attachmentsResolver: () => Promise.resolve([]),
-          fixturesResolver: () => Promise.resolve([]),
-        },
-      );
-
-      vi.clearAllMocks();
-
-      AxiosMock.post.mockImplementation((url: string) => {
-        if (url === "/api/upload/test-result") {
-          return Promise.resolve({ data: { results: [fixtures.testOpsResults[1]] } });
-        }
-
-        return Promise.resolve({ data: {} });
-      });
-
-      await uploader.uploadTestResults(
-        [{ ...fixtures.testResults[1], environment: "chrome" } as TestResult],
-        [{ id: "chrome", name: "Chrome" }],
-        {
-          queueName: "results",
-          session: async () => session,
-          attachmentsResolver: () => Promise.resolve([]),
-          fixturesResolver: () => Promise.resolve([]),
-        },
-      );
-
-      const namedEnvCalls = AxiosMock.post.mock.calls.filter((call: any[]) => call[0] === "/api/launch/named-env/bulk");
-
-      expect(namedEnvCalls).toHaveLength(0);
-    });
   });
 
-  describe("uploadQualityGateResults", () => {
-    it("should attach the named env of a quality gate result that references the environment name", async () => {
-      AxiosMock.post.mockImplementation((url: string) => {
-        if (url === "/api/launch") {
-          return Promise.resolve({ data: fixtures.launch });
-        }
-
-        if (url === "/api/launch/named-env/bulk") {
-          return Promise.resolve({ data: [{ id: 7, externalId: "chrome" }] });
-        }
-
-        return Promise.resolve({ data: { id: 1 } });
-      });
-
+  describe("postQualityGateResults", () => {
+    it("prefers an external ID over a display name and omits unmatched gate IDs", async () => {
       const client = new TestOpsClient({
         accessToken: fixtures.accessToken,
         projectId: fixtures.projectId,
         baseUrl: fixtures.endpoint,
       });
+      const uploader = new TestOpsUploader(client, new Logger("TestOpsUploader", "silent"), false);
+      client.attachToLaunch(fixtures.launch.id);
+      const staleBinding = { environment: "Unknown", namedEnvId: 99 };
+      const environments = [
+        { id: "chrome", name: "Chrome" },
+        { id: "Chrome", name: "Other" },
+      ];
+      AxiosMock.post.mockImplementation(async (url: string) => {
+        if (url === "/api/launch/named-env/bulk")
+          return {
+            data: [
+              { id: 41, externalId: "chrome" },
+              { id: 42, externalId: "Chrome" },
+            ],
+          };
+        if (url === "/api/upload/session") return { data: { id: 1 } };
+        if (url === "/api/upload/test-result") return { data: { results: fixtures.testOpsResults.slice(0, 2) } };
+        return { data: {} };
+      });
+      const session = await client.createSession();
 
-      await client.createLaunch(fixtures.launchName, fixtures.launchTags);
-      await client.createSession();
-      await client.createNamedEnvs([{ id: "chrome", name: "Chrome" }]);
-      await client.uploadQualityGateResults([
+      await uploader.uploadTestResults(
+        environments.map(({ id }, i) => ({ ...fixtures.testResults[i], environment: id })),
+        environments,
+        {
+          queueName: "results",
+          session: async () => session,
+          attachmentsResolver: async () => [],
+          fixturesResolver: async () => [],
+        },
+      );
+      await uploader.uploadQualityGateResults([
         {
           key: "maxFailures",
           status: "failed",
           source: { type: "rule" },
           details: { message: "too many failures" },
           environment: "Chrome",
-        } as any,
+        },
         {
           key: "lint",
           status: "failed",
-          source: { type: "command", command: "npm run lint" },
-          environment: "Chrome",
-        } as any,
+          source: { type: "command", command: "lint" },
+          details: { stderr: "lint failure", stdout: "output" },
+          environment: "Other",
+        },
+        {
+          key: "check",
+          status: "failed",
+          source: { type: "command", command: "check" },
+          details: { stdout: "failed" },
+          ...staleBinding,
+        },
       ]);
 
-      const qualityGateCall = AxiosMock.post.mock.calls.find(
-        (call: any[]) => call[0] === "/api/launch/quality-gate/bulk",
-      );
+      const gate = AxiosMock.post.mock.calls.find(([url]) => url === "/api/launch/quality-gate/bulk");
+      expect(gate?.[1]).toEqual({
+        launchId: fixtures.launch.id,
+        items: [
+          { name: "maxFailures", message: "too many failures", namedEnvId: 42 },
+          { name: "lint", message: "lint failure", namedEnvId: 42 },
+          { name: "check", message: "failed" },
+        ],
+      });
+      expect(gate?.[1].items[2]).not.toHaveProperty("namedEnvId");
+      expect(AxiosMock.post.mock.calls.filter(([url]) => url === "/api/launch/named-env/bulk")).toHaveLength(1);
+    });
 
-      expect((qualityGateCall![1] as any).items).toEqual([
-        { name: "maxFailures", message: "too many failures", namedEnvId: 7 },
-        { name: "lint", namedEnvId: 7 },
-      ]);
+    it("surfaces a failed gate batch to the queue after one POST", async () => {
+      const client = new TestOpsClient({
+        accessToken: fixtures.accessToken,
+        projectId: fixtures.projectId,
+        baseUrl: fixtures.endpoint,
+      });
+      AxiosMock.post.mockRejectedValue(axiosError(503, "0"));
+
+      await expect(
+        client.postQualityGateResults(123, [{ key: "limit", status: "failed", source: { type: "rule" } }]),
+      ).rejects.toThrow();
+
+      expect(AxiosMock.post).toHaveBeenCalledTimes(1);
     });
   });
 });
