@@ -11,6 +11,7 @@ beforeEach(async () => {
 
 const {
   ensureReportDataReadyMock,
+  fetchReportJsonDataMock,
   fetchReportStatsMock,
   fetchEnvStatsMock,
   getLocaleMock,
@@ -24,11 +25,12 @@ const {
   fetchResolutionCategoriesDataMock,
   fetchEnvTreesDataMock,
   fetchTestResultMock,
-  fetchTestResultNavMock,
+  fetchNavJsonMock,
   fetchTreeFiltersDataMock,
   migrateFilterParamMock,
 } = vi.hoisted(() => ({
   ensureReportDataReadyMock: vi.fn(),
+  fetchReportJsonDataMock: vi.fn().mockResolvedValue({ reportUuid: "report-1", sections: ["metrics"] }),
   fetchReportStatsMock: vi.fn(),
   fetchEnvStatsMock: vi.fn(),
   getLocaleMock: vi.fn(),
@@ -42,7 +44,7 @@ const {
   fetchResolutionCategoriesDataMock: vi.fn(),
   fetchEnvTreesDataMock: vi.fn(),
   fetchTestResultMock: vi.fn(),
-  fetchTestResultNavMock: vi.fn(),
+  fetchNavJsonMock: vi.fn().mockResolvedValue(["tr-1"]),
   fetchTreeFiltersDataMock: vi.fn(),
   migrateFilterParamMock: vi.fn(),
 }));
@@ -54,6 +56,8 @@ vi.mock("@allurereport/web-commons", async () => {
   return {
     ...actual,
     ensureReportDataReady: ensureReportDataReadyMock,
+    fetchReportJsonData: (path: string, options?: { signal?: AbortSignal }) =>
+      path.endsWith("/nav.json") ? fetchNavJsonMock(path, options?.signal) : fetchReportJsonDataMock(path, options),
   };
 });
 
@@ -83,9 +87,9 @@ vi.mock("@/stores/qualityGate", async (importOriginal) => ({
 }));
 vi.mock("@/stores/resolutionCategories", () => ({ fetchResolutionCategoriesData: fetchResolutionCategoriesDataMock }));
 vi.mock("@/stores/tree", () => ({ fetchEnvTreesData: fetchEnvTreesDataMock }));
-vi.mock("@/stores/testResults", () => ({
+vi.mock("@/stores/testResults", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/stores/testResults")>()),
   fetchTestResult: fetchTestResultMock,
-  fetchTestResultNav: fetchTestResultNavMock,
 }));
 vi.mock("@/stores/treeFilters/actions", () => ({ fetchTreeFiltersData: fetchTreeFiltersDataMock }));
 vi.mock("@/stores/treeFilters/utils", async (importOriginal) => ({
@@ -108,6 +112,7 @@ vi.mock("@/components/Modal", () => ({ ModalComponent: () => null }));
 vi.mock("@/components/SectionSwitcher", () => ({ SectionSwitcher: () => null }));
 
 import { currentEnvironment, environmentsStore } from "@/stores/env";
+import { currentTrId } from "@/stores/testResult";
 
 const selectEnvironment = async (envId: string) => {
   if (currentEnvironment.value === envId) {
@@ -174,6 +179,8 @@ describe("App", () => {
     expect(fetchEnvTreesDataMock).toHaveBeenCalledWith(["env-1"]);
     expect(fetchEnvStatsMock).toHaveBeenCalledTimes(1);
     expect(fetchEnvStatsMock).toHaveBeenCalledWith(["env-1"]);
+    expect(fetchGlobalsMock).not.toHaveBeenCalled();
+    expect(fetchTreeFiltersDataMock).not.toHaveBeenCalled();
   });
 
   it("should refetch pie chart and categories data when switching back to all environments", async () => {
@@ -196,10 +203,15 @@ describe("App", () => {
     const { navigateToPlainTestResult } = await import("@/stores/router");
 
     await selectEnvironment(environment);
+    const opening = currentTrId.peek() !== "tr-1";
+    vi.clearAllMocks();
 
     await act(async () => {
       navigateToPlainTestResult({ testResultId: "tr-1" });
     });
+    if (opening) {
+      await waitFor(() => expect(fetchNavJsonMock).toHaveBeenCalled());
+    }
     vi.clearAllMocks();
   };
 
@@ -214,10 +226,132 @@ describe("App", () => {
       await originalWindow.__allureLiveReload?.(uuid);
       expect(reload).toHaveBeenCalledTimes(1);
       expect(fetchTestResultMock).not.toHaveBeenCalled();
+      expect(fetchGlobalsMock).not.toHaveBeenCalled();
+      expect(fetchTreeFiltersDataMock).not.toHaveBeenCalled();
     } finally {
       vi.stubGlobal("window", originalWindow);
     }
   });
+
+  it.each(["", "env-1"])("refreshes report widgets once for an open result in environment '%s'", async (env) => {
+    await openResult(env);
+
+    await window.__allureLiveReload?.("report-1");
+
+    expect(fetchGlobalsMock).toHaveBeenCalledTimes(1);
+    expect(fetchTreeFiltersDataMock).toHaveBeenCalledTimes(1);
+    expect(fetchQualityGateResultsMock).toHaveBeenCalledTimes(1);
+    expect(fetchEnvInfoMock).toHaveBeenCalledTimes(1);
+    expect(fetchReportJsonDataMock).toHaveBeenCalledWith("widgets/live.json", { bustCache: true });
+    expect(fetchMetricsDataMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { reportUuid: "report-1", sections: [] },
+    { reportUuid: "report-2", sections: ["metrics"] },
+  ])("ignores a leftover metrics file when the current report has no metrics ($reportUuid)", async (info) => {
+    await openResult("");
+    fetchReportJsonDataMock.mockResolvedValueOnce(info);
+
+    await window.__allureLiveReload?.("report-1");
+
+    expect(fetchMetricsDataMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { sections: ["metrics"], reads: 1 },
+    { sections: [], reads: 0 },
+  ])("uses the last known sections when live metadata fails (metrics reads: $reads)", async ({ sections, reads }) => {
+    await openResult("");
+    fetchReportJsonDataMock.mockResolvedValueOnce({ reportUuid: "report-1", sections });
+    await window.__allureLiveReload?.("report-1");
+    fetchMetricsDataMock.mockClear();
+
+    const error = new Error("Failed to fetch live.json");
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      fetchReportJsonDataMock.mockRejectedValueOnce(error);
+      await window.__allureLiveReload?.("report-1");
+
+      expect(log).toHaveBeenCalledWith(expect.any(String), error);
+      expect(fetchMetricsDataMock).toHaveBeenCalledTimes(reads);
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it.each(["", "env-1"])(
+    "only waits for the new list before loading a selected environment's navigation (%s)",
+    async (env) => {
+      await openResult(env);
+      const started = Promise.withResolvers<void>();
+      const list = Promise.withResolvers<void>();
+      fetchEnvironmentsMock.mockImplementationOnce(() => {
+        started.resolve();
+        return list.promise;
+      });
+
+      const refresh = window.__allureLiveReload?.("report-1");
+      await started.promise;
+      try {
+        expect(fetchNavJsonMock).toHaveBeenCalledTimes(env ? 0 : 1);
+        expect(fetchEnvTreesDataMock).not.toHaveBeenCalled();
+      } finally {
+        list.resolve();
+        await refresh;
+      }
+      expect(fetchNavJsonMock).toHaveBeenCalledTimes(1);
+      expect(fetchNavJsonMock.mock.calls[0][0]).toBe(env ? "widgets/env-1/nav.json" : "widgets/nav.json");
+      expect(fetchEnvTreesDataMock).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each(["success", "failure", "superseded", "closed"])(
+    "uses the latest navigation after switching away from All and back during a refresh (%s)",
+    async (outcome) => {
+      await openResult("");
+      const list = Promise.withResolvers<void>();
+      fetchEnvironmentsMock.mockReturnValueOnce(list.promise);
+      const refresh = window.__allureLiveReload?.("report-1");
+      await waitFor(() => expect(fetchNavJsonMock).toHaveBeenCalledTimes(1));
+      await selectEnvironment("env-1");
+
+      const last = Promise.withResolvers<string[]>();
+      fetchNavJsonMock.mockImplementationOnce((_path: string, signal?: AbortSignal) => {
+        signal?.addEventListener("abort", () => last.reject(signal.reason), { once: true });
+        return last.promise;
+      });
+      await selectEnvironment("");
+      expect(fetchNavJsonMock).toHaveBeenCalledTimes(3);
+      list.resolve();
+      await waitFor(() => expect(fetchEnvStatsMock).toHaveBeenCalledWith(["env-1", "env-2"], { force: true }));
+      if (outcome === "superseded" || outcome === "closed") {
+        try {
+          if (outcome === "closed") {
+            const { navigateToResultsRoot } = await import("@/stores/router");
+            await act(async () => navigateToResultsRoot());
+          } else {
+            await selectEnvironment("env-2");
+          }
+          const done = vi.fn();
+          void refresh?.then(done);
+          await waitFor(() => expect(done).toHaveBeenCalledOnce());
+        } finally {
+          last.resolve([]);
+        }
+      } else if (outcome === "success") {
+        last.resolve(["tr-1"]);
+      } else {
+        last.reject(new Error("Navigation unavailable"));
+      }
+      await refresh;
+
+      expect(fetchNavJsonMock).toHaveBeenCalledTimes(outcome === "success" || outcome === "closed" ? 3 : 4);
+      expect(fetchNavJsonMock.mock.lastCall?.[0]).toBe(
+        outcome === "superseded" ? "widgets/env-2/nav.json" : "widgets/nav.json",
+      );
+    },
+  );
 
   it("should reload trees and totals for the environments in the updated report", async () => {
     await openResult("");
@@ -249,7 +383,7 @@ describe("App", () => {
     expect(fetchEnvStatsMock).toHaveBeenCalledWith(["env-1", "env-2"], { force: true });
     expect(fetchPieChartDataMock).toHaveBeenCalledWith("env-1");
     expect(fetchTestResultMock).toHaveBeenCalledWith("tr-1", { force: true });
-    expect(fetchTestResultNavMock).toHaveBeenCalledWith("env-1");
+    expect(fetchNavJsonMock.mock.calls[0][0]).toBe("widgets/env-1/nav.json");
     expect(fetchEnvTreesDataMock).toHaveBeenCalledWith(["env-1"], { force: true });
     expect(fetchCategoriesDataMock).toHaveBeenCalledWith("env-1", { force: true });
     expect(fetchResolutionCategoriesDataMock).toHaveBeenCalledWith("env-1", { force: true });

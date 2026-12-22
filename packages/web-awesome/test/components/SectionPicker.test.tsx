@@ -57,10 +57,9 @@ vi.mock("@allurereport/web-components/core", () => {
 vi.mock("@/stores", () => ({
   useI18n: () => ({ t: (key: string) => key }),
 }));
-// the available sections of the store are a plain array, the current section is a signal
 const currentSectionMock = vi.hoisted(() => ({ value: "default" }));
 vi.mock("@/stores/sections", () => ({
-  availableSections: ["charts", "timeline", "metrics"],
+  availableSections: { value: ["charts", "timeline", "metrics"] },
   currentSection: currentSectionMock,
   setSection: vi.fn(),
 }));

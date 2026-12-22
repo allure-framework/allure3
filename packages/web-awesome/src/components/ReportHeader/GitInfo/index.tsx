@@ -1,10 +1,9 @@
-import { getCiGitInfo, getReportOptions } from "@allurereport/web-commons";
+import { getCiGitInfo } from "@allurereport/web-commons";
 import { Text, SvgIcon, allureIcons } from "@allurereport/web-components/core";
 
 import { getCiIconId } from "@/components/Header/CiInfo";
 import { useI18n } from "@/stores/locale";
-
-import type { ReportOptions } from "../../../../types";
+import { getReportInfo } from "@/stores/reportInfo";
 
 import * as styles from "./styles.scss";
 
@@ -57,7 +56,7 @@ const GitValue = ({
 
 export const GitInfo = () => {
   const { t } = useI18n("ui");
-  const { ci, git } = getReportOptions<ReportOptions>() ?? {};
+  const { ci, git } = getReportInfo() ?? {};
   const { ciLabel, ciUrl: safeCiUrl, isPullRequest, branch, branchUrl, commit, commitUrl } = getCiGitInfo(ci, git);
   const ciIconId = isPullRequest
     ? allureIcons.lineDevGitPullRequest

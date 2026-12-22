@@ -175,6 +175,16 @@ describe("goToNextTestResult", () => {
     expect(window.location.hash).toBe("#tr-2/resolutionCategories");
   });
 
+  it("[base] keeps the resolution tab for a new result until its card or tree is available", () => {
+    setHash("tr-1/resolutionCategories");
+    setNav(["tr-1", "tr-2"]);
+    setTestResults({ "tr-1": { resolution: "issue" } });
+
+    goToNextTestResult();
+
+    expect(window.location.hash).toBe("#tr-2/resolutionCategories");
+  });
+
   it("[base] clears treeFocusId after navigating", () => {
     setHash("tr-1");
     setNav(["tr-1", "tr-2"]);

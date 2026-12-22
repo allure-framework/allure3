@@ -3,6 +3,7 @@ import { computed, effect } from "@preact/signals";
 
 import type { ReportOptions } from "../../types.js";
 import { currentQualityGateResults, qualityGateStore } from "./qualityGate";
+import { getReportInfo } from "./reportInfo";
 import { defaultTab, getAvailableReportRootTabs } from "./reportRootTabs";
 import {
   navigateToPlainTestResult,
@@ -25,14 +26,15 @@ const reportOptions = getReportOptions<ReportOptions>();
 const isKnownSection = (value: unknown): value is SectionRouteName =>
   SECTION_ROUTE_NAMES.includes(value as SectionRouteName);
 
-const configuredSections = Array.isArray(reportOptions?.sections) ? reportOptions.sections : [];
-
-export const availableSections = [...new Set(configuredSections.filter(isKnownSection))];
+export const availableSections = computed(() => {
+  const sections = getReportInfo()?.sections;
+  return Array.isArray(sections) ? [...new Set(sections.filter(isKnownSection))] : [];
+});
 
 const normalizeSection = (value: unknown): Section =>
-  value === DEFAULT_SECTION || (isKnownSection(value) && availableSections.includes(value)) ? value : DEFAULT_SECTION;
-
-const defaultSection = normalizeSection(reportOptions?.defaultSection);
+  value === DEFAULT_SECTION || (isKnownSection(value) && availableSections.value.includes(value))
+    ? value
+    : DEFAULT_SECTION;
 
 const landingTab = () => {
   if (hasActiveTreeFilters.value) {
@@ -71,6 +73,8 @@ export const resolveReportLanding = () => {
   if (router.value.pathParts.length > 0) {
     return;
   }
+
+  const defaultSection = normalizeSection(reportOptions?.defaultSection);
 
   if (defaultSection !== DEFAULT_SECTION && !hasActiveTreeFilters.value) {
     navigateToSection({ section: defaultSection }, true);

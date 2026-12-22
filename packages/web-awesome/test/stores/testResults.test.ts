@@ -129,3 +129,27 @@ it("keeps navigation for the updated report when the empty list arrives late", a
 
   expect(testResultNavStore.value.data).toEqual(["tr-1"]);
 });
+
+it("does not navigate across environments while the new list is pending or unavailable", async () => {
+  fetchReportJsonDataMock.mockResolvedValueOnce(["tr-1", "tr-2"]);
+  await fetchTestResultNav();
+
+  const selected = Promise.withResolvers<string[]>();
+  fetchReportJsonDataMock.mockReturnValueOnce(selected.promise);
+  const pending = fetchTestResultNav("firefox");
+  const whilePending = testResultNavStore.value.data;
+  selected.reject(new Error("Navigation unavailable"));
+  await pending;
+
+  expect(whilePending).toBeUndefined();
+  expect(testResultNavStore.value.error).toBe("Navigation unavailable");
+  expect(testResultNavStore.value.data).toBeUndefined();
+});
+
+it("keeps the previous navigation on a failed refresh of the same environment", async () => {
+  fetchReportJsonDataMock.mockResolvedValueOnce(["tr-1"]).mockRejectedValueOnce(new Error("Navigation unavailable"));
+  await fetchTestResultNav("chrome");
+  await fetchTestResultNav("chrome");
+
+  expect(testResultNavStore.value.data).toEqual(["tr-1"]);
+});

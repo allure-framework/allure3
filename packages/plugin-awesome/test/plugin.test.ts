@@ -1077,7 +1077,7 @@ describe("plugin", () => {
     };
 
     const extractReportOptions = (html: string) => {
-      const match = html.match(/window\.allureReportOptions = (\{.*?\})\s*<\/script>/s);
+      const match = html.match(/<script id="allure-report-options" type="application\/json">([^<]+)<\/script>/);
 
       expect(match, "index.html must include report options").not.toBeNull();
 
@@ -1119,16 +1119,60 @@ describe("plugin", () => {
         await plugin.start(context);
         await plugin.done(context, store);
         expect(scripts()).toEqual(realTime ? allScripts : baseScripts);
+        expect(files.has("widgets/live.json")).toBe(realTime && !singleFile);
+
         await plugin.update(context, store);
         expect(scripts()).toEqual(allScripts);
+        expect(files.has("widgets/live.json")).toBe(!singleFile);
+        if (singleFile) {
+          expect(Object.keys(extractEmbeddedData(files.get("index.html")!.toString()))).not.toContain(
+            "widgets/live.json",
+          );
+        }
         await plugin.done(context, store);
         expect(scripts()).toEqual(allScripts);
         files.clear();
         await plugin.start({ ...context, realTime: false });
         await plugin.done({ ...context, realTime: false }, store);
         expect(scripts()).toEqual(baseScripts);
+        expect(files.has("widgets/live.json")).toBe(false);
       },
     );
+
+    it("reads the CI branch once for the live widget and HTML of the same update", async () => {
+      const files = new Map<string, Buffer>();
+      const context = makeSingleFileContext({
+        addFile: async (name, data) => {
+          files.set(name, data);
+          return name;
+        },
+      });
+      const readBranch = vi.fn(() => "feature");
+      const git = { commit: "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567", branch: "feature" };
+      const plugin = new AwesomePlugin({ charts: [] });
+
+      context.ci = {
+        get sourceBranch() {
+          return readBranch();
+        },
+      } as PluginContext["ci"];
+      vi.mocked(collectGitHead).mockReturnValueOnce(git);
+      await plugin.start(context);
+      await plugin.update(context, makeSingleFileStore([]));
+
+      const info = JSON.parse(files.get("widgets/live.json")!.toString());
+      const options = extractReportOptions(files.get("index.html")!.toString());
+
+      expect(readBranch).toHaveBeenCalledTimes(1);
+      expect(info).toMatchObject({
+        reportUuid: context.reportUuid,
+        createdAt: options.createdAt,
+        sections: options.sections,
+        ci: { sourceBranch: "feature" },
+        git,
+      });
+      expect(options).toMatchObject(info);
+    });
 
     it("keeps configured chart renderers when only the charts section is hidden", async () => {
       const files = new Set<string>();
@@ -1438,6 +1482,15 @@ describe("plugin", () => {
           labels: [],
         },
         {
+          id: "tr-prototype",
+          name: "test with a special environment ID",
+          status: "passed",
+          environment: "__proto__",
+          start: 4000,
+          stop: 4500,
+          labels: [],
+        },
+        {
           id: "tr-prod",
           name: "prod test",
           status: "passed",
@@ -1465,6 +1518,7 @@ describe("plugin", () => {
       expect(reportOptions.runSummary).toEqual({ start: 500, stop: 12_500, duration: 12_000 });
       expect(reportOptions.runSummaryByEnv).toEqual({
         staging: { start: 500, stop: 3000, duration: 2500 },
+        ["__proto__"]: { start: 4000, stop: 4500, duration: 500 },
         prod: { start: 10_000, stop: 12_500, duration: 2500 },
       });
     });

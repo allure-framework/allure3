@@ -80,8 +80,8 @@ const resolveReportData = async (
   return { url: url.toString() };
 };
 
-const fetchReportData = async ({ url, compressed }: ReportDataSource) => {
-  const response = await globalThis.fetch(url);
+const fetchReportData = async ({ url, compressed }: ReportDataSource, signal?: AbortSignal) => {
+  const response = signal ? await globalThis.fetch(url, { signal }) : await globalThis.fetch(url);
   if (!compressed || !response.body) {
     return response;
   }
@@ -128,7 +128,7 @@ export class ReportFetchError extends Error {
 
 export const errorMessageFromUnknown = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
-export const fetchReportJsonData = async <T>(path: string, params?: { bustCache: boolean }) => {
+export const fetchReportJsonData = async <T>(path: string, params?: { bustCache: boolean; signal?: AbortSignal }) => {
   let source: ReportDataSource;
 
   try {
@@ -142,7 +142,7 @@ export const fetchReportJsonData = async <T>(path: string, params?: { bustCache:
     );
   }
 
-  const res = await fetchReportData(source);
+  const res = await fetchReportData(source, params?.signal);
 
   if (!res.ok) {
     throw new ReportFetchError(`Failed to fetch ${source.url}, response status: ${res.status}`, res);
