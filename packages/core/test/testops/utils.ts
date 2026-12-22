@@ -4,12 +4,9 @@ import { vi } from "vite-plus/test";
 export const TestOpsClientMock = vi.fn(function () {});
 
 TestOpsClientMock.prototype = {
-  uploadTestResult: vi.fn(),
-  createLaunch: vi.fn(),
-  attachToLaunch: vi.fn(),
+  createLaunch: vi.fn().mockResolvedValue({ id: 123 }),
+  getLaunch: vi.fn().mockResolvedValue({ id: 123, closed: false }),
   createSession: vi.fn().mockResolvedValue({ id: 1 }),
-  ensureLaunchOpen: vi.fn(),
-  createSessionInOpenLaunch: vi.fn().mockResolvedValue({ id: 2 }),
   createNamedEnvs: vi
     .fn()
     .mockImplementation(async (_launchId: number, environments: { id: string }[]) =>
@@ -23,14 +20,14 @@ TestOpsClientMock.prototype = {
     ),
   postAttachments: vi.fn(),
   postFixtures: vi.fn(),
-  uploadGlobalAttachments: vi.fn(),
-  uploadGlobalErrors: vi.fn(),
+  postGlobalAttachments: vi.fn(),
+  postGlobalErrors: vi.fn(),
   isTestOpsClientError: vi.fn().mockReturnValue(false),
   checkLaunchProgress: vi.fn().mockResolvedValue(true),
-  launchUrl: undefined,
-  launchId: 123,
-  startUpload: vi.fn(),
-  stopUpload: vi.fn(),
+  launchUrlFor: vi.fn().mockReturnValue("http://allurereport.org/launch/123"),
+  getExistingJob: vi.fn(),
+  registerJobRun: vi.fn().mockResolvedValue({ launchId: 123, jobRunId: 7 }),
+  completeJobRun: vi.fn(),
   createLaunchCategoriesBulk: vi.fn().mockResolvedValue([]),
   closeLaunch: vi.fn(),
   reopenLaunch: vi.fn(),

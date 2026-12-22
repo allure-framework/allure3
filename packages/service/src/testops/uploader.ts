@@ -1,3 +1,6 @@
+import { Readable } from "node:stream";
+
+import { isLocalCiDescriptor } from "@allurereport/ci";
 import { createProgressLogger, type Logger } from "@allurereport/cli-commons";
 import type {
   AllureQualityGateResult,
@@ -19,15 +22,19 @@ import type {
   AttachmentForUpload,
   AttachmentsResolver,
   FixtureResolver,
+  LaunchCategoryBulkItem,
+  LaunchCategoryBulkResult,
   TestOpsNamedEnv,
   TestOpsSession,
   TestOpsUploadTestResult,
+  UploadProgress,
 } from "./model.js";
 import { UploadQueue } from "./uploadQueue.js";
 import { normalizeTestStepsResults } from "./utils/testResults.js";
 import { validateExecutableName, validateUploadLimit } from "./utils/validation.js";
 
 const CHUNK_SIZE = 100;
+const CATEGORY_BATCH_SIZE = 1000;
 const LAUNCH_PROGRESS_POLL_DELAY_MS = 500;
 const LAUNCH_PROGRESS_ATTEMPTS_LIMIT = 10;
 
@@ -40,6 +47,11 @@ export class TestOpsUploader {
   #uploadedGlobalErrors = new Set<TestError>();
   #skippedUploadCycle = false;
   #namedEnvs = new Map<string, TestOpsNamedEnv>();
+  #started = false;
+  #launchId?: number;
+  #launchUrl?: string;
+  #jobRunId?: number;
+  #baseSession?: TestOpsSession;
   #environmentSessions = new Map<string, TestOpsSession>();
   #uploadQueue = new UploadQueue();
 
@@ -50,6 +62,18 @@ export class TestOpsUploader {
     private readonly limit: number = 1,
   ) {
     validateUploadLimit(limit);
+  }
+
+  get started() {
+    return this.#started;
+  }
+
+  get launchId() {
+    return this.#launchId;
+  }
+
+  get launchUrl() {
+    return this.#launchUrl;
   }
 
   hasUploadedTestResult(id: string): boolean {
@@ -84,20 +108,30 @@ export class TestOpsUploader {
 
     TestOpsUploader.#usedClients.add(this.client);
 
-    const { jobRunId, launchId, launchName, launchTags, gitContext } = options;
+    const { jobRunId, launchName, launchTags, gitContext } = options;
 
     try {
-      if (!jobRunId) {
-        if (launchId !== undefined) {
-          this.client.attachToLaunch(launchId);
-        } else {
-          const launchGitContext = gitContext?.();
-
-          await this.client.createLaunch(launchName, launchTags, launchGitContext);
-        }
+      let launchId = jobRunId === undefined ? options.launchId : undefined;
+      if (jobRunId === undefined && launchId === undefined) {
+        launchId = (await this.client.createLaunch(launchName, launchTags, gitContext?.())).id;
       }
 
-      await this.client.startUpload(ci, jobRunId);
+      let registeredJobRunId: number | undefined;
+      if (jobRunId !== undefined || !isLocalCiDescriptor(ci)) {
+        const job = await this.client.getExistingJob(ci);
+        const response = await this.client.registerJobRun(ci, { launchId, jobRunId, job });
+        if (jobRunId !== undefined) launchId = response?.launchId;
+        registeredJobRunId = response?.jobRunId ?? jobRunId;
+      }
+
+      if (typeof launchId !== "number") {
+        throw new Error("TestOps didn't return a launch id for the job run");
+      }
+
+      this.#launchUrl = this.client.launchUrlFor(launchId);
+      this.#launchId = launchId;
+      this.#jobRunId = registeredJobRunId;
+      this.#started = true;
       return true;
     } catch (error) {
       if (this.client.isTestOpsClientError(error)) {
@@ -113,18 +147,30 @@ export class TestOpsUploader {
     return false;
   }
 
+  async #createSession(environment: Record<string, unknown>) {
+    const binding = this.#jobRunId === undefined ? { launchId: this.#requireLaunchId() } : { jobRunId: this.#jobRunId };
+    const session = await this.client.createSession(binding, environment);
+    if (!Number.isFinite(session?.id)) {
+      throw new Error("TestOps didn't return a valid session id");
+    }
+
+    return session;
+  }
+
   async prepareUploadSession(
     environment: Record<string, unknown>,
     needsBaseSession: boolean,
   ): Promise<{ ready: true; session: TestOpsSession | undefined } | { ready: false }> {
-    let baseSession: TestOpsSession | undefined;
+    this.#baseSession = undefined;
 
     try {
-      if (needsBaseSession) {
-        baseSession = await this.client.createSession(environment, this.reopenClosedLaunch);
-      } else {
-        await this.client.ensureLaunchOpen(this.reopenClosedLaunch);
+      const launchId = this.#requireLaunchId();
+      const launch = await this.client.getLaunch(launchId);
+      if (launch.closed) {
+        if (!this.reopenClosedLaunch) throw new Error(`Launch ${launchId} is closed`);
+        await this.client.reopenLaunch(launchId);
       }
+      if (needsBaseSession) this.#baseSession = await this.#createSession(environment);
     } catch (error) {
       this.#skippedUploadCycle = true;
 
@@ -142,7 +188,7 @@ export class TestOpsUploader {
 
     this.#skippedUploadCycle = false;
 
-    return { ready: true, session: baseSession };
+    return { ready: true, session: this.#baseSession };
   }
 
   /**
@@ -156,7 +202,7 @@ export class TestOpsUploader {
       return cached;
     }
 
-    const session = await this.client.createSessionInOpenLaunch(environment);
+    const session = await this.#createSession(environment);
 
     this.#environmentSessions.set(environmentId, session);
 
@@ -168,7 +214,7 @@ export class TestOpsUploader {
       return;
     }
 
-    const launchId = this.client.launchId;
+    const launchId = this.#launchId;
 
     if (launchId === undefined) {
       return;
@@ -211,6 +257,83 @@ export class TestOpsUploader {
     }
   }
 
+  async createLaunchCategories(items: LaunchCategoryBulkItem[]): Promise<LaunchCategoryBulkResult[]> {
+    if (!items.length) return [];
+    const launchId = this.#requireLaunchId();
+    const batches = chunk(items, CATEGORY_BATCH_SIZE);
+    this.logger.verbose(
+      `Creating ${bold(items.length.toString())} launch categories in ${bold(batches.length.toString())} request(s)…`,
+    );
+    const created: LaunchCategoryBulkResult[] = [];
+    for (const batch of batches) {
+      created.push(...(await this.client.createLaunchCategoriesBulk(launchId, batch)));
+    }
+    return created;
+  }
+
+  #globalBinding() {
+    if (!this.#baseSession) throw new Error("Prepare a base session before uploading globals");
+    return { launchId: this.#requireLaunchId(), jobRunId: this.#baseSession.jobRunId };
+  }
+
+  async #postGlobalBatch(
+    launchId: number,
+    jobRunId: number | undefined,
+    pending: GlobalAttachmentLink[],
+    resolve: (link: AttachmentLink) => Promise<AttachmentForUpload | undefined>,
+    onProgress: UploadProgress,
+  ) {
+    const files: AttachmentForUpload[] = [];
+    const resolvedIds: string[] = [];
+    const streams = new Map<Readable, () => void>();
+    // Earlier files can fail while the next resolver awaits I/O, before FormData owns them.
+    let streamError: Error | undefined;
+    const recordError = (error: Error) => {
+      streamError ??= error;
+    };
+
+    try {
+      for (const link of pending) {
+        const file = await resolve(link);
+        if (file?.content instanceof Readable) {
+          const stream = file.content;
+          const release = () => {
+            stream.off("error", recordError);
+            stream.off("close", release);
+            streams.delete(stream);
+          };
+          streams.set(stream, release);
+          stream.on("error", recordError);
+          stream.once("close", release);
+          stream.pause();
+          if (stream.errored) throw stream.errored;
+        }
+        if (streamError) throw streamError;
+        if (!file) continue;
+        files.push({ ...file, originalFileName: link.name || file.originalFileName });
+        resolvedIds.push(link.id);
+      }
+      if (!files.length) return;
+      // destroy(error) sets errored before Node emits the error event.
+      for (const stream of streams.keys()) {
+        if (stream.errored) throw stream.errored;
+      }
+      await this.client.postGlobalAttachments(launchId, jobRunId, files, pending.length, onProgress);
+      if (streamError) throw streamError;
+    } catch (error) {
+      for (const stream of streams.keys()) {
+        // Keep the guard through any queued error event, even if destroy() already ran.
+        stream.destroy();
+      }
+      throw error;
+    }
+
+    for (const release of streams.values()) {
+      release();
+    }
+    resolvedIds.forEach((id) => this.#uploadedGlobalAttachmentIds.add(id));
+  }
+
   async uploadGlobalAttachments(
     attachments: GlobalAttachmentLink[],
     attachmentsResolver: (attachment: AttachmentLink) => Promise<AttachmentForUpload | undefined>,
@@ -230,6 +353,7 @@ export class TestOpsUploader {
 
     try {
       progressLogger.log(true);
+      const { launchId, jobRunId } = this.#globalBinding();
       const result = await this.#uploadQueue.run(
         "global-attachments",
         async () => {
@@ -237,17 +361,12 @@ export class TestOpsUploader {
           if (!pending.length) {
             return;
           }
-          await this.client.uploadGlobalAttachments({
-            attachments: pending,
-            attachmentsResolver,
-            onProgress: (percent) => {
-              if (!completed && percent >= 100) {
-                completed = true;
-                progressLogger.increment();
-              }
-            },
+          await this.#postGlobalBatch(launchId, jobRunId, pending, attachmentsResolver, (percent) => {
+            if (!completed && percent >= 100) {
+              completed = true;
+              progressLogger.increment();
+            }
           });
-          pending.forEach(({ id }) => this.#uploadedGlobalAttachmentIds.add(id));
         },
         { ...this.#retryHooks("global attachments"), independentBatch: true },
       );
@@ -284,6 +403,7 @@ export class TestOpsUploader {
 
     try {
       progressLogger.log(true);
+      const { launchId, jobRunId } = this.#globalBinding();
       const result = await this.#uploadQueue.run(
         "global-errors",
         async () => {
@@ -291,7 +411,7 @@ export class TestOpsUploader {
           if (!pending.length) {
             return;
           }
-          await this.client.uploadGlobalErrors(pending, (percent) => {
+          await this.client.postGlobalErrors(launchId, jobRunId, pending, (percent) => {
             if (!completed && percent >= 100) {
               completed = true;
               progressLogger.increment();
@@ -418,7 +538,7 @@ export class TestOpsUploader {
   }
 
   #requireLaunchId(): number {
-    const launchId = this.client.launchId;
+    const launchId = this.#launchId;
     if (launchId === undefined) throw new Error("Launch isn't created! Call startUpload first");
     return launchId;
   }
@@ -539,6 +659,10 @@ export class TestOpsUploader {
   }
 
   async finishUpload(ci: CiDescriptor, status: TestStatus, autocloseLaunch: boolean) {
+    if (!this.#started) return;
+    this.#started = false;
+    const launchId = this.#requireLaunchId();
+
     const stillPending = await this.#uploadQueue.flush({
       onRetry: async (error, attempt) => {
         this.logger.debug(`Retrying deferred TestOps upload at finalization (attempt ${attempt}): ${error}`);
@@ -553,7 +677,7 @@ export class TestOpsUploader {
     }
 
     try {
-      await this.client.stopUpload(ci, status);
+      if (!isLocalCiDescriptor(ci)) await this.client.completeJobRun(ci, status);
     } catch (error) {
       if (this.client.isTestOpsClientError(error)) {
         this.logger.error(`Failed to stop TestOps upload: ${error.response.data.message}`);
@@ -565,14 +689,8 @@ export class TestOpsUploader {
       }
     }
 
-    const launchId = this.client.launchId;
-
-    if (typeof launchId !== "number") {
-      return;
-    }
-
     if (!autocloseLaunch) {
-      this.logger.info(`Upload finished. Allure TestOps Launch: ${this.client.launchUrl}`);
+      this.logger.info(`Upload finished. Allure TestOps Launch: ${this.#launchUrl}`);
       return;
     }
 
@@ -592,7 +710,7 @@ export class TestOpsUploader {
     let launchIsReady = false;
 
     for (let attempt = 0; attempt < LAUNCH_PROGRESS_ATTEMPTS_LIMIT; attempt += 1) {
-      launchIsReady = await this.client.checkLaunchProgress();
+      launchIsReady = await this.client.checkLaunchProgress(launchId);
 
       if (launchIsReady) {
         break;
@@ -615,6 +733,6 @@ export class TestOpsUploader {
       }
     }
 
-    this.logger.info(`Upload finished. Allure TestOps Launch: ${this.client.launchUrl}`);
+    this.logger.info(`Upload finished. Allure TestOps Launch: ${this.#launchUrl}`);
   }
 }

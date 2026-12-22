@@ -43,11 +43,9 @@ export class TestOpsPlugin implements Plugin {
 
   #logger = new Logger("TestOpsPlugin");
   #ci!: CiDescriptor;
-  #client!: TestOpsClient;
-  #uploader!: TestOpsUploader;
+  #uploader?: TestOpsUploader;
   #launchName: string = "";
   #autocloseLaunch = false;
-  #launchStarted = false;
 
   constructor(
     readonly options: TestOpsPluginOptions = {},
@@ -59,6 +57,7 @@ export class TestOpsPlugin implements Plugin {
   }
 
   async #upload(
+    uploader: TestOpsUploader,
     store: AllureStore,
     options = {} as {
       context?: PluginContext;
@@ -66,7 +65,7 @@ export class TestOpsPlugin implements Plugin {
     },
   ) {
     const { context, stage } = options;
-    const trsToUpload = await this.#trsToUpload(store);
+    const trsToUpload = await this.#trsToUpload(store, uploader);
     const shouldUploadGlobalArtifacts = stage === "done" || !context?.realTime;
     let globalErrors: TestError[] = [];
     let globalAttachments: GlobalAttachmentLink[] = [];
@@ -76,8 +75,8 @@ export class TestOpsPlugin implements Plugin {
         store.allGlobalErrors(),
         store.allGlobalAttachments(),
       ]);
-      globalErrors = this.#uploader.pendingGlobalErrors(allGlobalErrors);
-      globalAttachments = this.#uploader.pendingGlobalAttachments(allGlobalAttachments);
+      globalErrors = uploader.pendingGlobalErrors(allGlobalErrors);
+      globalAttachments = uploader.pendingGlobalAttachments(allGlobalAttachments);
     }
 
     if (trsToUpload.length === 0) {
@@ -108,16 +107,13 @@ export class TestOpsPlugin implements Plugin {
     const groups = await this.#groupByEnvironmentVariables(store, trsEnrichedWithCategories);
     // results of environments with own variables go into their own sessions, so the base session may be unused
     const needsBaseSession = globalErrors.length > 0 || globalAttachments.length > 0 || groups.base.length > 0;
-    const baseSession = await this.#uploader.prepareUploadSession(
-      { ...env, ...groups.reportVariables },
-      needsBaseSession,
-    );
+    const baseSession = await uploader.prepareUploadSession({ ...env, ...groups.reportVariables }, needsBaseSession);
 
     if (!baseSession.ready) {
       return;
     }
 
-    await this.#uploader.uploadGlobalAttachments(globalAttachments, async (attachmentLink) => {
+    await uploader.uploadGlobalAttachments(globalAttachments, async (attachmentLink) => {
       const content = await store.attachmentContentById(attachmentLink.id);
       const body = await content?.readContent(async (stream) => stream);
       const filename = uploadFilenameForLink(attachmentLink);
@@ -133,13 +129,13 @@ export class TestOpsPlugin implements Plugin {
         contentLength: content?.getContentLength(),
       };
     });
-    await this.#uploader.uploadGlobalErrors(globalErrors);
+    await uploader.uploadGlobalErrors(globalErrors);
 
     if (trsToUpload.length === 0) {
       return;
     }
 
-    const categoriesError = await syncLaunchCategories(this.#client, trsEnrichedWithCategories, contextCategories);
+    const categoriesError = await syncLaunchCategories(uploader, trsEnrichedWithCategories, contextCategories);
 
     if (categoriesError) {
       this.#logger.warn(`Uploading test results without launch categories: ${categoriesError.message}`);
@@ -152,7 +148,7 @@ export class TestOpsPlugin implements Plugin {
     };
 
     if (groups.base.length > 0) {
-      await this.#uploader.uploadTestResults(groups.base, environments, {
+      await uploader.uploadTestResults(groups.base, environments, {
         ...uploadOptions,
         queueName: "test-results",
         session: async () => baseSession.session!,
@@ -160,16 +156,16 @@ export class TestOpsPlugin implements Plugin {
     }
 
     for (const { environmentId, environmentVariables, trs } of groups.withOwnVariables) {
-      await this.#uploader.uploadTestResults(trs, environments, {
+      await uploader.uploadTestResults(trs, environments, {
         ...uploadOptions,
         queueName: `test-results:${environmentId}`,
-        session: () => this.#uploader.environmentSession(environmentId, { ...env, ...environmentVariables }),
+        session: () => uploader.environmentSession(environmentId, { ...env, ...environmentVariables }),
         environmentName: environments.find(({ id }) => id === environmentId)?.name ?? environmentId,
       });
     }
 
     // named environments are created while uploading test results, and quality gate items reference them
-    await this.#uploader.uploadQualityGateResults(await store.qualityGateResults());
+    await uploader.uploadQualityGateResults(await store.qualityGateResults());
   }
 
   /**
@@ -245,11 +241,11 @@ export class TestOpsPlugin implements Plugin {
     }
   }
 
-  async #trsToUpload(store: AllureStore) {
+  async #trsToUpload(store: AllureStore, uploader: TestOpsUploader) {
     const filter = this.options.filter ?? stubTrue;
     const filteredTrs = await store.allTestResults({
       filter: (tr) => {
-        const uploaded = this.#uploader.hasUploadedTestResult(tr.id);
+        const uploaded = uploader.hasUploadedTestResult(tr.id);
 
         if (uploaded) {
           return false;
@@ -264,7 +260,7 @@ export class TestOpsPlugin implements Plugin {
   }
 
   async start(context: PluginContext, store: AllureStore) {
-    this.#launchStarted = false;
+    this.#uploader = undefined;
     const { enabled } = this.constructorContext;
 
     applyAllureCiEnv();
@@ -318,13 +314,13 @@ export class TestOpsPlugin implements Plugin {
       return;
     }
 
-    this.#client = new TestOpsClient({
+    const client = new TestOpsClient({
       baseUrl: endpoint,
       accessToken,
       projectId,
       uploadRateLimit,
     });
-    this.#uploader = new TestOpsUploader(this.#client, this.#logger, reopenClosedLaunch, this.options.limit);
+    this.#uploader = new TestOpsUploader(client, this.#logger, reopenClosedLaunch, this.options.limit);
     this.#launchName = launchName;
     this.#autocloseLaunch = autocloseLaunch;
     const gitFlow = new LaunchGitFlow({
@@ -340,7 +336,7 @@ export class TestOpsPlugin implements Plugin {
 
     this.#logger.verbose("Starting upload…");
 
-    this.#launchStarted = await this.#uploader.startUpload(this.#ci, {
+    await this.#uploader.startUpload(this.#ci, {
       jobRunId,
       launchId,
       launchName,
@@ -348,28 +344,28 @@ export class TestOpsPlugin implements Plugin {
       gitContext: () => gitFlow.resolve(),
     });
 
-    if (!this.#launchStarted) {
+    if (!this.#uploader?.started) {
       return;
     }
 
-    await this.#upload(store, { context, stage: "start" });
+    await this.#upload(this.#uploader, store, { context, stage: "start" });
 
-    this.#logger.info(`Allure TestOps Launch: ${this.#client.launchUrl}`);
+    this.#logger.info(`Allure TestOps Launch: ${this.#uploader.launchUrl}`);
   }
 
   async update(context: PluginContext, store: AllureStore) {
-    if (!this.#launchStarted) {
+    if (!this.#uploader?.started) {
       this.#logger.verbose("Skipping update: the TestOps launch was never started");
       return;
     }
 
     this.#logger.verbose("Updating (uploading new results)…");
 
-    await this.#upload(store, { context, stage: "update" });
+    await this.#upload(this.#uploader, store, { context, stage: "update" });
   }
 
   async done(context: PluginContext, store: AllureStore) {
-    if (!this.#launchStarted) {
+    if (!this.#uploader?.started) {
       this.#logger.verbose("Skipping finalization: the TestOps launch was never started");
       return;
     }
@@ -383,13 +379,14 @@ export class TestOpsPlugin implements Plugin {
 
     this.#logger.verbose("Finalizing upload…");
 
-    await this.#upload(store, { context, stage: "done" });
+    await this.#upload(this.#uploader, store, { context, stage: "done" });
 
     await this.#uploader.finishUpload(this.#ci, worstStatus || "unknown", this.#autocloseLaunch);
   }
 
   async info(context: PluginContext, store: AllureStore) {
-    if (!this.#launchStarted || !this.#client.launchUrl) {
+    const launchUrl = this.#uploader?.launchUrl;
+    if (!launchUrl) {
       return undefined;
     }
 
@@ -405,7 +402,7 @@ export class TestOpsPlugin implements Plugin {
       store,
     });
 
-    summary.remoteHref = this.#client.launchUrl;
+    summary.remoteHref = launchUrl;
 
     return summary;
   }

@@ -1,3 +1,6 @@
+import { PassThrough, Readable } from "node:stream";
+import { text } from "node:stream/consumers";
+
 import { Logger } from "@allurereport/cli-commons";
 import {
   type AttachmentLink,
@@ -8,7 +11,12 @@ import {
 } from "@allurereport/core-api";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import { TestOpsClient, type TestOpsFixtureResult, TestOpsUploader } from "../../src/testops/index.js";
+import {
+  TestOpsClient,
+  type TestOpsFixtureResult,
+  type TestOpsLaunch,
+  TestOpsUploader,
+} from "../../src/testops/index.js";
 
 const ci: CiDescriptor = {
   type: CiType.Local,
@@ -25,7 +33,12 @@ const ci: CiDescriptor = {
   pullRequestUrl: "",
 };
 
-const createClient = () => new TestOpsClient({ baseUrl: "https://example.com", accessToken: "test", projectId: "1" });
+const github: CiDescriptor = { ...ci, type: CiType.Github, detected: true };
+const createClient = () => {
+  const client = new TestOpsClient({ baseUrl: "https://example.com", accessToken: "test", projectId: "1" });
+  vi.spyOn(client, "getLaunch").mockResolvedValue({ id: 1, closed: false } as TestOpsLaunch);
+  return client;
+};
 
 const createUploader = (client: TestOpsClient) =>
   new TestOpsUploader(client, new Logger("TestOpsUploader", "silent"), false);
@@ -43,6 +56,7 @@ const attachment = (id: string): GlobalAttachmentLink => ({
 });
 
 const result = (id: string) => ({ id, name: id }) as TestResult;
+const baseSession = { id: 1, jobId: 2, jobRunId: 7, launchId: launch.launchId, projectId: 1 };
 const resultOptions = () => ({
   queueName: "results",
   session: vi.fn(async () => ({ id: 1, jobId: 2, jobRunId: 3, launchId: 4, projectId: 5 })),
@@ -269,6 +283,131 @@ describe("TestOpsUploader", () => {
     expect(uploader.hasUploadedTestResult("b")).toBe(true);
   });
 
+  it("skips unresolved files and counts pending links for pacing", async () => {
+    const client = createClient();
+    const uploader = createUploader(client);
+    const missing = attachment("missing");
+    const unnamed = { ...attachment("file"), name: "" };
+    vi.spyOn(client, "createSession").mockResolvedValue(baseSession);
+    const post = vi.spyOn(client, "postGlobalAttachments").mockResolvedValue(undefined);
+    await uploader.startUpload(ci, launch);
+    await uploader.prepareUploadSession({}, true);
+    const file = { originalFileName: "fallback.txt", contentType: "text/plain", content: Buffer.from("data") };
+    const resolve = async (link: AttachmentLink) => (link.id === missing.id ? undefined : file);
+
+    await uploader.uploadGlobalAttachments([missing], resolve);
+    await uploader.uploadGlobalAttachments([missing, unnamed], resolve);
+
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(post).toHaveBeenCalledWith(1, 7, [file], 2, expect.any(Function));
+    expect(uploader.pendingGlobalAttachments([missing, unnamed])).toEqual([missing]);
+  });
+
+  it("preserves flowing stream bytes while resolving the next global attachment", async () => {
+    const client = createClient();
+    const uploader = createUploader(client);
+    const links = [attachment("first"), attachment("second")];
+    const stream = new PassThrough();
+    stream.resume();
+    let uploaded = "";
+    vi.spyOn(client, "createSession").mockResolvedValue(baseSession);
+    vi.spyOn(client, "postGlobalAttachments").mockImplementation(async (_launchId, _jobRunId, files) => {
+      if (files[0].content instanceof Readable) uploaded = await text(files[0].content);
+    });
+    await uploader.startUpload(ci, launch);
+    await uploader.prepareUploadSession({}, true);
+
+    await uploader.uploadGlobalAttachments(links, async (link) => {
+      if (link === links[1]) {
+        stream.end("payload");
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        return undefined;
+      }
+      return { originalFileName: link.id, contentType: "text/plain", content: stream };
+    });
+
+    expect(uploaded).toBe("payload");
+  });
+
+  it("aborts a global batch when a stream fails while resolving the next attachment", async () => {
+    const client = createClient();
+    const uploader = createUploader(client);
+    const links = [attachment("first"), attachment("second")];
+    const streams = [Readable.from(["first"]), Readable.from(["second"])];
+    const failure = new Error("file read failed");
+    vi.spyOn(client, "createSession").mockResolvedValue(baseSession);
+    const post = vi.spyOn(client, "postGlobalAttachments").mockResolvedValue(undefined);
+    await uploader.startUpload(ci, launch);
+    await uploader.prepareUploadSession({}, true);
+
+    await uploader.uploadGlobalAttachments(links, async (link) => {
+      if (link === links[1]) {
+        streams[0].destroy(failure);
+        await new Promise<void>((resolve) => setImmediate(resolve));
+      }
+      return {
+        originalFileName: link.id,
+        contentType: "text/plain",
+        content: link === links[0] ? streams[0] : streams[1],
+      };
+    });
+
+    expect(streams[0].errored).toBe(failure);
+    expect(post).not.toHaveBeenCalled();
+    expect(streams.every((stream) => stream.destroyed)).toBe(true);
+    expect(uploader.pendingGlobalAttachments(links)).toEqual(links);
+  });
+
+  it("resolves fresh streams and keeps the base job on deferred global uploads", async () => {
+    const client = createClient();
+    const uploader = createUploader(client);
+    const link = attachment("log.txt");
+    vi.spyOn(client, "createSession")
+      .mockResolvedValueOnce(baseSession)
+      .mockResolvedValue({ ...baseSession, id: 2, jobRunId: 8 });
+    const post = vi.spyOn(client, "postGlobalAttachments").mockImplementation(async () => {
+      if (post.mock.calls.length <= 4)
+        throw { isAxiosError: true, response: { status: 503, headers: { "retry-after": "0" } } };
+    });
+    await uploader.startUpload(ci, launch);
+    await uploader.prepareUploadSession({}, true);
+
+    await uploader.uploadGlobalAttachments([link], async () => ({
+      originalFileName: "raw",
+      contentType: "text/plain",
+      content: Readable.from(["log"]),
+    }));
+    await uploader.prepareUploadSession({}, false);
+    await uploader.environmentSession("chrome", { browser: "chrome" });
+    await uploader.finishUpload(ci, "passed", false);
+
+    expect(new Set(post.mock.calls.map(([, , files]) => files[0].content)).size).toBe(5);
+    expect(post.mock.calls.map(([, jobRunId]) => jobRunId)).toEqual([7, 7, 7, 7, 7]);
+    expect(post).toHaveBeenLastCalledWith(
+      1,
+      7,
+      [expect.objectContaining({ originalFileName: "log.txt" })],
+      1,
+      expect.any(Function),
+    );
+    expect(uploader.pendingGlobalAttachments([link])).toEqual([]);
+  });
+
+  it("keeps category order across the bulk boundary", async () => {
+    const client = createClient();
+    const uploader = createUploader(client);
+    const items = Array.from({ length: 1001 }, (_, i) => ({ externalId: String(i), name: "category " + i }));
+    const post = vi
+      .spyOn(client, "createLaunchCategoriesBulk")
+      .mockImplementation(async (_, batch) => batch.map(({ externalId }) => ({ externalId, id: Number(externalId) })));
+    await uploader.startUpload(ci, launch);
+
+    const created = await uploader.createLaunchCategories(items);
+
+    expect(post.mock.calls.map(([, batch]) => batch.length)).toEqual([1000, 1]);
+    expect(created.map((item) => item.externalId)).toEqual(items.map((item) => item.externalId));
+  });
+
   it.each([503, 423])(
     "delivers deferred global errors and attachments before closing after HTTP %i",
     async (status) => {
@@ -281,18 +420,18 @@ describe("TestOpsUploader", () => {
       const secondAttachment = attachment("second.txt");
       const failure = { isAxiosError: true, response: { status, headers: { "retry-after": "0" } } };
       let available = false;
-      vi.spyOn(client, "uploadGlobalErrors").mockImplementation(async (errors) => {
+      vi.spyOn(client, "createSession").mockResolvedValue(baseSession);
+      vi.spyOn(client, "postGlobalErrors").mockImplementation(async (_launchId, _jobRunId, errors) => {
         if (!available) {
           throw failure;
         }
         events.push(...errors.map((error) => `error: ${error.message}`));
       });
-      vi.spyOn(client, "uploadGlobalAttachments").mockImplementation(async ({ attachments, attachmentsResolver }) => {
+      vi.spyOn(client, "postGlobalAttachments").mockImplementation(async (_launchId, _jobRunId, files) => {
         if (!available) {
           throw failure;
         }
-        const files = await Promise.all(attachments.map(attachmentsResolver));
-        events.push(...files.map((file) => `attachment: ${file?.originalFileName}`));
+        events.push(...files.map((file) => `attachment: ${file.originalFileName}`));
       });
       vi.spyOn(client, "checkLaunchProgress").mockResolvedValue(true);
       vi.spyOn(client, "closeLaunch").mockImplementation(async () => {
@@ -305,6 +444,7 @@ describe("TestOpsUploader", () => {
       });
 
       await uploader.startUpload(ci, launch);
+      await uploader.prepareUploadSession({}, true);
       await uploader.uploadGlobalErrors([firstError]);
       await uploader.uploadGlobalAttachments([firstAttachment], resolveAttachment);
       available = true;
@@ -332,7 +472,11 @@ describe("TestOpsUploader", () => {
     const logger = new Logger("caller", "silent");
     const info = vi.spyOn(logger, "info");
     const uploader = new TestOpsUploader(client, logger, false);
-    vi.spyOn(client, "uploadGlobalErrors").mockResolvedValue(undefined);
+    vi.spyOn(client, "createSession").mockResolvedValue(baseSession);
+    vi.spyOn(client, "postGlobalErrors").mockResolvedValue(undefined);
+    await uploader.startUpload(ci, launch);
+    await uploader.prepareUploadSession({}, true);
+    info.mockClear();
 
     await uploader.uploadGlobalErrors([{ message: "error" }]);
 
@@ -340,6 +484,89 @@ describe("TestOpsUploader", () => {
       ["Uploading global errors: 0/1 request uploaded"],
       ["Uploading global errors: 1/1 request uploaded"],
     ]);
+  });
+
+  it("binds a locally triggered job run to its returned launch and requested job", async () => {
+    const client = createClient();
+    const uploader = createUploader(client);
+    vi.spyOn(client, "getExistingJob").mockResolvedValue(undefined);
+    vi.spyOn(client, "registerJobRun").mockResolvedValue({ projectId: 1, launchId: 123 });
+    const createSession = vi.spyOn(client, "createSession").mockResolvedValue(baseSession);
+    const completeJobRun = vi.spyOn(client, "completeJobRun").mockResolvedValue(undefined);
+    const getLaunch = vi.spyOn(client, "getLaunch");
+
+    const started = await uploader.startUpload(ci, { ...launch, jobRunId: 7 });
+    await uploader.prepareUploadSession({ Browser: "chrome" }, true);
+    await uploader.finishUpload(ci, "passed", false);
+    expect(started).toBe(true);
+    expect(uploader.launchId).toBe(123);
+    expect(getLaunch).toHaveBeenCalledWith(123);
+    expect(createSession).toHaveBeenCalledWith({ jobRunId: 7 }, { Browser: "chrome" });
+    expect(completeJobRun).not.toHaveBeenCalled();
+    expect(uploader.started).toBe(false);
+    expect(uploader.launchUrl).toBe("https://example.com/launch/123");
+  });
+
+  it("rejects job registration without a launch", async () => {
+    const client = createClient();
+    const uploader = createUploader(client);
+    vi.spyOn(client, "getExistingJob").mockResolvedValue(undefined);
+    vi.spyOn(client, "registerJobRun").mockResolvedValue(undefined);
+    const started = await uploader.startUpload(ci, { ...launch, jobRunId: 7 });
+    expect(started).toBe(false);
+    expect(uploader.launchId).toBeUndefined();
+  });
+
+  it.each([true, false])("checks a closed manual launch before environment sessions (reopen: %s)", async (reopen) => {
+    const client = createClient();
+    const uploader = new TestOpsUploader(client, new Logger("TestOpsUploader", "silent"), reopen);
+    const getLaunch = vi.spyOn(client, "getLaunch").mockResolvedValue({ id: 1, closed: true } as TestOpsLaunch);
+    const reopenLaunch = vi.spyOn(client, "reopenLaunch").mockResolvedValue(undefined);
+    const createSession = vi.spyOn(client, "createSession").mockResolvedValue(baseSession);
+    const lookup = vi.spyOn(client, "getExistingJob");
+    await uploader.startUpload(ci, launch);
+    const prepared = await uploader.prepareUploadSession({}, false);
+    if (prepared.ready) {
+      await uploader.environmentSession("qa", {});
+      await uploader.environmentSession("qa", {});
+    }
+    expect(lookup).not.toHaveBeenCalled();
+    expect(prepared.ready).toBe(reopen);
+    expect(getLaunch).toHaveBeenCalledTimes(1);
+    expect(reopenLaunch).toHaveBeenCalledTimes(Number(reopen));
+    expect(createSession).toHaveBeenCalledTimes(Number(reopen));
+  });
+
+  it("completes CI after flush and closes only a ready launch", async () => {
+    const client = createClient();
+    const uploader = createUploader(client);
+    const events: string[] = [];
+    vi.spyOn(client, "getExistingJob").mockResolvedValue(undefined);
+    vi.spyOn(client, "registerJobRun").mockResolvedValue({ projectId: 1, launchId: 1, jobRunId: 7 });
+    vi.spyOn(client, "createSession").mockResolvedValue(baseSession);
+    const post = vi.spyOn(client, "postGlobalErrors").mockImplementation(async () => {
+      if (post.mock.calls.length <= 4)
+        throw { isAxiosError: true, response: { status: 503, headers: { "retry-after": "0" } } };
+      events.push("flushed");
+    });
+    vi.spyOn(client, "completeJobRun").mockImplementation(async () => {
+      events.push("completed");
+    });
+    const checkLaunchProgress = vi.spyOn(client, "checkLaunchProgress").mockImplementation(async () => {
+      events.push("progress");
+      return true;
+    });
+    vi.spyOn(client, "closeLaunch").mockImplementation(async () => {
+      events.push("closed");
+    });
+    await uploader.startUpload(github, launch);
+    await uploader.prepareUploadSession({}, true);
+    await uploader.uploadGlobalErrors([{ message: "error" }]);
+    await uploader.finishUpload(github, "passed", true);
+    await uploader.finishUpload(github, "passed", true);
+
+    expect(checkLaunchProgress).toHaveBeenCalledWith(1);
+    expect(events).toEqual(["flushed", "completed", "progress", "closed"]);
   });
 
   it("rejects a concurrent start without replacing the first launch", async () => {
@@ -350,7 +577,7 @@ describe("TestOpsUploader", () => {
     await expect(uploader.startUpload(ci, nextLaunch)).rejects.toThrow(reuseError);
 
     await expect(firstStart).resolves.toBe(true);
-    expect(client.launchId).toBe(launch.launchId);
+    expect(uploader.launchId).toBe(launch.launchId);
   });
 
   it("rejects reuse of the uploader or its client after finalization", async () => {
@@ -361,20 +588,24 @@ describe("TestOpsUploader", () => {
 
     await expect(uploader.startUpload(ci, nextLaunch)).rejects.toThrow(reuseError);
     await expect(createUploader(client).startUpload(ci, nextLaunch)).rejects.toThrow(reuseError);
-    expect(client.launchId).toBe(launch.launchId);
+    expect(uploader.launchId).toBe(launch.launchId);
 
     const nextClient = createClient();
-    await expect(createUploader(nextClient).startUpload(ci, nextLaunch)).resolves.toBe(true);
-    expect(nextClient.launchId).toBe(nextLaunch.launchId);
+    const nextUploader = createUploader(nextClient);
+    await expect(nextUploader.startUpload(ci, nextLaunch)).resolves.toBe(true);
+    expect(nextUploader.launchId).toBe(nextLaunch.launchId);
   });
 
   it("requires a fresh client after a start fails during registration", async () => {
     const client = createClient();
     const uploader = createUploader(client);
-    vi.spyOn(client, "startUpload").mockRejectedValueOnce(new Error("Registration unavailable"));
+    vi.spyOn(client, "getExistingJob").mockResolvedValue(undefined);
+    vi.spyOn(client, "registerJobRun").mockRejectedValueOnce(new Error("Registration unavailable"));
 
-    await expect(uploader.startUpload(ci, launch)).resolves.toBe(false);
+    await expect(uploader.startUpload(github, launch)).resolves.toBe(false);
     await expect(uploader.startUpload(ci, nextLaunch)).rejects.toThrow(reuseError);
-    expect(client.launchId).toBe(launch.launchId);
+    expect(uploader.started).toBe(false);
+    expect(uploader.launchUrl).toBeUndefined();
+    expect(uploader.launchId).toBeUndefined();
   });
 });
