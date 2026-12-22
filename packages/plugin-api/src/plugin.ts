@@ -202,8 +202,19 @@ export interface PluginGlobals {
 
 export interface BatchOptions {
   maxTimeout?: number;
+  /**
+   * Finish an already running batch before the final dump is written. Only use for
+   * work that completes independently of report finalization and plugin hooks.
+   */
+  waitForCompletionOnDump?: boolean;
 }
 
+/**
+ * Return a promise for work that needs restored attachments. Core keeps the
+ * extracted files until that work settles or Node.js exits. When watch writes
+ * a dump on exit it skips the final plugin hooks, so listeners should not wait
+ * for prepare() or done() in that mode.
+ */
 export type RealtimeListenerResult = void | Promise<void>;
 
 export interface RealtimeSubscriber {

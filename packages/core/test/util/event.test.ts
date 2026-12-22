@@ -8,8 +8,6 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { AllureStoreEvents, RealtimeEvents, RealtimeSubscriber } from "../../src/utils/event.js";
 import { RealtimeChannel } from "../../src/utils/realtimeChannel.js";
 
-const getRandomInt = (max: number): number => Math.floor(Math.random() * max);
-
 beforeEach(async () => {
   await epic("coverage");
   await feature("report-engine");
@@ -18,165 +16,87 @@ beforeEach(async () => {
 });
 
 describe("Events", () => {
-  it("should batch test result events", async () => {
+  it("delivers a single ordered batch to a synchronous listener by default", async () => {
     const emitter = new EventEmitter<AllureStoreEvents>();
     const events = new RealtimeSubscriber(emitter);
+    const batches: string[][] = [];
+    events.onTestResults((ids) => {
+      batches.push(ids);
+    });
 
+    const ids = Array.from({ length: 9 }, (_, i) => `id${i}`);
+    const send = (id: string) => emitter.emit(RealtimeEvents.TestResult, id);
+    ids.slice(0, 4).forEach(send);
+    await setTimeout(40);
+    expect(batches).toEqual([]);
+    ids.slice(4).forEach(send);
+    await setTimeout(110); // Both turns fall within the default 100 ms window.
+    expect(batches).toEqual([ids]);
+  });
+
+  it("sends consecutive batches to one subscriber", async () => {
+    const emitter = new EventEmitter<AllureStoreEvents>();
+    const events = new RealtimeSubscriber(emitter);
     const listener = vi.fn();
-    events.onTestResults(listener);
+    events.onTestResults(listener, { maxTimeout: 0 });
 
-    const result: string[] = [];
-    for (let i = 1; i < 10; i++) {
-      const id = `id${i}`;
+    emitter.emit(RealtimeEvents.TestResult, "first");
+    emitter.emit(RealtimeEvents.TestResult, "second");
+    await setTimeout(0);
+    emitter.emit(RealtimeEvents.TestResult, "third");
+    emitter.emit(RealtimeEvents.TestResult, "fourth");
+    await setTimeout(0);
+
+    expect(listener.mock.calls).toEqual([[["first", "second"]], [["third", "fourth"]]]);
+  });
+
+  it("sends asynchronously emitted ids to every subscriber in order", async () => {
+    const emitter = new EventEmitter<AllureStoreEvents>();
+    const events = new RealtimeSubscriber(emitter);
+    const first = vi.fn();
+    const second = vi.fn();
+    events.onTestResults(first, { maxTimeout: 0 });
+    events.onTestResults(second, { maxTimeout: 0 });
+
+    const ids = Array.from({ length: 9 }, (_, i) => `id${i}`);
+    for (const id of ids) {
+      await Promise.resolve();
       emitter.emit(RealtimeEvents.TestResult, id);
-      result.push(id);
     }
+    await setTimeout(0);
 
-    // default batch timeout is set to 100
-    await setTimeout(150);
-
-    expect(listener).toBeCalledTimes(1);
-    expect(listener.mock.calls[0][0]).toEqual(result);
+    for (const listener of [first, second]) {
+      expect(listener.mock.calls).toEqual([[ids]]);
+    }
   });
 
-  it("should batch async test result events", async () => {
-    const emitter = new EventEmitter<AllureStoreEvents>();
-    const events = new RealtimeSubscriber(emitter);
-
+  it("cancels pending events and allows new subscriptions after offAll", async () => {
+    const { subscriber, dispatcher } = new RealtimeChannel();
     const listener = vi.fn();
-    events.onTestResults(listener);
-
-    const result: string[] = [];
-    const promises: Promise<any>[] = [];
-    for (let i = 1; i < 10; i++) {
-      const id = `id${i}`;
-      const delay = getRandomInt(50);
-      const timeout = setTimeout(delay).then(() => emitter.emit(RealtimeEvents.TestResult, id));
-      promises.push(timeout);
-      result.push(id);
-    }
-
-    // default batch timeout is set to 100 + max init delay is 50 (if all emits with 50ms delay)
-    promises.push(setTimeout(200));
-
-    await Promise.allSettled(promises);
-
-    expect(listener).toBeCalledTimes(1);
-    expect(listener.mock.calls[0][0]).toEqual(expect.arrayContaining(result));
-  });
-
-  it("should send multiple test result event batches", async () => {
-    const emitter = new EventEmitter<AllureStoreEvents>();
-    const events = new RealtimeSubscriber(emitter);
-
-    const listener = vi.fn();
-    events.onTestResults(listener);
-
-    const promises: Promise<any>[] = [];
-
-    const batch1: string[] = [];
-    for (let i = 1; i < 10; i++) {
-      const id = `id${i}`;
-      const delay = getRandomInt(50);
-      const timeout = setTimeout(delay).then(() => emitter.emit(RealtimeEvents.TestResult, id));
-      promises.push(timeout);
-      batch1.push(id);
-    }
-
-    const batch2: string[] = [];
-    for (let i = 11; i < 20; i++) {
-      const id = `id${i}`;
-      // batches depends on the first event,
-      // the first batch is sometime between 0ms-100ms or 50ms-150ms depends on the first emit
-      // we should ensure the second batch starts after 150ms
-      const delay = getRandomInt(50) + 151;
-      const timeout = setTimeout(delay).then(() => emitter.emit(RealtimeEvents.TestResult, id));
-      promises.push(timeout);
-      batch2.push(id);
-    }
-
-    // the worst possible end of the second batch is 50 + 151 + 100 = 301
-    promises.push(setTimeout(350));
-
-    await Promise.allSettled(promises);
-
-    expect(listener).toBeCalledTimes(2);
-    expect(listener.mock.calls[0][0]).toEqual(expect.arrayContaining(batch1));
-    expect(listener.mock.calls[1][0]).toEqual(expect.arrayContaining(batch2));
-  });
-
-  it("should send test result events to all subscribers", async () => {
-    const emitter = new EventEmitter<AllureStoreEvents>();
-    const events = new RealtimeSubscriber(emitter);
-
-    const l1 = vi.fn();
-    const l2 = vi.fn();
-    events.onTestResults(l1);
-    events.onTestResults(l2);
-
-    const result: string[] = [];
-    const promises: Promise<any>[] = [];
-    for (let i = 1; i < 10; i++) {
-      const id = `id${i}`;
-      const delay = getRandomInt(50);
-      const timeout = setTimeout(delay).then(() => emitter.emit(RealtimeEvents.TestResult, id));
-      promises.push(timeout);
-      result.push(id);
-    }
-
-    // default batch timeout is set to 100 + max init delay is 50 (if all emits with 50ms delay)
-    promises.push(setTimeout(200));
-
-    await Promise.allSettled(promises);
-
-    expect(l1).toBeCalledTimes(1);
-    expect(l1.mock.calls[0][0]).toEqual(expect.arrayContaining(result));
-
-    expect(l2).toBeCalledTimes(1);
-    expect(l2.mock.calls[0][0]).toEqual(expect.arrayContaining(result));
-  });
-
-  it("should stop all events", async () => {
-    const emitter = new EventEmitter<AllureStoreEvents>();
-    const events = new RealtimeSubscriber(emitter);
-    const listener = vi.fn();
-    events.onTestResults(listener);
-    emitter.emit(RealtimeEvents.TestResult, "123");
-    events.offAll();
-    // default batch timeout is set to 100
-    await setTimeout(150);
+    subscriber.onTestResults(listener, { maxTimeout: 0 });
+    dispatcher.sendTestResult("123");
+    const result: void = subscriber.offAll();
+    expect(result).toBeUndefined();
+    await setTimeout(0);
     expect(listener).toBeCalledTimes(0);
+
+    subscriber.onGlobalError(listener);
+    dispatcher.sendGlobalError({ message: "after reset" });
+    expect(listener).toHaveBeenCalledOnce();
   });
 
   it("should abort pending batched events on unsubscribe", async () => {
     const emitter = new EventEmitter<AllureStoreEvents>();
     const events = new RealtimeSubscriber(emitter);
     const listener = vi.fn();
-    const unsubscribe = events.onTestResults(listener);
+    const unsubscribe = events.onTestResults(listener, { maxTimeout: 0 });
 
     emitter.emit(RealtimeEvents.TestResult, "123");
     unsubscribe();
 
-    // default batch timeout is set to 100
-    await setTimeout(150);
+    await setTimeout(0);
 
     expect(listener).not.toBeCalled();
-  });
-
-  it("should support sync batched listeners", async () => {
-    const emitter = new EventEmitter<AllureStoreEvents>();
-    const events = new RealtimeSubscriber(emitter);
-    const result: string[][] = [];
-
-    events.onTestResults((ids) => {
-      result.push(ids);
-    });
-    emitter.emit(RealtimeEvents.TestResult, "123");
-
-    // default batch timeout is set to 100
-    await setTimeout(150);
-
-    expect(result).toEqual([["123"]]);
   });
 
   it("should log batched listener errors", async () => {
@@ -185,11 +105,10 @@ describe("Events", () => {
     const error = new Error("listener failed");
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
 
-    events.onTestResults(vi.fn().mockRejectedValue(error));
+    events.onTestResults(vi.fn().mockRejectedValue(error), { maxTimeout: 0 });
     emitter.emit(RealtimeEvents.TestResult, "123");
 
-    // default batch timeout is set to 100
-    await setTimeout(150);
+    await setTimeout(0);
 
     expect(consoleError).toBeCalledWith("can't execute listener", error);
 
@@ -199,30 +118,29 @@ describe("Events", () => {
   it("should wait for an active batched listener before delivering the next batch", async () => {
     const emitter = new EventEmitter<AllureStoreEvents>();
     const events = new RealtimeSubscriber(emitter);
-    let releaseFirstBatch!: () => void;
-    const firstBatch = new Promise<void>((resolve) => {
-      releaseFirstBatch = resolve;
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const delivered = Promise.withResolvers<void>();
+    const listener = vi.fn(([id]: string[]) => {
+      if (id === "first") {
+        started.resolve();
+        return release.promise;
+      }
+      delivered.resolve();
     });
-    const listener = vi.fn((ids: string[]) => (ids.includes("first") ? firstBatch : undefined));
 
-    events.onTestResults(listener);
+    events.onTestResults(listener, { maxTimeout: 0 });
     emitter.emit(RealtimeEvents.TestResult, "first");
-
-    // default batch timeout is set to 100
-    await setTimeout(150);
-    expect(listener).toBeCalledTimes(1);
-    expect(listener).toHaveBeenLastCalledWith(["first"]);
+    await started.promise;
+    expect(listener).toHaveBeenCalledWith(["first"]);
 
     emitter.emit(RealtimeEvents.TestResult, "second");
+    await setTimeout(0);
+    expect(listener).toHaveBeenCalledTimes(1);
 
-    // The second batch should stay buffered while the first listener is still active.
-    await setTimeout(150);
-    expect(listener).toBeCalledTimes(1);
-
-    releaseFirstBatch();
-    await setTimeout(150);
-
-    expect(listener).toBeCalledTimes(2);
+    release.resolve();
+    await delivered.promise;
+    expect(listener).toHaveBeenCalledTimes(2);
     expect(listener).toHaveBeenLastCalledWith(["second"]);
   });
 
@@ -257,22 +175,6 @@ describe("Events", () => {
     expect(resetListener).toBeCalledTimes(1);
   });
 
-  it("should log direct listener errors", async () => {
-    const emitter = new EventEmitter<AllureStoreEvents>();
-    const events = new RealtimeSubscriber(emitter);
-    const error = new Error("listener failed");
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
-
-    events.onGlobalError(vi.fn().mockRejectedValue(error));
-    emitter.emit(RealtimeEvents.GlobalError, { message: "global failure" });
-
-    await setTimeout(0);
-
-    expect(consoleError).toBeCalledWith("can't execute listener", error);
-
-    consoleError.mockRestore();
-  });
-
   it("should log direct listener sync throws", async () => {
     const emitter = new EventEmitter<AllureStoreEvents>();
     const events = new RealtimeSubscriber(emitter);
@@ -293,56 +195,75 @@ describe("Events", () => {
     consoleError.mockRestore();
   });
 
-  it("should synchronously notify when result-like events change", () => {
-    const channel = new RealtimeChannel();
-    const listener = vi.fn();
-
-    channel.onResultLikeChanged(listener);
-
-    channel.dispatcher.sendTestResult("tr-1");
-    channel.dispatcher.sendTestFixtureResult("tfr-1");
-    channel.dispatcher.sendAttachmentFile("af-1");
-
-    expect(listener).toBeCalledTimes(3);
-  });
-
-  it("should unsubscribe from result-like change events", () => {
+  it.each(["unsubscribe", "close"])("stops synchronous result-like changes on %s", (action) => {
     const channel = new RealtimeChannel();
     const listener = vi.fn();
     const unsubscribe = channel.onResultLikeChanged(listener);
+    const sendChanges = () => {
+      channel.dispatcher.sendTestResult("tr-1");
+      channel.dispatcher.sendTestFixtureResult("tfr-1");
+      channel.dispatcher.sendAttachmentFile("af-1");
+    };
 
-    unsubscribe();
-    channel.dispatcher.sendTestResult("tr-1");
-    channel.dispatcher.sendTestFixtureResult("tfr-1");
-    channel.dispatcher.sendAttachmentFile("af-1");
-
-    expect(listener).not.toBeCalled();
+    sendChanges();
+    expect(listener).toHaveBeenCalledTimes(3);
+    listener.mockClear();
+    if (action === "close") {
+      channel.close();
+    } else {
+      unsubscribe();
+    }
+    sendChanges();
+    expect(listener).not.toHaveBeenCalled();
   });
 
-  it("should stop result-like change events via channel close", () => {
+  it("defers cleanup for an unsubscribed listener even if another listener fails", async () => {
+    const channel = new RealtimeChannel();
+    const resume = Promise.withResolvers<void>();
+    const order: string[] = [];
+    const error = new Error("listener failed");
+    channel.subscriber.onGlobalError(vi.fn().mockRejectedValue(error));
+    const unsubscribe = channel.subscriber.onGlobalError(async () => {
+      await resume.promise;
+      order.push("delivered");
+    });
+
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      channel.dispatcher.sendGlobalError({ message: "failure" });
+      unsubscribe();
+      channel.close();
+      const cleaned = Promise.withResolvers<void>();
+      await channel.cleanupWhenIdle(async () => {
+        order.push("cleaned");
+        cleaned.resolve();
+      });
+      resume.resolve();
+      await cleaned.promise;
+
+      expect(order).toEqual(["delivered", "cleaned"]);
+      expect(consoleError).toHaveBeenCalledTimes(1);
+      expect(consoleError).toHaveBeenCalledWith("can't execute listener", error);
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+
+  it("cancels queued events and stops new subscriptions when the channel closes", async () => {
     const channel = new RealtimeChannel();
     const listener = vi.fn();
 
+    channel.subscriber.onTestResults(listener, { maxTimeout: 0 });
+    channel.dispatcher.sendTestResult("tr-1");
+    channel.close();
+
+    const unsubscribe = channel.subscriber.onGlobalExitCode(listener);
+    channel.subscriber.onTestResults(listener, { maxTimeout: 0 });
     channel.onResultLikeChanged(listener);
-    channel.close();
-
-    channel.dispatcher.sendTestResult("tr-1");
-    channel.dispatcher.sendTestFixtureResult("tfr-1");
-    channel.dispatcher.sendAttachmentFile("af-1");
-
-    expect(listener).not.toBeCalled();
-  });
-
-  it("should abort pending batched subscriber events via channel close", async () => {
-    const channel = new RealtimeChannel();
-    const listener = vi.fn();
-
-    channel.subscriber.onTestResults(listener);
-    channel.dispatcher.sendTestResult("tr-1");
-    channel.close();
-
-    // default batch timeout is set to 100
-    await setTimeout(150);
+    channel.dispatcher.sendGlobalExitCode({ original: 0 });
+    channel.dispatcher.sendTestResult("tr-2");
+    await setTimeout(0);
+    unsubscribe();
 
     expect(listener).not.toBeCalled();
   });
