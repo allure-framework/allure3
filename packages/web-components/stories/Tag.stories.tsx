@@ -60,6 +60,14 @@ export const Secondary: Story = {
   render: () => <Tag skin="secondary">Secondary</Tag>,
 };
 
+export const LongText: Story = {
+  render: () => (
+    <div style={{ width: "160px" }}>
+      <Tag skin="neutral-light">Regression suite for the checkout flow with saved payment methods</Tag>
+    </div>
+  ),
+};
+
 export const AllVariants: Story = {
   render: () => (
     <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>

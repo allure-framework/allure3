@@ -27,6 +27,23 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
 
+export const ManyTabs: Story = {
+  args: { initialTab: "tab-1" },
+  render: (args) => (
+    <div style={{ width: "320px" }}>
+      <Tabs {...args}>
+        <TabsList>
+          {Array.from({ length: 12 }, (_, index) => (
+            <Tab key={index} tabId={`tab-${index + 1}`}>
+              {`Environment ${index + 1}`}
+            </Tab>
+          ))}
+        </TabsList>
+      </Tabs>
+    </div>
+  ),
+};
+
 export const SecondTabSelected: Story = {
   args: { initialTab: "history" },
 };
