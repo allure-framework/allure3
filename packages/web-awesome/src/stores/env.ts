@@ -8,6 +8,7 @@ import {
   environmentNameById as resolveEnvironmentNameById,
   errorMessageFromUnknown,
   fetchReportJsonData,
+  getReportOptions,
   getReportStorageKey,
   loadFromLocalStorage,
   migrateStoredEnvironmentSelection,
@@ -15,6 +16,7 @@ import {
   writeLocalStorage,
 } from "@allurereport/web-commons";
 import { effect, signal } from "@preact/signals";
+import type { ReportOptions } from "types";
 
 import type { StoreSignalState } from "@/stores/types";
 
@@ -49,12 +51,16 @@ export const setCurrentEnvironment = (env: string) => {
 export const environmentNameById = (environmentId: string) =>
   resolveEnvironmentNameById(environmentsStore.value.data, environmentId);
 
-export const testEnvGroupId = (testResult?: Pick<TestResult, "testCaseHash" | "parametersHash">) =>
-  testResult &&
-  calculateRetryHash({
+export const testEnvGroupId = (testResult?: Pick<TestResult, "testCaseHash" | "parametersHash">) => {
+  if (!testResult || getReportOptions<ReportOptions>()?.hasEnvGroups === false) {
+    return undefined;
+  }
+
+  return calculateRetryHash({
     testCaseHash: testResult.testCaseHash,
     parametersHash: testResult.parametersHash,
   });
+};
 
 export const fetchEnvironments = async () => {
   environmentsStore.value = {

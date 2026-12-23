@@ -1,5 +1,5 @@
 import { computed } from "@preact/signals";
-import { expect, it } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 
 import { currentEnvironment, environmentNameById, environmentsStore, testEnvGroupId } from "../../src/stores/env.js";
 import { currentQualityGateResults } from "../../src/stores/qualityGate.js";
@@ -17,6 +17,22 @@ it("builds environment-neutral group ids from canonical components", () => {
       parametersHash: "parameters-hash",
     }),
   ).toBeNull();
+});
+
+it("skips group lookup only when the report explicitly omits groups", ({ onTestFinished }) => {
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+  });
+  const result = { testCaseHash: "test-case-hash", parametersHash: "parameters-hash" };
+
+  vi.stubGlobal("allureReportOptions", {});
+  expect(testEnvGroupId(result)).toBe("test-case-hash.parameters-hash");
+
+  vi.stubGlobal("allureReportOptions", { hasEnvGroups: true });
+  expect(testEnvGroupId(result)).toBe("test-case-hash.parameters-hash");
+
+  vi.stubGlobal("allureReportOptions", { hasEnvGroups: false });
+  expect(testEnvGroupId(result)).toBeUndefined();
 });
 
 it("does not treat an inherited property as quality gate results", ({ onTestFinished }) => {

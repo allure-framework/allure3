@@ -72,6 +72,8 @@ export type ReportOptions = {
   executor?: ReportExecutorInfo;
   runSummary?: ReportRunSummary;
   runSummaryByEnv?: Record<string, ReportRunSummary>;
+  /** Only an explicit false lets the viewer skip environment group requests. */
+  hasEnvGroups?: boolean;
   stepTreeExpansion?: StepTreeExpansion;
   defaultSortBy?: string;
   overviewHref?: string;
