@@ -111,7 +111,7 @@ vi.mock("@/components/KeyboardShortcuts", () => ({ KeyboardShortcuts: () => null
 vi.mock("@/components/Modal", () => ({ ModalComponent: () => null }));
 vi.mock("@/components/SectionSwitcher", () => ({ SectionSwitcher: () => null }));
 
-import { currentEnvironment, environmentsStore } from "@/stores/env";
+import { currentEnvironment, environmentsStore, fetchTestEnvGroup, testEnvGroupStore } from "@/stores/env";
 import { currentTrId } from "@/stores/testResult";
 
 const selectEnvironment = async (envId: string) => {
@@ -231,6 +231,85 @@ describe("App", () => {
     } finally {
       vi.stubGlobal("window", originalWindow);
     }
+  });
+
+  it("reads a cached environment group again only after a live update", async () => {
+    await openResult("");
+    const first = { testResultsByEnv: { Chrome: "tr-1" } };
+    const next = { testResultsByEnv: { Chrome: "tr-1", Firefox: "tr-2" } };
+    fetchReportJsonDataMock.mockResolvedValueOnce(first);
+    await fetchTestEnvGroup("login");
+    await fetchTestEnvGroup("login");
+    expect(fetchReportJsonDataMock).toHaveBeenCalledTimes(1);
+    expect(testEnvGroupStore("login").value.data).toEqual(first);
+
+    await window.__allureLiveReload?.("report-1");
+
+    fetchReportJsonDataMock.mockClear();
+    await fetchReportJsonDataMock.withImplementation(
+      async () => next,
+      async () => {
+        await fetchTestEnvGroup("login");
+        await fetchTestEnvGroup("login");
+      },
+    );
+    expect(testEnvGroupStore("login").value.data).toEqual(next);
+    expect(fetchReportJsonDataMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["success", "failure"])("ignores a late environment group %s after a live update", async (outcome) => {
+    await openResult("");
+    const pending = Promise.withResolvers<unknown>();
+    fetchReportJsonDataMock.mockReturnValueOnce(pending.promise);
+    const previous = fetchTestEnvGroup(outcome);
+
+    await window.__allureLiveReload?.("report-1");
+
+    const next = { testResultsByEnv: { Chrome: "tr-1", Firefox: "tr-2" } };
+    fetchReportJsonDataMock.mockResolvedValueOnce(next);
+    await fetchTestEnvGroup(outcome);
+    if (outcome === "success") {
+      pending.resolve({ testResultsByEnv: { Chrome: "tr-1" } });
+    } else {
+      pending.reject(new Error("Previous group unavailable"));
+    }
+    await previous;
+
+    expect(testEnvGroupStore(outcome).value.data).toEqual(next);
+    expect(testEnvGroupStore(outcome).value.error).toBeUndefined();
+    expect(testEnvGroupStore(outcome).value.loading).toBe(false);
+  });
+
+  it.each(["first", "second"])("isolates a late group response when the %s group fails", async (failed) => {
+    await openResult("");
+    await window.__allureLiveReload?.("report-1");
+    const pending = Promise.withResolvers<unknown>();
+    const data = { testResultsByEnv: { Chrome: "tr-1" } };
+    const error = new Error("Group unavailable");
+    fetchReportJsonDataMock.mockReturnValueOnce(pending.promise);
+    const first = fetchTestEnvGroup("first");
+    if (failed === "first") {
+      fetchReportJsonDataMock.mockResolvedValueOnce(data);
+    } else {
+      fetchReportJsonDataMock.mockRejectedValueOnce(error);
+    }
+    await fetchTestEnvGroup("second");
+    if (failed === "first") {
+      pending.reject(error);
+    } else {
+      pending.resolve(data);
+    }
+    await first;
+
+    const other = failed === "first" ? "second" : "first";
+    expect(testEnvGroupStore(other).value.data).toEqual(data);
+    expect(testEnvGroupStore(other).value.error).toBeUndefined();
+    expect(testEnvGroupStore(failed).value.error).toBe(error.message);
+
+    fetchReportJsonDataMock.mockResolvedValueOnce(data);
+    await fetchTestEnvGroup(failed);
+    expect(testEnvGroupStore(failed).value.data).toEqual(data);
+    expect(testEnvGroupStore(failed).value.error).toBeUndefined();
   });
 
   it.each(["", "env-1"])("refreshes report widgets once for an open result in environment '%s'", async (env) => {

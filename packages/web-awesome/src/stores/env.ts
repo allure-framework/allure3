@@ -15,7 +15,7 @@ import {
   normalizeEnvironmentsWidget,
   writeLocalStorage,
 } from "@allurereport/web-commons";
-import { effect, signal } from "@preact/signals";
+import { type Signal, effect, signal } from "@preact/signals";
 import type { ReportOptions } from "types";
 
 import type { StoreSignalState } from "@/stores/types";
@@ -26,15 +26,23 @@ export const environmentsStore = signal<StoreSignalState<EnvironmentIdentity[]> 
   data: [],
 });
 
-export const testEnvGroupsStore = signal<
-  StoreSignalState<Record<string, TestEnvGroupData | undefined>> & {
-    data: Record<string, TestEnvGroupData | undefined>;
+type GroupState = StoreSignalState<TestEnvGroupData> & { revision?: number };
+
+const groups = new Map<string, Signal<GroupState>>();
+const emptyGroup = signal<GroupState>({ loading: false });
+
+export const testEnvGroupStore = (id?: string | null) => {
+  if (!id) {
+    return emptyGroup;
   }
->({
-  loading: false,
-  error: undefined,
-  data: {},
-});
+
+  let group = groups.get(id);
+  if (!group) {
+    group = signal<GroupState>({ loading: true });
+    groups.set(id, group);
+  }
+  return group;
+};
 
 export const collapsedEnvironments = signal<string[]>(
   loadFromLocalStorage<string[]>(getReportStorageKey("collapsedEnvironments"), []),
@@ -89,34 +97,34 @@ export const fetchEnvironments = async () => {
   }
 };
 
+let groupRevision = 0;
+
+// Groups also depend on results that can arrive in other environments.
+export const invalidateTestEnvGroups = () => {
+  groupRevision++;
+};
+
 export const fetchTestEnvGroup = async (id: string) => {
-  if (testEnvGroupsStore.peek().data[id]) {
+  const group = testEnvGroupStore(id);
+  const previous = group.peek();
+  const revision = groupRevision;
+  if (previous.revision === revision) {
     return;
   }
 
-  testEnvGroupsStore.value = {
-    ...testEnvGroupsStore.peek(),
-    loading: true,
-    error: undefined,
-  };
+  // Keep expanded rows mounted while refreshing a group we already displayed.
+  group.value = { revision, data: previous.data, loading: !previous.data };
 
   try {
-    const res = await fetchReportJsonData<TestEnvGroupData | undefined>(`data/test-env-groups/${id}.json`);
+    const data = await fetchReportJsonData<TestEnvGroupData>(`data/test-env-groups/${id}.json`);
 
-    testEnvGroupsStore.value = {
-      data: {
-        ...testEnvGroupsStore.peek().data,
-        [id]: res,
-      },
-      error: undefined,
-      loading: false,
-    };
+    if (revision === groupRevision) {
+      group.value = { revision, data, loading: false };
+    }
   } catch (e) {
-    testEnvGroupsStore.value = {
-      ...testEnvGroupsStore.peek(),
-      error: errorMessageFromUnknown(e),
-      loading: false,
-    };
+    if (revision === groupRevision) {
+      group.value = { error: errorMessageFromUnknown(e), loading: false };
+    }
   }
 };
 
