@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/preact-vite";
-import { useState } from "preact/hooks";
+import { useArgs } from "storybook/preview-api";
 
 import { SearchBox } from "@/components/SearchBox";
 
@@ -29,47 +29,30 @@ const meta: Meta<typeof SearchBox> = {
       description: "Debounce time for the onChange callback (in milliseconds).",
     },
   },
+  render: (args) => {
+    // eslint-disable-next-line react-hooks/rules-of-hooks
+    const [, updateArgs] = useArgs();
+
+    return (
+      <SearchBox
+        {...args}
+        onChange={(value) => {
+          updateArgs({ value });
+          console.log("Search value:", value);
+        }}
+      />
+    );
+  },
 };
 
 export default meta;
 type Story = StoryObj<typeof SearchBox>;
 
-export const Default: Story = {
-  render: (args) => {
-    // eslint-disable-next-line react-hooks/rules-of-hooks
-    const [value, setValue] = useState("");
-
-    return (
-      <SearchBox
-        {...args}
-        value={value}
-        onChange={(newValue) => {
-          setValue(newValue);
-          console.log("Search value:", newValue);
-        }}
-      />
-    );
-  },
-};
+export const Default: Story = {};
 
 export const WithPlaceholder: Story = {
   args: {
     placeholder: "Search for items...",
-    value: "",
-  },
-  render: (args) => {
-    const [value, setValue] = useState("");
-
-    return (
-      <SearchBox
-        {...args}
-        value={value}
-        onChange={(newValue) => {
-          setValue(newValue);
-          console.log("Search value:", newValue);
-        }}
-      />
-    );
   },
 };
 
@@ -78,65 +61,26 @@ export const WithInitialValue: Story = {
     placeholder: "Search here...",
     value: "Initial Value",
   },
-  render: (args) => {
-    const [value, setValue] = useState(args.value);
-
-    return (
-      <SearchBox
-        {...args}
-        value={value}
-        onChange={(newValue) => {
-          setValue(newValue);
-          console.log("Search value:", newValue);
-        }}
-      />
-    );
-  },
 };
 
 export const DebouncedSearch: Story = {
   args: {
     placeholder: "Type to search...",
     changeDebounce: 1000,
-    value: "",
-  },
-  render: (args) => {
-    const [value, setValue] = useState("");
-
-    return (
-      <SearchBox
-        {...args}
-        value={value}
-        onChange={(newValue) => {
-          setValue(newValue);
-          console.log("Debounced value:", newValue);
-        }}
-      />
-    );
   },
 };
 
 export const WithError: Story = {
-  render: (args) => {
-    const [value, setValue] = useState("[");
-
-    return <SearchBox {...args} value={value} onChange={setValue} error="Invalid regular expression" />;
+  args: {
+    value: "[",
+    error: "Invalid regular expression",
   },
 };
 
 export const WithSlots: Story = {
-  render: (args) => {
-    const [value, setValue] = useState("");
-
-    return (
-      <SearchBox
-        {...args}
-        value={value}
-        onChange={setValue}
-        placeholder="Search tests"
-        leadingSlot={<span aria-hidden>🔍</span>}
-        trailingSlot={<span aria-hidden>⌘K</span>}
-      />
-    );
+  args: {
+    placeholder: "Search tests",
+    leadingSlot: <span aria-hidden>🔍</span>,
+    trailingSlot: <span aria-hidden>⌘K</span>,
   },
 };
