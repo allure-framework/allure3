@@ -71,8 +71,8 @@ import {
 import {
   convertFixtureResult,
   convertRetry,
+  mapBatch,
   mapConcurrently,
-  writeConcurrently,
 } from "@allurereport/plugin-api/internal/report";
 import {
   createSingleFileScripts,
@@ -223,7 +223,10 @@ export const generateTestResults = async (
 };
 
 export const generateTestCases = async (writer: AwesomeDataWriter, trs: ReportTestResult[]) => {
-  await writeConcurrently(trs, (tr) => writer.writeTestCase(tr));
+  const concurrency = 64;
+  for (let i = 0; i < trs.length; i += concurrency) {
+    await mapBatch(trs.slice(i, i + concurrency), (tr) => writer.writeTestCase(tr));
+  }
 };
 
 const envGroupWriteConcurrency = 64;
@@ -895,6 +898,7 @@ export const generateStaticFiles = async (
     overviewHref,
   };
 
+  let index: Buffer;
   try {
     const html = compiledTemplate({
       headTags: headTags.join("\n"),
@@ -908,18 +912,17 @@ export const generateStaticFiles = async (
       singleFile: payload.singleFile,
     });
 
-    await reportFiles.addFile("index.html", injectReportDataScript(html, reportDataFiles));
-
-    return reportInfo;
+    index = injectReportDataScript(html, reportDataFiles);
   } catch (err) {
-    if (err instanceof RangeError) {
-      // eslint-disable-next-line no-console
-      console.error("The report is too large to be generated in the single file mode!");
-      process.exit(1);
+    if (payload.singleFile && err instanceof RangeError) {
+      throw new Error("The report is too large to be generated in the single file mode!", { cause: err });
     }
 
     throw err;
   }
+
+  await reportFiles.addFile("index.html", index);
+  return reportInfo;
 };
 
 export const generateAllCharts = async (

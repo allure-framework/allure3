@@ -208,7 +208,7 @@ export class AllureReport {
   #publishedRemoteHrefs: Set<string> = new Set();
   #artifactFilesByPath: Map<string, ReportArtifact> = new Map();
   #published = false;
-  readonly #failedGenerationPlugins = new Set<string>();
+  readonly #failedGenerationPlugins = new Set<PluginInstance>();
   readonly #fatalPluginErrors: { pluginId: string; error: Error }[] = [];
   #endGeneratePerfSpan?: () => void;
   #resolvedReportUrl?: string;
@@ -329,6 +329,16 @@ export class AllureReport {
     this.#output = output;
   }
 
+  /** Returns true if a matching plugin failed during start or done. */
+  hasFailedPlugin(matches: (plugin: Plugin) => boolean): boolean {
+    for (const { plugin } of this.#failedGenerationPlugins) {
+      if (matches(plugin)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   get hasQualityGate() {
     return !!this.#qualityGate;
   }
@@ -418,11 +428,10 @@ export class AllureReport {
       return;
     }
 
+    const failedIds = new Set(Array.from(this.#failedGenerationPlugins, ({ id }) => id));
     const reportsToPublish = (await this.#getReportsToPublish()).filter(
       ({ pluginId, publish, files }) =>
-        publish &&
-        !this.#failedGenerationPlugins.has(pluginId) &&
-        Object.keys(files).some((filename) => filename !== "summary.json"),
+        publish && !failedIds.has(pluginId) && Object.keys(files).some((filename) => filename !== "summary.json"),
     );
 
     if (!this.#allureServiceClient || reportsToPublish.length === 0) {
@@ -723,7 +732,7 @@ export class AllureReport {
     const failedPlugins = await this.#eachPlugin(true, async (plugin, context) => {
       await plugin.start?.(context, this.#store, this.#realtimeChannel.subscriber);
     });
-    failedPlugins.forEach((id) => this.#failedGenerationPlugins.add(id));
+    failedPlugins.forEach((instance) => this.#failedGenerationPlugins.add(instance));
 
     if (this.#realTime) {
       await this.#runRealtimeUpdate();
@@ -1436,7 +1445,7 @@ export class AllureReport {
           });
         }),
       );
-      failedPlugins.forEach((id) => this.#failedGenerationPlugins.add(id));
+      failedPlugins.forEach((instance) => this.#failedGenerationPlugins.add(instance));
       this.#finishGeneratePerfSpan();
 
       const ciContext = this.#dump ? undefined : createReportCiContext(this.#ci);
@@ -1577,9 +1586,11 @@ export class AllureReport {
       this.#state = {};
     }
 
-    const failed = new Set<string>();
+    const failed = new Set<PluginInstance>();
 
-    for (const { enabled, id, plugin, options } of this.#plugins) {
+    for (const instance of this.#plugins) {
+      const { enabled, id, plugin, options } = instance;
+
       if (!enabled) {
         continue;
       }
@@ -1587,7 +1598,7 @@ export class AllureReport {
       const pluginState = this.#getPluginState(initState, id);
 
       if (!pluginState) {
-        failed.add(id);
+        failed.add(instance);
         console.error("plugin error: state is empty");
         continue;
       }
@@ -1645,7 +1656,7 @@ export class AllureReport {
           this.#state![id] = pluginState;
         }
       } catch (e) {
-        failed.add(id);
+        failed.add(instance);
         console.error(`plugin ${id} error`, e);
       }
     }

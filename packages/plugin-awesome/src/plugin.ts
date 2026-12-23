@@ -115,7 +115,16 @@ type PerfAwarePluginContext = PluginContext & {
   perf?: PluginPerformance;
 };
 
+// Core and the CLI can load separate copies of the bundled plugin.
+const awesomePlugin = Symbol.for("@allurereport/plugin-awesome");
+
 export class AwesomePlugin implements Plugin {
+  readonly [awesomePlugin] = true;
+
+  static isAwesome(this: void, plugin: Plugin): boolean {
+    return awesomePlugin in plugin;
+  }
+
   static readonly configExpressions = {
     filter: "testFilter",
     reportName: "name",

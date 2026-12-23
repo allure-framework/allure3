@@ -501,6 +501,128 @@ export default class BufferedPlugin {
     35_000,
   );
 
+  it.each([true, false])(
+    "isolates a failing plugin with the same normalized ID as Awesome (optional first %s)",
+    async (first) => {
+      const cwd = join(tempDir, "shared-id-" + first);
+      const results = join(cwd, "results");
+      const config = join(cwd, "config.json");
+      const output = join(cwd, "out");
+      const plugin = join(cwd, "optional.mjs");
+      await mkdir(results, { recursive: true });
+      await writeFile(join(results, "simple-result.json"), await readFile(simpleResultFixture));
+      await writeFile(plugin, 'export default class { async done() { throw new Error("optional plugin failed"); } }');
+      const optional = { "@company/awesome": { import: plugin } };
+      await writeJson(config, { plugins: first ? { ...optional, awesome: {} } : { awesome: {}, ...optional } });
+
+      const result = await runCommandWithExitCode(
+        process.execPath,
+        [cliPath, "generate", results, "--config", config, "--output", output],
+        { cwd, timeout: 15_000 },
+      );
+      await attachCommandOutput("optional plugin failure", result);
+      expect(result.stderr).toContain("optional plugin failed");
+      expect(await pathExists(join(output, "index.html"))).toBe(true);
+      expect(result.exitCode).toBe(0);
+    },
+    20_000,
+  );
+
+  it.each([0, 7])(
+    "fails run on an Awesome write error and preserves a worker failure (worker exit %i)",
+    async (code) => {
+      const cwd = join(tempDir, "run-output-conflict-" + code);
+      const config = join(cwd, "config.json");
+      const runner = join(cwd, "runner.cjs");
+      await mkdir(cwd, { recursive: true });
+      await writeJson(config, { output: join(cwd, "out"), plugins: { awesome: {} } });
+      await writeFile(
+        runner,
+        `
+      const fs = require("node:fs");
+      fs.mkdirSync("allure-results", { recursive: true });
+      fs.copyFileSync(process.argv[2], "allure-results/simple-result.json");
+      fs.mkdirSync("out/awesome/data", { recursive: true });
+      fs.writeFileSync("out/awesome/data/test-results", "conflict");
+      process.exitCode = ${code};
+    `,
+      );
+      const result = await runCommandWithExitCode(
+        process.execPath,
+        [cliPath, "run", "--config", config, "--", process.execPath, runner, simpleResultFixture],
+        { cwd, timeout: 20_000 },
+      );
+      await attachCommandOutput("run with a report write error", result);
+      expect(result.stderr).toMatch(/EEXIST.*test-results/);
+      expect(result.exitCode).toBe(code === 0 ? 1 : code);
+      expect(await pathExists(join(cwd, "out/index.html"))).toBe(false);
+    },
+    25_000,
+  );
+
+  it.each([
+    { command: "awesome", classic: "off" },
+    { command: "generate", classic: "off" },
+    { command: "generate", classic: "before" },
+    { command: "generate", classic: "after" },
+  ])(
+    "fails $command on an Awesome card write error and keeps other reports (Classic $classic)",
+    async ({ command, classic }) => {
+      const cwd = join(tempDir, command + "-output-conflict-" + classic);
+      const results = join(cwd, "results");
+      const config = join(cwd, "config.json");
+      await mkdir(results, { recursive: true });
+      await writeFile(join(results, "simple-result.json"), await readFile(simpleResultFixture));
+      if (command === "generate") {
+        // Force another evaluation of the plugin, as in a nested installation.
+        const entry = pathToFileURL(join(repoRoot, "packages/plugin-awesome/dist/plugin.js"));
+        entry.search = "copy";
+        const plugin = join(cwd, "site.mjs");
+        await writeFile(plugin, `export { AwesomePlugin as default } from ${JSON.stringify(entry.href)};`);
+        await writeJson(config, {
+          plugins: {
+            ...(classic === "before" && { classic: {} }),
+            site: { import: plugin },
+            ...(classic === "after" && { classic: {} }),
+          },
+        });
+      } else {
+        await writeJson(config, {});
+      }
+
+      for (const blocked of [false, true]) {
+        await step(blocked ? "block the card directory with a file" : "generate a working report", async () => {
+          const output = join(cwd, blocked ? "blocked" : "control");
+          const data = join(output, command === "awesome" ? "awesome" : "site", "data");
+          await mkdir(data, { recursive: true });
+          if (blocked) {
+            await writeFile(join(data, "test-results"), "conflict");
+          }
+
+          const result = await runCommandWithExitCode(
+            process.execPath,
+            [cliPath, command, results, "--config", config, "--output", output],
+            { cwd, timeout: 15_000 },
+          );
+          await attachCommandOutput(command, result);
+          expect(result.exitCode).toBe(blocked ? 1 : 0);
+          const site = classic === "off" ? output : join(output, "site");
+          expect(await pathExists(join(site, "index.html"))).toBe(!blocked);
+          if (classic !== "off") {
+            expect((await stat(join(output, "classic", "index.html"))).size).toBeGreaterThan(0);
+          }
+          if (blocked) {
+            expect(result.stderr).toMatch(/EEXIST.*test-results/);
+            expect(result.stdout).not.toContain("successfully generated");
+          } else if (command === "awesome") {
+            expect(result.stdout).toContain("successfully generated");
+          }
+        });
+      }
+    },
+    35_000,
+  );
+
   it("runs the built generate command with a TypeScript config", async () => {
     const fixtureDir = join(tempDir, "typescript-config-generate");
     const resultsDir = join(fixtureDir, "allure-results");

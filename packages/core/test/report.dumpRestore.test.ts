@@ -849,6 +849,39 @@ describe("AllureReport.restoreState (dump zip)", () => {
     });
   });
 
+  it("finishes other plugins and cleans up restored attachments after a report plugin fails", async () => {
+    const input = tempZipPath();
+    await writeAttachmentDump(input, "proof", "ready");
+    class FailingReport {
+      async done() {
+        throw new Error("report write failed");
+      }
+    }
+    const config = await resolveConfig({ output: await tempDir() }, { plugins: {} });
+    let content: string | undefined;
+    const consumer = {
+      async done(_: PluginContext, store: AllureStore) {
+        const file = await store.attachmentContentById("proof");
+        content = await file?.asUtf8String();
+      },
+    };
+    const report = new AllureReport({
+      ...config,
+      plugins: [
+        { id: "site", enabled: true, options: {}, plugin: new FailingReport() },
+        { id: "consumer", enabled: true, options: {}, plugin: consumer },
+      ],
+    });
+    const dir = await restoreInTempDir(report, [input]);
+    await report.start();
+    await report.done();
+
+    expect(report.hasFailedPlugin((plugin) => plugin instanceof FailingReport)).toBe(true);
+    expect(report.hasFailedPlugin((plugin) => plugin === consumer)).toBe(false);
+    expect(content).toBe("ready");
+    expect(await readdir(dir)).toEqual([]);
+  });
+
   it("removes temporary files after writing a new dump from restored attachments", async () => {
     const dir = await tempDir();
     const dump = join(dir, "merged");

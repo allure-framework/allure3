@@ -35,6 +35,7 @@ AllureReportMock.prototype.readResult = vi.fn();
 AllureReportMock.prototype.start = vi.fn();
 AllureReportMock.prototype.update = vi.fn();
 AllureReportMock.prototype.done = vi.fn();
+AllureReportMock.prototype.hasFailedPlugin = vi.fn().mockReturnValue(false);
 AllureReportMock.prototype.validate = vi.fn();
 AllureReportMock.prototype.dumpState = vi.fn();
 AllureReportMock.prototype.restoreState = vi.fn();

@@ -44,3 +44,24 @@ it.each([
   expect(files.has("feature-assets.json")).toBe(false);
   expect(files.get("index.html")!.toString()).toContain(`src="${archive.manifest["main.js"]}"`);
 });
+
+it("propagates the original index writer error to the caller", async () => {
+  const error = new RangeError("writer failed");
+  await expect(
+    generateStaticFiles({
+      id: "awesome",
+      allureVersion: "test",
+      reportUuid: "test",
+      reportName: "test",
+      reportDataFiles: [],
+      reportFiles: {
+        async addFile(file) {
+          if (file === "index.html") {
+            throw error;
+          }
+          return file;
+        },
+      },
+    }),
+  ).rejects.toBe(error);
+});

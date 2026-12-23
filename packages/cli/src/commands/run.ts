@@ -322,6 +322,9 @@ export class RunCommand extends Command {
         resultsPatterns,
       });
       finalExitCode = globalExitCode.actual ?? globalExitCode.original;
+      if (allureReport.hasFailedPlugin(Awesome.isAwesome)) {
+        return finalExitCode || 1;
+      }
     } finally {
       await cleanupMutedPlan();
     }
