@@ -46,6 +46,8 @@ export const MetadataButton: FunctionalComponent<MetadataButtonProps> = ({
         className,
       )}
       type={"button"}
+      data-native-activation=""
+      aria-expanded={isOpened}
       onClick={() => setIsOpen(!isOpened)}
     >
       {titleNode}

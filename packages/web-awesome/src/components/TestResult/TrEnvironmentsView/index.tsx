@@ -21,7 +21,7 @@ export const TrEnvironmentSection: FunctionalComponent<{
   const [error, setError] = useState<TestResultLoadError>();
 
   useEffect(() => {
-    // A previous read may have failed before this group was published again.
+    // Retry when the group changes if the result file was missing on the first request.
     if (testResultStore.peek().data?.[testResultId]) {
       return;
     }
