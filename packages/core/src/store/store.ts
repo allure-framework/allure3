@@ -118,6 +118,13 @@ export const updateMapWithRecord = <K extends string | number | symbol, T = any>
   return map;
 };
 
+export const markAttachmentLinkMissed = (attachment: AttachmentLink) => {
+  attachment.missed = true;
+  if ("contentLength" in attachment) {
+    delete attachment.contentLength;
+  }
+};
+
 const relinkAttachmentSteps = (steps: TestStepResult[] = [], attachments: Map<string, AttachmentLink>) => {
   steps.forEach((step) => {
     if (step.type === "attachment") {
@@ -763,6 +770,8 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
 
     if (attachment) {
       this.#attachmentContents.set(indexedAttachment.id, attachment);
+    } else {
+      this.#attachmentContents.delete(indexedAttachment.id);
     }
 
     attachmentIds.push(indexedAttachment.id);
@@ -1451,10 +1460,7 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
       return;
     }
 
-    const missedAttachment = attachment as AttachmentLink & { contentLength?: number; missed: boolean };
-
-    missedAttachment.missed = true;
-    delete missedAttachment.contentLength;
+    markAttachmentLinkMissed(attachment);
     this.#attachmentContents.delete(attachmentId);
     this.#relinkRestoredAttachmentSteps();
   }
@@ -1481,9 +1487,12 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
     this.#testResults.forEach(({ steps }) => {
       relinkAttachmentSteps(steps, this.#attachments);
     });
-    this.#fixtures.forEach(({ steps }) => {
-      relinkAttachmentSteps(steps, this.#attachments);
+    // A reader may reuse a fixture UUID. Earlier test cards still own their original steps.
+    const fixtures = new Set(this.#fixtures.values());
+    this.indexFixturesByTestResult.forEach((indexed) => {
+      indexed.forEach((fixture) => fixtures.add(fixture));
     });
+    fixtures.forEach(({ steps }) => relinkAttachmentSteps(steps, this.#attachments));
   }
 
   async metadataByKey<T>(key: string): Promise<T | undefined> {
@@ -2000,7 +2009,30 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
 
     this.#retrySubstore.restoreIngestOrder(testResultIdsIngestOrder, (id) => this.#testResults.has(id));
 
-    updateMapWithRecord(this.#attachments, attachments);
+    let replacesAttachments = false;
+    for (const [id, attachment] of Object.entries(attachments)) {
+      replacesAttachments ||= this.#attachments.has(id);
+      this.#attachments.set(id, attachment);
+      // A missing payload in this dump must not expose an older file with the same id.
+      if (attachment.missed) {
+        this.#attachmentContents.delete(id);
+      }
+    }
+
+    // Indexes from earlier dumps hold links by reference, just like attachment steps.
+    if (replacesAttachments) {
+      const relink = (links: AttachmentLink[]) => {
+        links.forEach((link, index) => {
+          const restored = attachments[link.id];
+          if (restored?.used) {
+            links[index] = restored;
+          }
+        });
+      };
+      this.indexAttachmentByTestResult.forEach(relink);
+      this.indexAttachmentByFixture.forEach(relink);
+    }
+
     updateMapWithRecord(this.#fixtures, fixtures);
 
     Object.entries(attachmentsContents).forEach(([id, content]) => {
