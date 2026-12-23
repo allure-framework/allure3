@@ -7,7 +7,7 @@ import {
   type MoveFocusResult,
   type SubtreeToggleState,
 } from "@allurereport/web-commons";
-import { batch, computed, effect, signal } from "@preact/signals";
+import { batch, computed, effect, signal, untracked } from "@preact/signals";
 import type { ReportRecursiveTree as RecursiveTree } from "types";
 
 import { statsByEnvStore } from "@/stores";
@@ -137,7 +137,8 @@ export const syncKeyboardStateFromRoute = () => {
     return;
   }
 
-  ensureTreeFocusId();
+  // The flat tree has its own effect. Expanding a section must not trigger route focus cleanup.
+  untracked(ensureTreeFocusId);
 
   const hasTest = Boolean(currentTrId.value);
   const split = isSplitMode.value;

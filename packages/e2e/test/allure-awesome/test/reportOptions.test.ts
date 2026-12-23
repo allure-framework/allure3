@@ -1,6 +1,6 @@
 import { mkdir, rename } from "node:fs/promises";
 
-import { AllureReport, FileSystemReportFiles } from "@allurereport/core";
+import { AllureReport, FileSystemReportFiles, type FullConfig } from "@allurereport/core";
 import { md5 } from "@allurereport/plugin-api";
 import AwesomePlugin from "@allurereport/plugin-awesome";
 import { BufferResultFile } from "@allurereport/reader-api";
@@ -112,14 +112,14 @@ test.describe("allure-awesome", () => {
       }
     });
 
-    test("refreshes widgets when a result arrives in the open report", async ({ page }, info) => {
-      const output = info.outputPath("report");
+    const createLiveReport = async (output: string, dynamicEnvironments?: FullConfig["dynamicEnvironments"]) => {
       const server = await serve({ servePath: output });
       const report = new AllureReport({
         name: "Live report",
         open: false,
         port: undefined,
         realTime: true,
+        dynamicEnvironments,
         output,
         reportFiles: new FileSystemReportFiles(output),
         plugins: [
@@ -137,6 +137,13 @@ test.describe("allure-awesome", () => {
           },
         ],
       });
+
+      return { report, server };
+    };
+
+    test("refreshes widgets when a result arrives in the open report", async ({ page }, info) => {
+      const output = info.outputPath("report");
+      const { report, server } = await createLiveReport(output);
       const result = { ...fixtures.testResults[0], uuid: "login", labels: [{ name: "tag", value: "smoke" }] };
       const id = md5(result.uuid);
       const read = (file: string, data: string) => report.readResult(new BufferResultFile(Buffer.from(data), file));
@@ -175,6 +182,53 @@ test.describe("allure-awesome", () => {
         });
         await expect(page).toHaveURL(/#metrics$/);
         await expect(page.getByTestId("metrics-view")).toContainText("duration");
+        expect(await initialDocument.evaluate((initial) => initial === document)).toBe(true);
+      } finally {
+        await server.stop();
+        await report.done();
+      }
+    });
+
+    test("keeps the expanded environment when another result arrives in watch mode", async ({ page }, info) => {
+      const { report, server } = await createLiveReport(
+        info.outputPath("report"),
+        ({ labels }) => labels.find(({ name }) => name === "browser")?.value,
+      );
+      const addResult = async (browser: string, status: Status) => {
+        const result = {
+          ...fixtures.testResults[0],
+          uuid: browser,
+          status,
+          statusDetails: status === Status.FAILED ? { message: "Login failed" } : undefined,
+          labels: [{ name: "browser", value: browser }],
+        };
+        await report.readResult(new BufferResultFile(Buffer.from(JSON.stringify(result)), `${browser}-result.json`));
+      };
+
+      try {
+        await report.start();
+        await page.route("https://**/*", (route) => route.abort());
+        const id = md5("Chrome");
+        const missing = page.waitForResponse((response) => response.url().includes(`/test-results/${id}.json`));
+        await page.goto(`${server.url}/awesome/#testresult/${id}/environments`);
+        expect((await missing).status()).toBe(404);
+
+        await addResult("Chrome", Status.FAILED);
+        const tab = page.getByTestId("test-result-tab-environments");
+        const rows = page.getByTestId("test-result-env-item");
+        const chrome = rows.filter({ hasText: "Chrome" });
+        await expect(tab).toContainText("1");
+        await chrome.getByRole("button").click();
+        await expect(chrome).toContainText("Login failed");
+        const initialDocument = await page.evaluateHandle(() => document);
+
+        await tab.focus();
+        await addResult("Firefox", Status.PASSED);
+        await expect(tab).toContainText("2");
+        await expect(rows).toHaveCount(2);
+        await expect(rows.filter({ hasText: "Firefox" })).toBeVisible();
+        await expect(tab).toBeFocused();
+        await expect(chrome).toContainText("Login failed");
         expect(await initialDocument.evaluate((initial) => initial === document)).toBe(true);
       } finally {
         await server.stop();

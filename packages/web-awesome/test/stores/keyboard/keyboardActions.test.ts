@@ -107,6 +107,29 @@ const resetAll = () => {
   environmentsStore.value = { loading: false, error: undefined, data: [] };
 };
 
+describe("focus during live updates", () => {
+  beforeEach(resetAll);
+  afterEach(resetAll);
+
+  it("updates tree focus without blurring the current tab until the route changes", () => {
+    setupTree(["tr-1"]);
+    setHash("testresult/tr-1/environments");
+    const tab = document.createElement("button");
+    document.body.append(tab);
+    try {
+      tab.focus();
+      setupTree(["tr-2"]);
+      expect(treeFocusId.value).toBe("tr-2");
+      expect(document.activeElement).toBe(tab);
+
+      setHash("testresult/tr-2");
+      expect(document.activeElement).not.toBe(tab);
+    } finally {
+      tab.remove();
+    }
+  });
+});
+
 // ---------------------------------------------------------------------------
 // goToNextTestResult
 // ---------------------------------------------------------------------------
