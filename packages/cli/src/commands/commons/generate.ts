@@ -1,4 +1,4 @@
-import { cwd as processCwd, exit } from "node:process";
+import { exit } from "node:process";
 
 import { createReportContext, type ReportContext } from "@allurereport/ci";
 import type { FullConfig } from "@allurereport/core";
@@ -6,10 +6,11 @@ import { AllureReport, filterFailedQualityGateResults, stringifyQualityGateResul
 import { KnownError } from "@allurereport/service";
 import { red, yellow } from "yoctocolors";
 
-import { cleanOutputDirectory, isOutputDirectoryNotEmpty } from "../../utils/cleanOutput.js";
+import { isOutputDirectoryNotEmpty } from "../../utils/cleanOutput.js";
 import { findFilesByGlobs } from "../../utils/fileSystem.js";
 import { logError } from "../../utils/logs.js";
 import { resolveAndFindResultsDirs, resolveResultsPatterns } from "../../utils/resultsPatterns.js";
+import { cleanReportOutput } from "./cleanReportOutput.js";
 
 export type GenerateResult = {
   summary?: ReportContext;
@@ -42,25 +43,11 @@ export const generate = async (params: {
 
   if (params.clean) {
     try {
-      // the report reads these files later, so they must be resolved before the output is removed,
-      // with the same base and glob options as the core, so only files the report really reads are protected
-      const globalAttachments = await findFilesByGlobs(
-        params.config.cwd ?? processCwd(),
-        params.config.globalAttachments ?? [],
-        { dot: false, windowsPathsNoEscape: false },
-      );
-
-      await cleanOutputDirectory({
-        output: params.config.output,
-        cwd: params.cwd,
-        resultsDirs: resultDirectories,
-        inputs: [
-          ...dumpFiles,
-          ...globalAttachments,
-          params.config.historyPath,
-          params.config.resolutions?.knownIssuesPath,
-        ].filter((path): path is string => !!path),
-      });
+      // Preserve generate --clean's existing protection for the known issues export.
+      await cleanReportOutput(params.cwd, params.config, resultDirectories, [
+        ...dumpFiles,
+        params.config.resolutions?.knownIssuesPath,
+      ]);
     } catch (error) {
       // eslint-disable-next-line no-console
       console.error(red(error instanceof Error ? error.message : String(error)));

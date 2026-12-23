@@ -1,10 +1,9 @@
 import * as console from "node:console";
 import { realpath } from "node:fs/promises";
-import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
 
-import { AllureReport, isFileNotFoundError, readConfig } from "@allurereport/core";
+import { AllureReport, readConfig } from "@allurereport/core";
 import type { Watcher } from "@allurereport/directory-watcher";
 import { allureResultsDirectoriesWatcher, newFilesInDirectoryWatcher } from "@allurereport/directory-watcher";
 import Awesome from "@allurereport/plugin-awesome";
@@ -17,6 +16,7 @@ import { Command, Option } from "clipanion";
 import { resolveResultsPatterns } from "../utils/resultsPatterns.js";
 import { serverOptionsFromConfig } from "../utils/serverOptions.js";
 import { boundedTerminationSignal, notifySignals, waitForAbort } from "../utils/signals.js";
+import { cleanLiveOutput } from "./commons/cleanReportOutput.js";
 import { createLiveIngestionFailureHandler } from "./commons/liveIngestionFailure.js";
 import { allureResultsDirectoriesGlobWatcher } from "./commons/resultsDiscovery.js";
 
@@ -114,13 +114,7 @@ export class WatchCommand extends Command {
     const resultsPatterns = resolveResultsPatterns(this.resultsDir ?? [], config.resultsDir);
     const useDynamicNameDiscovery = resultsPatterns.length === 0;
 
-    try {
-      await rm(config.output, { recursive: true });
-    } catch (e) {
-      if (!isFileNotFoundError(e)) {
-        console.error("could not clean output directory", e);
-      }
-    }
+    await cleanLiveOutput(cwd, config, resultsPatterns);
 
     // FIXME: do we need to start the server when there's no servable reports in the config?
     const server = await serve({

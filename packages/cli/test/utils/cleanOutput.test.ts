@@ -101,6 +101,46 @@ describe("getUnsafeCleanReason", () => {
     ).toBe(undefined);
   });
 
+  it("protects the link used to reach an input outside the report", async () => {
+    const output = join(tmp, "report");
+    const link = join(output, "link");
+    const target = join(tmp, "data");
+    await mkdir(output);
+    await mkdir(target);
+    await writeFile(join(target, "log.txt"), "proof");
+    await symlink(target, link, platform === "win32" ? "junction" : "dir");
+    await expect(cleanOutputDirectory({ cwd: tmp, output, inputs: [join(link, "log.txt")] })).rejects.toThrow(
+      /input file/,
+    );
+    expect(existsSync(join(link, "log.txt"))).toBe(true);
+  });
+
+  it.each(["explicit", "indirect"])("protects an %s intermediate link inside the report", async (mode) => {
+    const output = join(tmp, "report");
+    const alias = join(tmp, "alias");
+    const data = join(tmp, "data");
+    const kind = platform === "win32" ? "junction" : "dir";
+    await mkdir(output);
+    await mkdir(data);
+    const link = join(output, "link");
+    await symlink(data, link, kind);
+    await symlink(mode === "explicit" ? output : link, alias, kind);
+    await writeFile(join(data, "plan.json"), "{}");
+    const plan = mode === "explicit" ? join(alias, "link", "plan.json") : join(alias, "plan.json");
+
+    await expect(cleanOutputDirectory({ cwd: tmp, output, inputs: [plan] })).rejects.toThrow(/input file/);
+    expect(existsSync(plan)).toBe(true);
+  });
+
+  it.skipIf(platform === "win32")("keeps directories traversed before .. in an input path", async () => {
+    await mkdir(join(tmp, "out", "sub"), { recursive: true });
+    await writeFile(join(tmp, "plan.json"), "{}");
+    await expect(
+      cleanOutputDirectory({ cwd: tmp, output: "out", inputs: ["out/sub/../../plan.json"] }),
+    ).rejects.toThrow(/input file/);
+    expect(existsSync(`${tmp}/out/sub/../../plan.json`)).toBe(true);
+  });
+
   it("sees through symlinks", async () => {
     const results = join(tmp, "results");
     const link = join(tmp, "link");
