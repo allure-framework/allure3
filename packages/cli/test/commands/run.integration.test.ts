@@ -12,6 +12,7 @@ import { attachment, epic, feature, label, step, story } from "allure-js-commons
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vite-plus/test";
 
 import { stopProcessTree, terminationOf } from "../../src/utils/process.js";
+import { startTestOpsWorkflow } from "./fixtures/testopsWorkflow.js";
 
 const execFileAsync = promisify(execFile);
 const commandsDir = dirname(fileURLToPath(import.meta.url));
@@ -177,6 +178,165 @@ describe("run command integration", () => {
 
   afterAll(async () => {
     await rm(tempDir, { recursive: true, force: true });
+  });
+
+  describe("workflow workers", () => {
+    const runWorker = async (
+      endpoint: string,
+      provider: "github" | "circle",
+      job: string,
+      { next = false, standalone = false, dump = false } = {},
+    ) => {
+      const cwd = await mkdtemp(join(tempDir, `${provider}-${job}-`));
+      const config = join(cwd, "allurerc.json");
+      const runner = join(cwd, "runner.mjs");
+      const sha = "a".repeat(40);
+      const number = job === "early" ? "10" : job === "slow" ? "11" : "12";
+      const ci =
+        provider === "github"
+          ? {
+              GITHUB_ACTIONS: "true",
+              GITHUB_SERVER_URL: "https://github.com",
+              GITHUB_REPOSITORY: "owner/repo",
+              GITHUB_WORKFLOW: "Validate",
+              GITHUB_RUN_ID: next ? "12346" : "12345",
+              GITHUB_RUN_NUMBER: "37",
+              GITHUB_JOB: job,
+              GITHUB_SHA: sha,
+            }
+          : {
+              CIRCLECI: "true",
+              CIRCLE_WORKFLOW_ID: next ? "wf-8" : "wf-7",
+              CIRCLE_WORKFLOW_JOB_ID: job,
+              CIRCLE_BUILD_NUM: number,
+              CIRCLE_BUILD_URL: `https://circleci.com/gh/owner/repo/${number}`,
+              CIRCLE_SHA1: sha,
+            };
+      await writeJson(config, {
+        plugins: { log: {} },
+        testops: standalone ? {} : { shareLaunchPerPipeline: true },
+      });
+      await writeFile(
+        runner,
+        `
+        import { randomUUID } from "node:crypto";
+        import { mkdir, writeFile } from "node:fs/promises";
+        await mkdir("allure-results", { recursive: true });
+        const name = ${JSON.stringify(job)};
+        const failed = name === "early";
+        await writeFile("allure-results/" + name + "-result.json", JSON.stringify({
+          uuid: randomUUID(), name, fullName: "suite." + name, status: failed ? "failed" : "passed", start: 1, stop: 2,
+        }));
+        process.exitCode = failed ? 7 : 0;
+      `,
+      );
+      const result = await runCommandWithExitCode(
+        process.execPath,
+        [
+          cliPath,
+          "run",
+          "--config",
+          config,
+          "--results-dir",
+          join(cwd, "allure-results"),
+          ...(dump ? ["--dump=shard"] : []),
+          "--",
+          process.execPath,
+          runner,
+        ],
+        {
+          cwd,
+          timeout: 30_000,
+          env: {
+            CODEBUILD_BUILD_ARN: undefined,
+            SYSTEM_DEFINITIONID: undefined,
+            BITBUCKET_PIPELINE_UUID: undefined,
+            CIRCLECI: undefined,
+            DRONE_SYSTEM_HOST: undefined,
+            GITHUB_ACTIONS: undefined,
+            GITHUB_EVENT_PATH: undefined,
+            GITLAB_CI: undefined,
+            JENKINS_URL: undefined,
+            ...ci,
+            ALLURE_ENDPOINT: endpoint,
+            ALLURE_TOKEN: "test-token",
+            ALLURE_PROJECT_ID: "42",
+          },
+        },
+      );
+      return { exitCode: result.exitCode, zipPath: join(cwd, "shard.zip") };
+    };
+
+    it.each(["github", "circle"] as const)(
+      "share a launch without aggregation (%s)",
+      async (provider) => {
+        const server = await startTestOpsWorkflow("shared");
+        try {
+          const earlyWorkers = await Promise.all([
+            runWorker(server.endpoint, provider, "early"),
+            runWorker(server.endpoint, provider, "slow"),
+          ]);
+          const late = await runWorker(server.endpoint, provider, "late");
+          const exits = [...earlyWorkers, late].map(({ exitCode }) => exitCode);
+          const firstRun = [...server.results];
+          const fresh = await runWorker(server.endpoint, provider, "late", { next: true });
+          const nextRunTargets = server.results.slice(firstRun.length).map(({ target }) => target);
+          const firstRunTargets = firstRun.map(({ target }) => target);
+          const firstRunSessionIds = firstRun.map(({ sessionId }) => sessionId);
+          const firstRunNames = firstRun.map(({ name }) => name);
+          const { directCreates, stops, progressPolls, explicitCloses, startAttempts } = server.calls;
+
+          expect(server.unexpected).toEqual([]);
+          expect(exits).toEqual([7, 0, 0]);
+          expect(fresh.exitCode).toBe(0);
+          expect(firstRunTargets).toEqual([
+            [987, 456],
+            [987, 456],
+            [987, 456],
+          ]);
+          expect(new Set(firstRunSessionIds).size).toBe(3);
+          expect(firstRunNames.sort()).toEqual(["early", "late", "slow"]);
+          expect(nextRunTargets).toEqual([[988, 457]]);
+          expect(startAttempts).toBe(5);
+          expect(server.startHints.every((hint) => hint.autoclose === true)).toBe(true);
+          expect([directCreates, stops, progressPolls, explicitCloses]).toEqual([0, 0, 0, 0]);
+        } finally {
+          await server.close();
+        }
+      },
+      100_000,
+    );
+
+    it("stay independent by default", async () => {
+      const server = await startTestOpsWorkflow("standalone");
+      try {
+        const first = await runWorker(server.endpoint, "github", "slow", { standalone: true });
+        const second = await runWorker(server.endpoint, "github", "late", { standalone: true });
+        const { directCreates, stops, explicitCloses } = server.calls;
+
+        expect(server.unexpected).toEqual([]);
+        expect([first.exitCode, second.exitCode]).toEqual([0, 0]);
+        expect(server.registeredLaunchIds).toEqual([987, 988]);
+        expect([directCreates, stops, explicitCloses]).toEqual([2, 2, 2]);
+      } finally {
+        await server.close();
+      }
+    }, 70_000);
+
+    it("preserve a failed command and dump on refused admission", async () => {
+      const server = await startTestOpsWorkflow("refused");
+      try {
+        const result = await runWorker(server.endpoint, "github", "early", { dump: true });
+        const { startAttempts, directCreates } = server.calls;
+
+        expect(server.unexpected).toEqual([]);
+        expect(result.exitCode).toBe(7);
+        expect(await pathExists(result.zipPath)).toBe(true);
+        expect([startAttempts, directCreates, server.sessions.size]).toEqual([1, 0, 0]);
+      } finally {
+        await server.close();
+      }
+    }, 40_000);
   });
 
   it("persists a global error when SIGINT interrupts allure run", async () => {

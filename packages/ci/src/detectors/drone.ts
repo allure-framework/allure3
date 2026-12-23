@@ -1,6 +1,7 @@
 import { type CiDescriptor, CiType, GitProvider } from "@allurereport/core-api";
 
 import { resolveRepositoryFromGitUrl } from "../helpers/gitProvider.js";
+import { parseBuildUrl, pipelinePart, pipelineScope } from "../helpers/pipelineIdentity.js";
 import { getEnv } from "../utils.js";
 
 export const getJobRunUID = (): string => getEnv("DRONE_BUILD_NUMBER");
@@ -94,6 +95,13 @@ export const drone: CiDescriptor = {
 
   get jobName(): string {
     return getEnv("DRONE_REPO");
+  },
+
+  get pipelineIdentity() {
+    return {
+      uid: pipelineScope(this.type, parseBuildUrl(getJobRunURL())?.origin, getEnv("DRONE_REPO")),
+      runUid: pipelinePart(getJobRunUID()),
+    };
   },
 
   get pipelineRunName() {

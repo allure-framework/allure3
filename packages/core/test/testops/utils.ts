@@ -1,12 +1,18 @@
 import { vi } from "vite-plus/test";
 
+export const workerBinding = { projectId: 42, jobId: 12, jobRunId: 456, launchId: 987 };
+
 // eslint-disable-next-line prefer-arrow/prefer-arrow-functions
-export const TestOpsClientMock = vi.fn(function () {});
+export const TestOpsClientMock = vi.fn(function (this: { projectId: string }, options: { projectId: string }) {
+  this.projectId = options.projectId;
+});
 
 TestOpsClientMock.prototype = {
   createLaunch: vi.fn().mockResolvedValue({ id: 123 }),
-  getLaunch: vi.fn().mockResolvedValue({ id: 123, closed: false }),
-  createSession: vi.fn().mockResolvedValue({ id: 1 }),
+  getLaunch: vi.fn(async (id: number) => ({ id, projectId: workerBinding.projectId, closed: false })),
+  createSession: vi.fn(async ({ jobRunId }: { jobRunId?: number }) =>
+    jobRunId === workerBinding.jobRunId ? { id: 1, ...workerBinding } : { id: 1 },
+  ),
   createNamedEnvs: vi
     .fn()
     .mockImplementation(async (_launchId: number, environments: { id: string }[]) =>
@@ -26,7 +32,10 @@ TestOpsClientMock.prototype = {
   checkLaunchProgress: vi.fn().mockResolvedValue(true),
   launchUrlFor: vi.fn().mockReturnValue("http://allurereport.org/launch/123"),
   getExistingJob: vi.fn(),
-  registerJobRun: vi.fn().mockResolvedValue({ launchId: 123, jobRunId: 7 }),
+  getJobRunByUid: vi.fn().mockResolvedValue(workerBinding),
+  registerJobRun: vi.fn(async (_ci: unknown, { launch }: { launch?: object }) =>
+    launch ? workerBinding : { launchId: 123, jobRunId: 7 },
+  ),
   completeJobRun: vi.fn(),
   createLaunchCategoriesBulk: vi.fn().mockResolvedValue([]),
   closeLaunch: vi.fn(),

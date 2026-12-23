@@ -4,6 +4,7 @@ import { Readable } from "node:stream";
 /* eslint max-lines: off */
 import { detect } from "@allurereport/ci";
 import { setGlobalLogLevel } from "@allurereport/cli-commons";
+import { CiType } from "@allurereport/core-api";
 import type { AttachmentLink, CategoryDefinition, CiDescriptor, TestResult } from "@allurereport/core-api";
 import type { AllureStore, PluginContext } from "@allurereport/plugin-api";
 import { epic, feature, label, story } from "allure-js-commons";
@@ -14,7 +15,8 @@ import { Logger } from "../../src/testops/logger.js";
 import type { TestOpsPluginOptions } from "../../src/testops/model.js";
 import { TestOpsPlugin } from "../../src/testops/plugin.js";
 import { resolvePluginOptions } from "../../src/testops/utils/options.js";
-import { AllureStoreMock, TestOpsClientMock } from "./utils.js";
+import { resolveWorkflowWorker } from "../../src/testops/utils/workflow.js";
+import { AllureStoreMock, TestOpsClientMock, workerBinding } from "./utils.js";
 
 vi.mock("@allurereport/ci", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@allurereport/ci")>();
@@ -157,6 +159,335 @@ describe("testops plugin", () => {
   beforeEach(() => {
     store = new AllureStoreMock() as unknown as AllureStore;
     AllureStoreMock.prototype.allTestResults.mockResolvedValue([]);
+  });
+
+  describe("pipeline launch sharing", () => {
+    const client = TestOpsClientMock.prototype;
+    const context = {} as PluginContext;
+    const ci = {
+      type: CiType.Github,
+      detected: true,
+      jobUid: "job",
+      jobRunUid: "job-run",
+      jobRunName: "build",
+      jobRunUrl: "https://example.com/job",
+      commitSha: "a".repeat(40),
+      pipelineIdentity: { uid: "github:scope", runUid: "0007" },
+    } as CiDescriptor;
+    const options = { ...uploadOptions, projectId: "42", shareLaunchPerPipeline: true };
+    const closedLaunch = { id: 987, projectId: 42, closed: true };
+
+    const run = async (overrides: TestOpsPluginOptions = {}) => {
+      plugin = new TestOpsPlugin({ ...options, ...overrides });
+      await plugin.start(context, store);
+      await plugin.done(context, store);
+    };
+
+    beforeEach(async () => {
+      for (const key of [
+        "ALLURE_LAUNCH_ID",
+        "ALLURE_JOB_UID",
+        "ALLURE_JOB_RUN_UID",
+        "ALLURE_JOB_RUN_NAME",
+        "ALLURE_JOB_URL",
+        "ALLURE_JOB_RUN_URL",
+        "ALLURE_REOPEN_CLOSED_LAUNCH",
+      ]) {
+        vi.stubEnv(key, undefined);
+      }
+      const actual = await vi.importActual<typeof import("../../src/testops/utils/options.js")>(
+        "../../src/testops/utils/options.js",
+      );
+      vi.mocked(resolvePluginOptions).mockImplementation(actual.resolvePluginOptions);
+      vi.mocked(detect).mockReturnValue(ci);
+    });
+
+    afterEach(() => {
+      client.getLaunch.mockReset();
+    });
+
+    it.each([undefined, false, "true"])(
+      "creates a launch per invocation unless explicitly opted in (%s)",
+      async (value) => {
+        vi.stubEnv("ALLURE_JOB_UID", "custom");
+        vi.stubEnv("ALLURE_JOB_RUN_UID", "0007");
+        client.createLaunch.mockResolvedValueOnce({ id: 987 }).mockResolvedValueOnce({ id: 988 });
+        const config =
+          value === undefined ? uploadOptions : { ...uploadOptions, shareLaunchPerPipeline: value as boolean };
+
+        for (let i = 0; i < 2; i++) {
+          plugin = new TestOpsPlugin(config);
+          await plugin.start(context, store);
+          await plugin.done(context, store);
+        }
+
+        const createdLaunchIds = client.launchUrlFor.mock.calls.map(([id]: [number]) => id);
+        const registrations: { launchId: number }[] = client.registerJobRun.mock.calls.map(
+          ([, registration]: [CiDescriptor, { launchId: number }]) => registration,
+        );
+        expect(client.createLaunch).toHaveBeenCalledTimes(2);
+        expect(createdLaunchIds).toEqual([987, 988]);
+        expect(registrations.map((r) => r.launchId)).toEqual([987, 988]);
+        expect(client.completeJobRun).toHaveBeenCalledTimes(2);
+      },
+    );
+
+    it.each([CiType.Github, CiType.Gitlab, CiType.Circle])("groups by pipeline rather than job (%s)", async (type) => {
+      const scope = `${type}:scope`;
+      for (const [index, runUid] of ["0007", "0007", "0008"].entries()) {
+        vi.mocked(detect).mockReturnValue({
+          ...ci,
+          type,
+          jobUid: `job-${index}`,
+          jobRunUid: `step-${index}`,
+          pipelineIdentity: { uid: scope, runUid },
+          pipelineRunName: type === CiType.Circle ? runUid : "Validate",
+        });
+        await run();
+      }
+
+      const keys = client.registerJobRun.mock.calls.map(([registeredCi]: [CiDescriptor]) => [
+        registeredCi.jobUid,
+        registeredCi.jobRunUid,
+      ]);
+      expect(keys).toEqual([
+        [scope, "0007"],
+        [scope, "0007"],
+        [scope, "0008"],
+      ]);
+      expect(client.registerJobRun.mock.calls[0][0].jobRunName).toBe(
+        type === CiType.Circle ? "0007" : "Validate #0007",
+      );
+      expect(client.createLaunch).not.toHaveBeenCalled();
+      expect(client.completeJobRun).not.toHaveBeenCalled();
+    });
+
+    it.each([undefined, "https://example.com/override"])(
+      "uses effective overrides through late recovery (URL: %s)",
+      async (overriddenUrl) => {
+        const pipelineRunUrl = "https://example.com/workflow";
+        vi.mocked(detect).mockReturnValue({
+          ...ci,
+          type: CiType.Circle,
+          pipelineRunUrl,
+          pipelineRunName: "wf-1",
+          pipelineIdentity: { uid: "circle:scope", runUid: "wf-1" },
+        });
+        vi.stubEnv(
+          "ALLURE_CI_ENV",
+          Buffer.from(JSON.stringify({ ALLURE_JOB_UID: " custom ", ALLURE_JOB_RUN_UID: " 0007 " })).toString("base64"),
+        );
+        vi.stubEnv("ALLURE_JOB_RUN_NAME", " chosen ");
+        vi.stubEnv("ALLURE_JOB_URL", "https://example.com/project");
+        vi.stubEnv("ALLURE_JOB_RUN_URL", overriddenUrl);
+        plugin = new TestOpsPlugin(options);
+        await plugin.start(context, store);
+        vi.stubEnv("ALLURE_JOB_RUN_UID", "changed");
+        vi.stubEnv("ALLURE_JOB_UID", "changed");
+        AllureStoreMock.prototype.allTestResults.mockResolvedValueOnce(fixtures.testResults.slice(0, 1));
+        client.getLaunch.mockResolvedValue(closedLaunch);
+
+        await plugin.update(context, store);
+
+        const registeredCi = client.registerJobRun.mock.calls[0][0];
+        expect(registeredCi).toMatchObject({
+          jobUid: "custom",
+          jobRunUid: "0007",
+          jobRunName: "chosen",
+          jobUrl: "https://example.com/project",
+        });
+        expect(registeredCi.jobRunUrl).toBe(overriddenUrl ?? pipelineRunUrl);
+        expect(client.getJobRunByUid).toHaveBeenCalledWith({ jobUid: "custom", jobRunUid: "0007" });
+        expect(client.reopenLaunch).toHaveBeenCalledWith(987);
+      },
+    );
+
+    it("uses the effective key when the pipeline has no label", async () => {
+      vi.mocked(detect).mockReturnValue({ ...ci, pipelineIdentity: { uid: "scope", runUid: "0007" } });
+      vi.stubEnv("ALLURE_JOB_UID", "custom");
+      await run();
+      expect(client.registerJobRun.mock.calls[0][0].jobRunName).toBe("custom #0007");
+    });
+
+    it("fills only the missing CodePipeline execution UID", async () => {
+      const pipelineScope = "amazon:account:region:pipeline:build";
+      vi.mocked(detect).mockReturnValue({ ...ci, type: CiType.Amazon, pipelineIdentity: { uid: pipelineScope } });
+      vi.stubEnv("ALLURE_JOB_RUN_UID", "0007");
+      await run();
+      expect(client.registerJobRun.mock.calls[0][0]).toMatchObject({ jobUid: pipelineScope, jobRunUid: "0007" });
+      expect(client.createLaunch).not.toHaveBeenCalled();
+    });
+
+    it("keeps project bindings separate", async () => {
+      client.registerJobRun
+        .mockResolvedValueOnce(workerBinding)
+        .mockResolvedValueOnce({ ...workerBinding, projectId: 43, launchId: 988, jobRunId: 457, jobId: 13 });
+
+      await run({ projectId: "42" });
+      await run({ projectId: "43" });
+
+      const projectIds = (method: Mock) =>
+        method.mock.contexts.map((instance) => Number((instance as { projectId: string }).projectId));
+      const projectAndLaunchIds = projectIds(client.launchUrlFor).map((id, i) => [
+        id,
+        client.launchUrlFor.mock.calls[i][0],
+      ]);
+      expect(projectAndLaunchIds).toEqual([
+        [42, 987],
+        [43, 988],
+      ]);
+      expect(projectIds(client.getExistingJob)).toEqual([42, 43]);
+      expect(projectIds(client.registerJobRun)).toEqual([42, 43]);
+      expect(client.createLaunch).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      { config: {}, reopenEnv: undefined, expected: [true, 1] },
+      { config: { autocloseLaunch: false, reopenClosedLaunch: false }, reopenEnv: "true", expected: [false, 0] },
+      { config: {}, reopenEnv: "false", expected: [true, 0] },
+    ])("applies worker defaults and explicit opt-outs ($expected)", async ({ config, reopenEnv, expected }) => {
+      vi.stubEnv("ALLURE_REOPEN_CLOSED_LAUNCH", reopenEnv);
+      AllureStoreMock.prototype.allTestResults.mockResolvedValueOnce(fixtures.testResults.slice(0, 1));
+      client.getLaunch.mockResolvedValue(closedLaunch);
+
+      await run(config);
+
+      const registration = client.registerJobRun.mock.calls[0][1];
+      expect([registration.launch.autoclose, client.reopenLaunch.mock.calls.length]).toEqual(expected);
+    });
+
+    it.each([
+      { jobRunId: "456", launchId: "987", config: {}, expected: { jobRunId: 456, launchId: undefined } },
+      { jobRunId: undefined, launchId: "987", config: {}, expected: { launchId: 987 } },
+      { jobRunId: undefined, launchId: undefined, config: { launchId: 987 }, expected: { launchId: 987 } },
+    ])("keeps explicit targets standalone ($expected)", async ({ jobRunId, launchId, config, expected }) => {
+      vi.stubEnv("ALLURE_JOB_RUN_ID", jobRunId);
+      vi.stubEnv("ALLURE_LAUNCH_ID", launchId);
+
+      await run(config);
+
+      expect(client.registerJobRun).toHaveBeenCalledWith(ci, expect.objectContaining(expected));
+      expect(client.createLaunch).not.toHaveBeenCalled();
+      expect(client.completeJobRun).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+      { type: CiType.Local, pipelineIdentity: undefined },
+      { type: CiType.Circle, pipelineIdentity: undefined },
+      { type: CiType.Circle, pipelineIdentity: { runUid: "0007" } },
+      { type: CiType.Circle, pipelineIdentity: { uid: "scope" } },
+      { type: CiType.Circle, pipelineIdentity: { uid: "  ", runUid: "0007" } },
+      { type: CiType.Circle, pipelineIdentity: { uid: "scope", runUid: "_" } },
+    ])(
+      "keeps local or incomplete targets standalone ($type: $pipelineIdentity)",
+      async ({ type, pipelineIdentity }) => {
+        vi.mocked(detect).mockReturnValue({ ...ci, type, pipelineIdentity });
+        if (type === CiType.Local) {
+          vi.stubEnv("ALLURE_JOB_UID", "custom");
+          vi.stubEnv("ALLURE_JOB_RUN_UID", "0007");
+        }
+        const diagnostics: string[] = [];
+        const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation((message) => {
+          if (typeof message === "string") diagnostics.push(message);
+        });
+        try {
+          await run();
+        } finally {
+          warn.mockRestore();
+        }
+
+        expect(client.createLaunch).toHaveBeenCalledOnce();
+        expect(diagnostics).toContainEqual(expect.stringContaining("pipeline identity"));
+      },
+    );
+
+    it.each([undefined, "gitlab:custom"])(
+      "handles a placeholder GitLab server with scope override %s",
+      async (scope) => {
+        for (const key of [
+          "CODEBUILD_BUILD_ARN",
+          "SYSTEM_DEFINITIONID",
+          "BITBUCKET_PIPELINE_UUID",
+          "CIRCLECI",
+          "DRONE_SYSTEM_HOST",
+          "GITHUB_ACTIONS",
+        ]) {
+          vi.stubEnv(key, undefined);
+        }
+        vi.stubEnv("GITLAB_CI", "true");
+        vi.stubEnv("CI_SERVER_URL", "_");
+        vi.stubEnv("CI_PROJECT_ID", "77");
+        vi.stubEnv("CI_PIPELINE_ID", "123");
+        vi.stubEnv("ALLURE_JOB_UID", scope);
+        const actualCi = await vi.importActual<typeof import("@allurereport/ci")>("@allurereport/ci");
+        vi.mocked(detect).mockImplementation(actualCi.detect);
+        const warn = vi.spyOn(Logger.prototype, "warn");
+        try {
+          await run();
+
+          expect(client.registerJobRun.mock.calls[0][0]).toMatchObject({
+            type: CiType.Gitlab,
+            jobUid: scope ?? "77",
+            jobRunUid: "123",
+          });
+          expect(client.createLaunch).toHaveBeenCalledTimes(scope ? 0 : 1);
+          expect(client.completeJobRun).toHaveBeenCalledTimes(scope ? 0 : 1);
+          if (scope) {
+            expect(client.launchUrlFor).toHaveBeenCalledWith(987);
+          } else {
+            expect(warn).toHaveBeenCalledWith(expect.stringContaining("pipeline identity"));
+          }
+        } finally {
+          warn.mockRestore();
+        }
+      },
+    );
+
+    it("does not snapshot unrelated CI fields for an incomplete pipeline", () => {
+      const incomplete = {
+        ...ci,
+        pipelineIdentity: { runUid: "123" },
+        get jobArtifactsUrlBase(): never {
+          throw new Error("Unexpected access to job artifacts");
+        },
+      };
+
+      const worker = resolveWorkflowWorker(incomplete, options);
+
+      expect(worker).toBeUndefined();
+    });
+
+    it("binds a failed gate after its environment results", async () => {
+      const events: string[] = [];
+      const result = { ...fixtures.testResults[0], environment: "chrome" };
+      AllureStoreMock.prototype.allTestResults.mockResolvedValueOnce([result]);
+      AllureStoreMock.prototype.allEnvironmentIdentities.mockResolvedValue([{ id: "chrome", name: "Chrome" }]);
+      AllureStoreMock.prototype.qualityGateResults.mockResolvedValueOnce([
+        { key: "coverage", status: "failed", source: { type: "rule" }, environment: "chrome" },
+      ]);
+      client.createNamedEnvs.mockImplementationOnce(async () => {
+        events.push("named-env");
+        return [{ externalId: "chrome", id: 8 }];
+      });
+      client.postTestResultsChunk.mockImplementationOnce(async () => {
+        events.push("results");
+        return new Map([[result.id, 1]]);
+      });
+      client.postQualityGateResults.mockImplementationOnce(async () => {
+        events.push("gates");
+      });
+
+      await run();
+      await plugin.done(context, store);
+
+      expect(events).toEqual(["named-env", "results", "gates"]);
+      expect(client.postQualityGateResults).toHaveBeenCalledWith(
+        987,
+        [expect.objectContaining({ namedEnvId: 8 })],
+        expect.any(Function),
+      );
+      expect(client.completeJobRun).not.toHaveBeenCalled();
+    });
   });
 
   describe("initialization", () => {

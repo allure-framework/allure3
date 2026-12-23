@@ -31,6 +31,7 @@ import { enrichWithCategories, syncLaunchCategories } from "./utils/launchCatego
 import { resolvePluginOptions, toPositiveInteger } from "./utils/options.js";
 import { attachmentsResolverFactory, fixturesResolverFactory } from "./utils/resolvers.js";
 import { toSessionVariables } from "./utils/sessionEnvironment.js";
+import { resolveWorkflowWorker } from "./utils/workflow.js";
 
 const isEnabled = (value: string | undefined) => value === "true" || value === "1";
 
@@ -268,12 +269,12 @@ export class TestOpsPlugin implements Plugin {
       return;
     }
 
-    this.#ci = applyCiOverrides(detect());
+    const ci = applyCiOverrides(detect());
     const jobRunId = toPositiveInteger(env.ALLURE_JOB_RUN_ID);
     const manuallyEnabled =
       enabled || isEnabled(env.ALLURE_TESTOPS_ENABLED) || isEnabled(env.CI) || jobRunId !== undefined;
 
-    if (isLocalCiDescriptor(this.#ci) && !manuallyEnabled) {
+    if (isLocalCiDescriptor(ci) && !manuallyEnabled) {
       this.#logger.info(
         `plugin is disabled - no CI environment detected. To enable, set ${bold("ALLURE_TESTOPS_ENABLED")}=true or ${bold("CI")}=true.`,
       );
@@ -314,13 +315,25 @@ export class TestOpsPlugin implements Plugin {
       return;
     }
 
+    const worker = resolveWorkflowWorker(ci, this.options, jobRunId, launchId);
+    if (!worker && this.options.shareLaunchPerPipeline === true && jobRunId === undefined && launchId === undefined) {
+      this.#logger.warn(
+        "No reliable CI pipeline identity detected. Creating a separate TestOps launch for this invocation.",
+      );
+    }
+    this.#ci = worker?.ci ?? ci;
     const client = new TestOpsClient({
       baseUrl: endpoint,
       accessToken,
       projectId,
       uploadRateLimit,
     });
-    this.#uploader = new TestOpsUploader(client, this.#logger, reopenClosedLaunch, this.options.limit);
+    this.#uploader = new TestOpsUploader(
+      client,
+      this.#logger,
+      worker?.reopenClosedLaunch ?? reopenClosedLaunch,
+      this.options.limit,
+    );
     this.#launchName = launchName;
     this.#autocloseLaunch = autocloseLaunch;
     const gitFlow = new LaunchGitFlow({
@@ -342,6 +355,7 @@ export class TestOpsPlugin implements Plugin {
       launchName,
       launchTags,
       gitContext: () => gitFlow.resolve(),
+      ...(worker ? { workflow: { autoclose: autocloseLaunch } } : {}),
     });
 
     if (!this.#uploader?.started) {

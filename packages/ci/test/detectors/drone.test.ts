@@ -16,6 +16,47 @@ const mockEnv = (env: Record<string, string>) => {
 };
 
 describe("drone", () => {
+  describe("pipelineIdentity", () => {
+    const env = {
+      DRONE_BUILD_LINK: "https://ci.example.com:8080/owner/repo/42",
+      DRONE_REPO: "owner/repo",
+      DRONE_BUILD_NUMBER: "42",
+    };
+
+    it("identifies siblings but separates executions", () => {
+      mockEnv({ ...env, DRONE_STAGE_NUMBER: "1" });
+      const first = drone.pipelineIdentity;
+      mockEnv({ ...env, DRONE_STAGE_NUMBER: "2" });
+      const sibling = drone.pipelineIdentity;
+      mockEnv({ ...env, DRONE_BUILD_NUMBER: "43", DRONE_BUILD_LINK: "https://ci.example.com:8080/owner/repo/43" });
+      const next = drone.pipelineIdentity;
+
+      expect(sibling).toEqual(first);
+      expect(first).toMatchObject({ uid: "drone:https%3A%2F%2Fci.example.com%3A8080:owner%2Frepo", runUid: "42" });
+      expect(next?.uid).toBe(first?.uid);
+      expect(next?.runUid).toBeDefined();
+      expect(next?.runUid).not.toBe(first?.runUid);
+    });
+
+    it("isolates scopes by server origin", () => {
+      mockEnv(env);
+      const first = drone.pipelineIdentity;
+      mockEnv({ ...env, DRONE_BUILD_LINK: "https://other.example.com/owner/repo/42" });
+      const other = drone.pipelineIdentity;
+
+      expect(other?.uid).toBeDefined();
+      expect(other?.uid).not.toBe(first?.uid);
+    });
+
+    it.each(["", "broken", "file:///owner/repo/42"])("does not guess a pipeline key from link '%s'", (link) => {
+      mockEnv({ ...env, DRONE_BUILD_LINK: link });
+      const identity = drone.pipelineIdentity;
+
+      expect(identity?.runUid).toBe("42");
+      expect(identity?.uid).toBeUndefined();
+    });
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
   });

@@ -69,7 +69,10 @@ describe("TestOps configuration", () => {
     const config = await resolveConfig({
       plugins: {
         "testops": { enabled: false, options: { launchName: "Primary" } },
-        "@allurereport/plugin-testops": { enabled: false, options: { launchName: "Secondary" } },
+        "@allurereport/plugin-testops": {
+          enabled: false,
+          options: { launchName: "Secondary", shareLaunchPerPipeline: true },
+        },
         "custom-testops": {
           import: "@allurereport/plugin-testops",
           enabled: false,
@@ -86,6 +89,8 @@ describe("TestOps configuration", () => {
       { id: "plugin-testops", enabled: false, launchName: "Secondary" },
       { id: "custom-testops", enabled: false, launchName: "Custom launch" },
     ]);
+    const options = config.plugins?.find(({ id }) => id === "plugin-testops")?.options;
+    expect(options).toMatchObject({ shareLaunchPerPipeline: true });
   });
 
   it("uses an explicit custom import even when the descriptor is named testops", async () => {
@@ -131,6 +136,9 @@ describe("TestOps configuration", () => {
     const filter = (result: TestResult) => result.status === "failed";
     class UploadOptions {
       launchName = "${{ 'Nightly' }}";
+      get shareLaunchPerPipeline() {
+        return true;
+      }
       get filter() {
         return filter;
       }
@@ -138,7 +146,7 @@ describe("TestOps configuration", () => {
     const testops = Object.defineProperty(new UploadOptions(), "launchId", { value: 42 });
     const config = await resolveConfig({ testops });
     const options = config.plugins?.find(({ id }) => id === "testops")?.options;
-    expect(options).toMatchObject({ launchName: "Nightly", launchId: 42, filter });
+    expect(options).toMatchObject({ launchName: "Nightly", launchId: 42, filter, shareLaunchPerPipeline: true });
   });
 
   it("preserves custom plugins whose normalized IDs collide with the built-in adapter", async () => {

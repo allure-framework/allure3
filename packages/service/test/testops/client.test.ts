@@ -346,7 +346,140 @@ describe("testops http client", () => {
     });
     expect(client.launchUrlFor(fixtures.launch.id)).toBe(`${fixtures.endpoint}/launch/${fixtures.launch.id}`);
   });
+  describe("getJobRunByUid", () => {
+    const key = { jobUid: "github:https%3A%2F%2Fgithub.com:owner%2Frepo:Validate", jobRunUid: "12345" };
+    const createClient = () =>
+      new TestOpsClient({ baseUrl: fixtures.endpoint, accessToken: fixtures.accessToken, projectId: "42" });
+
+    it("looks up the exact workflow run", async () => {
+      const client = createClient();
+      const binding = { projectId: 42, jobId: 17, jobRunId: 456, launchId: 987 };
+      AxiosMock.get.mockRejectedValueOnce(axiosError(503, "0")).mockResolvedValueOnce({ data: binding });
+
+      const response = await client.getJobRunByUid({ ...fixtures.ci, ...key });
+      const [url, lookup] = AxiosMock.get.mock.calls[0];
+
+      expect(url).toBe("/api/upload/jobrun");
+      expect(lookup.params).toEqual({
+        projectId: "42",
+        jobUid: "github:https%3A%2F%2Fgithub.com:owner%2Frepo:Validate",
+        jobRunUid: "12345",
+      });
+      expect(AxiosMock.get.mock.calls[1]).toEqual([url, lookup]);
+      expect(response).toEqual(binding);
+    });
+
+    it("returns undefined only for a missing run", async () => {
+      const client = createClient();
+      AxiosMock.get.mockRejectedValueOnce(axiosError(404)).mockRejectedValueOnce(axiosError(403));
+
+      const missing = await client.getJobRunByUid(key);
+      const forbidden = client.getJobRunByUid(key);
+
+      expect(missing).toBeUndefined();
+      await expect(forbidden).rejects.toThrow("403");
+    });
+  });
+
   describe("registerJobRun", () => {
+    it.each([false, true])("sends workflow metadata without forcing a launch (existing job: %s)", async (existing) => {
+      const client = new TestOpsClient({
+        baseUrl: fixtures.endpoint,
+        accessToken: fixtures.accessToken,
+        projectId: "42",
+      });
+      const ci = {
+        ...fixtures.ci,
+        jobUid: "github:https%3A%2F%2Fgithub.com:owner%2Frepo:Validate",
+        jobRunUid: "12345",
+        jobRunName: "Validate #37",
+      };
+      const binding = { projectId: 42, jobId: 17, jobRunId: 456, launchId: 987 };
+      const parameters = [{ name: "Environment", defaultValue: "prod" }];
+      const gitContext = {
+        contextType: "branch" as const,
+        repository: { providerType: "github" as const, name: "owner/repo" },
+        commit: { hash: "a".repeat(40) },
+      };
+      if (existing) {
+        AxiosMock.get.mockResolvedValueOnce({ data: { id: 17, externalId: ci.jobUid, parameters } });
+      } else {
+        AxiosMock.get.mockRejectedValueOnce(axiosError(404));
+      }
+      AxiosMock.post.mockResolvedValueOnce({ data: binding });
+
+      const job = await client.getExistingJob(ci);
+      const response = await client.registerJobRun(ci, {
+        job,
+        launch: { name: "Validate", tags: ["ci"], autoclose: true, gitContext },
+      });
+      const [url, start] = AxiosMock.post.mock.calls[0];
+
+      expect(client.projectId).toBe("42");
+      expect(url).toBe("/api/upload/start");
+      expect(start.projectId).toBe("42");
+      expect(start.job.uid).toBe("github:https%3A%2F%2Fgithub.com:owner%2Frepo:Validate");
+      expect(start.job.id).toBe(existing ? 17 : undefined);
+      expect(start.job.parameters).toEqual(existing ? parameters : undefined);
+      expect(start.jobRun).toMatchObject({ uid: "12345", name: "Validate #37" });
+      expect(start.jobRun.id).toBeUndefined();
+      expect(start.launch).toEqual({ name: "Validate", tags: ["ci"], autoclose: true, gitContext });
+      expect(response).toEqual(binding);
+    });
+
+    it("retries a workflow association conflict with the original job run parameters", async ({ onTestFinished }) => {
+      const client = new TestOpsClient({
+        baseUrl: fixtures.endpoint,
+        accessToken: fixtures.accessToken,
+        projectId: "42",
+      });
+      const uploader = new TestOpsUploader(client, new Logger("TestOpsUploader", "silent"), false);
+      const parameters = [{ name: "Environment", defaultValue: "prod" }];
+      const binding = { projectId: 42, jobId: 17, jobRunId: 456, launchId: 987 };
+      vi.stubEnv("Environment", "staging");
+      onTestFinished(() => {
+        vi.unstubAllEnvs();
+      });
+      AxiosMock.get.mockResolvedValueOnce({ data: { id: 17, externalId: fixtures.ci.jobUid, parameters } });
+      AxiosMock.post
+        .mockImplementationOnce(async () => {
+          vi.stubEnv("Environment", "changed");
+          const conflict = axiosError(409);
+          Object.assign(conflict.response!.data, { message: "Job run is already associated with another launch" });
+          throw conflict;
+        })
+        .mockResolvedValueOnce({ data: binding });
+
+      const started = await uploader.startUpload(fixtures.ci, {
+        launchName: "Validate",
+        launchTags: ["ci"],
+        workflow: { autoclose: true },
+      });
+      const starts = AxiosMock.post.mock.calls.filter(([url]) => url === "/api/upload/start").map(([, body]) => body);
+
+      expect(started).toBe(true);
+      expect(starts).toHaveLength(2);
+      expect(starts[0].jobRun.parameters).toEqual([{ name: "Environment", value: "staging" }]);
+      expect(starts[1]).toStrictEqual(starts[0]);
+    });
+
+    it("truncates the workflow launch name and omits absent Git context", async () => {
+      const client = new TestOpsClient({
+        baseUrl: fixtures.endpoint,
+        accessToken: fixtures.accessToken,
+        projectId: "42",
+      });
+      AxiosMock.post.mockResolvedValueOnce({ data: {} });
+
+      await client.registerJobRun(fixtures.ci, { launch: { name: "x".repeat(256), tags: [], autoclose: false } });
+
+      expect(AxiosMock.post.mock.calls[0][1].launch).toStrictEqual({
+        name: "x".repeat(255),
+        tags: [],
+        autoclose: false,
+      });
+    });
+
     it("should call /api/upload/start with ci metadata", async () => {
       AxiosMock.post.mockResolvedValue({ data: {} });
 

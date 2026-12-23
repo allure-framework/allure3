@@ -1,10 +1,11 @@
 import { type CiDescriptor, CiType } from "@allurereport/core-api";
 
 import { resolveRepositoryFromGitUrl, stripRefsHeads } from "../helpers/gitProvider.js";
+import { pipelinePart, pipelineScope } from "../helpers/pipelineIdentity.js";
 import { getEnv, getReponameFromRepoUrl } from "../utils.js";
 
 const AMAZON_REGEXP = /^arn:aws:codebuild:([^:]+):([\d]+):(?:build|build-batch)\/([^:]+):([\da-f-]+)$/;
-const PIPELINE_REGEXP = /^(?:codepipeline\/)(.+)$/;
+const PIPELINE_REGEXP = /^codepipeline\/(.*)$/;
 const REF_PREFIX = "refs/";
 const BRANCH_REF_PREFIX = "refs/heads/";
 const TAG_REF_PREFIX = "refs/tags/";
@@ -198,6 +199,25 @@ export const amazon: CiDescriptor = {
     } else {
       return getProjectName(buildArn);
     }
+  },
+
+  get pipelineIdentity() {
+    const arn = pipelinePart(getEnv("CODEBUILD_BUILD_ARN")) ?? "";
+    const [region, account, project, guid] = parseArnValues(arn);
+    const pipeline = pipelinePart(getInitiator())?.match(PIPELINE_REGEXP);
+
+    // CodePipeline action GUIDs identify only the individual build or batch.
+    if (pipeline) {
+      return { uid: pipelineScope(this.type, account, region, "pipeline", pipeline[1]) };
+    }
+
+    const parentBatch = arn.includes(":build-batch/");
+    const batch = parentBatch || isBatchBuild() || !!getEnv("CODEBUILD_BATCH_BUILD_IDENTIFIER");
+
+    return {
+      uid: pipelineScope(this.type, account, region, batch ? "build-batch" : "build", project),
+      runUid: batch && !parentBatch ? undefined : pipelinePart(guid),
+    };
   },
 
   get pipelineRunName() {

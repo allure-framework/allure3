@@ -27,8 +27,11 @@ const isLaunchClosedMessage = (message: string | undefined): boolean => {
   return lower.includes("launch is closed") || lower.includes("closed launch");
 };
 
-const responseStatus = (error: unknown): number | undefined =>
-  isAxiosError(error) ? error.response?.status : undefined;
+export const responseStatus = (error: unknown): number | undefined => {
+  if (error instanceof KnownError) return error.status ?? error.details?.status;
+  if (error instanceof UnknownError) return error.details?.status;
+  return isAxiosError(error) ? error.response?.status : undefined;
+};
 
 const responseMessage = (error: unknown): string | undefined => {
   if (!isAxiosError(error)) {
@@ -156,6 +159,7 @@ export type RetryOptions = {
   baseDelayMs?: number;
   maxDelayMs?: number;
   onRetry?: (error: unknown, attempt: number) => void | Promise<void>;
+  recoverClosedLaunch?: (error: unknown) => Promise<void>;
 };
 
 const DEFAULT_MAX_RETRIES = 3;
@@ -168,16 +172,26 @@ export const withUploadRetry = async <T>(operation: () => Promise<T>, options: R
     baseDelayMs = DEFAULT_BASE_DELAY_MS,
     maxDelayMs = DEFAULT_MAX_DELAY_MS,
     onRetry,
+    recoverClosedLaunch,
   } = options;
   let attempt = 0;
+  let recovered = false;
 
   for (;;) {
     try {
       return await operation();
     } catch (error) {
-      if (!shouldRetryUpload(error) || attempt >= maxRetries) {
-        throw error;
+      if (!shouldRetryUpload(error)) throw error;
+
+      // Verified recovery has its own retry, even on the last transient attempt of a flush.
+      if (recoverClosedLaunch && isClosedLaunchError(error)) {
+        if (recovered) throw new Error("TestOps launch closed again after recovery", { cause: error });
+        await recoverClosedLaunch(error);
+        recovered = true;
+        continue;
       }
+
+      if (attempt >= maxRetries) throw error;
 
       attempt += 1;
       await onRetry?.(error, attempt);

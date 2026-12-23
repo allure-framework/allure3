@@ -27,6 +27,72 @@ const mockEnv = (env: Record<string, string>) => {
 };
 
 describe("github", () => {
+  describe("pipelineIdentity", () => {
+    const env = {
+      GITHUB_SERVER_URL: "https://github.com",
+      GITHUB_REPOSITORY: "owner/repo",
+      GITHUB_WORKFLOW: "Validate",
+      GITHUB_RUN_ID: "12345",
+    };
+
+    it("identifies siblings but separates executions", () => {
+      mockEnv({ ...env, GITHUB_JOB: "linux", GITHUB_RUN_ATTEMPT: "1" });
+      const first = github.pipelineIdentity;
+      mockEnv({ ...env, GITHUB_JOB: "windows", GITHUB_RUN_ATTEMPT: "2" });
+      const sibling = github.pipelineIdentity;
+      mockEnv({ ...env, GITHUB_RUN_ID: "12346" });
+      const next = github.pipelineIdentity;
+
+      expect(sibling).toEqual(first);
+      expect(first?.uid).toBe("github:https%3A%2F%2Fgithub.com:owner%2Frepo:Validate");
+      expect(first?.runUid).toBe("12345");
+      expect(next?.uid).toBe(first?.uid);
+      expect(next?.runUid).toBeDefined();
+      expect(next?.runUid).not.toBe(first?.runUid);
+    });
+
+    it.each([
+      ["GITHUB_SERVER_URL", "https://github.example.com"],
+      ["GITHUB_REPOSITORY", "other/repo"],
+      ["GITHUB_WORKFLOW", "Publish"],
+    ])("isolates scopes by %s", (key, value) => {
+      mockEnv(env);
+      const first = github.pipelineIdentity;
+      mockEnv({ ...env, [key]: value });
+      const other = github.pipelineIdentity;
+
+      expect(other?.uid).toBeDefined();
+      expect(other?.uid).not.toBe(first?.uid);
+    });
+
+    it("normalizes the instance and encodes each component separately", () => {
+      mockEnv({
+        ...env,
+        GITHUB_SERVER_URL: " https://github.com/// ",
+        GITHUB_WORKFLOW: " Build: test/CI ",
+        GITHUB_RUN_ID: " 0007 ",
+      });
+      const identity = github.pipelineIdentity;
+
+      expect(identity).toMatchObject({
+        uid: "github:https%3A%2F%2Fgithub.com:owner%2Frepo:Build%3A%20test%2FCI",
+        runUid: "0007",
+      });
+    });
+
+    it.each([
+      ["GITHUB_SERVER_URL", "", "uid"],
+      ["GITHUB_REPOSITORY", "  ", "uid"],
+      ["GITHUB_WORKFLOW", "", "uid"],
+      ["GITHUB_RUN_ID", "  ", "runUid"],
+    ] as const)("does not guess a pipeline key without %s", (key, value, missingField) => {
+      mockEnv({ ...env, [key]: value });
+      const identity = github.pipelineIdentity;
+
+      expect(identity?.[missingField]).toBeUndefined();
+    });
+  });
+
   describe("detected", () => {
     it("should be true when GITHUB_ACTIONS is set", () => {
       (getEnv as Mock).mockImplementation((key: string) => {

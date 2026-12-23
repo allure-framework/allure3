@@ -569,6 +569,7 @@ const testOpsOptionKeys = [
   "projectId",
   "launchName",
   "launchTags",
+  "shareLaunchPerPipeline",
   "autocloseLaunch",
   "reopenClosedLaunch",
   "launchId",
