@@ -206,7 +206,10 @@ test("does not reload embedded data when only a different page changes", async (
   await writeFile(join(root, "attachment.html"), "<body>Unrelated</body>");
   await page.waitForFunction(() => localStorage.getItem("__allure_report_live_reload_hash__"));
   await test.expect(page.locator("body")).toHaveAttribute("data-viewer", "first");
-  await writeFile(file, "<body>Next report</body>");
+  await writeFile(
+    file,
+    '<script>window.allureReportOptions = { reportUuid: "next" }; window.allureReportData = {};</script><body>Next report</body>',
+  );
   await test.expect(page.locator("body")).toHaveText("Next report");
   test.expect(visits).toEqual([url + "/"]);
 });
