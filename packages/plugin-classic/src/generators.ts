@@ -36,7 +36,11 @@ import {
   createTreeByLabels,
   processTree,
 } from "@allurereport/plugin-api";
-import { convertFixtureResult, writeConcurrently } from "@allurereport/plugin-api/internal/report";
+import {
+  convertFixtureResult,
+  createRetryConverter,
+  writeConcurrently,
+} from "@allurereport/plugin-api/internal/report";
 import {
   copyReportStaticAssets,
   getReportStaticAsset,
@@ -141,6 +145,7 @@ export const generateTestResults = async (
 
   await generateTimeline(writer, allTr, { ...options.timeline, fixturesByTrId: related.fixturesByTrId });
 
+  const convertRetry = createRetryConverter();
   let convertedTrs: ReportTestResult[] = [];
 
   for (const tr of allTr) {
@@ -155,7 +160,7 @@ export const generateTestResults = async (
       ...item,
       url: resolveClassicHistoryUrl(item, options.pluginId ?? "", options.resolveHistoryUrl),
     }));
-    convertedTr.retries = related.retriesByTrId.get(tr.id) ?? [];
+    convertedTr.retries = related.retriesByTrId.get(tr.id)?.map(convertRetry) ?? [];
     convertedTr.retry = convertedTr.retries.length > 0;
     convertedTr.isRetry = tr.isRetry;
     convertedTr.setup = convertedTrFixtures.filter((f) => f.type === "before");

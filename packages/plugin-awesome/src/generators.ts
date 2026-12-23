@@ -68,7 +68,12 @@ import {
   preciseTreeLabels,
   processTree,
 } from "@allurereport/plugin-api";
-import { convertFixtureResult, mapConcurrently, writeConcurrently } from "@allurereport/plugin-api/internal/report";
+import {
+  convertFixtureResult,
+  createRetryConverter,
+  mapConcurrently,
+  writeConcurrently,
+} from "@allurereport/plugin-api/internal/report";
 import {
   createSingleFileScripts,
   copyReportStaticAssets,
@@ -169,6 +174,7 @@ export const generateTestResults = async (
     resolutionEvaluatedAt?: number;
   },
 ) => {
+  const convertRetry = createRetryConverter();
   let convertedTrs: ReportTestResult[] = [];
   const related = options.related ?? (await store.relatedByTestResultIds(trs.map(({ id }) => id)));
   const resolutionIssuesByTrId = related.resolutionIssuesByTrId;
@@ -188,7 +194,7 @@ export const generateTestResults = async (
       ...item,
       url: options.resolveHistoryUrl?.(item.url, options.pluginId, item.id) ?? "",
     }));
-    convertedTr.retries = related.retriesByTrId.get(tr.id) ?? [];
+    convertedTr.retries = related.retriesByTrId.get(tr.id)?.map(convertRetry) ?? [];
     convertedTr.retriesCount = convertedTr.retries.length;
     convertedTr.retry = convertedTr.retriesCount > 0;
     convertedTr.retriesStatusChange = hasRetriesStatusChange(tr, convertedTr.retries);
