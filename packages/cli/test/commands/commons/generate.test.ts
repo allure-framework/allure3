@@ -469,6 +469,33 @@ describe("generate function", () => {
     consoleErrorSpy.mockRestore();
   });
 
+  it("should preserve a finalization error after a failed gate instead of returning its status", async () => {
+    const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const validationResults = [{ status: "failed", key: "maxFailures" }];
+
+    try {
+      (glob as unknown as Mock).mockResolvedValueOnce(["./allure-results/"]);
+      AllureReportMock.prototype.hasQualityGate = true;
+      AllureReportMock.prototype.validate.mockResolvedValueOnce({ results: validationResults, fastFailed: false });
+      AllureReportMock.prototype.done.mockRejectedValueOnce(new KnownError("done failed"));
+      const result = await generate({
+        cwd: ".",
+        config: {} as FullConfig,
+        resultsDir: ["./allure-results"],
+      });
+
+      expect(AllureReportMock.prototype.realtimeDispatcher.sendQualityGateResults).toHaveBeenCalledWith(
+        validationResults,
+      );
+      expect(AllureReportMock.prototype.done).toHaveBeenCalled();
+      expect(result).toBeUndefined();
+      expect(exit).toHaveBeenCalledWith(1);
+      expect(consoleErrorSpy).toHaveBeenCalledWith(expect.stringContaining("done failed"));
+    } finally {
+      consoleErrorSpy.mockRestore();
+    }
+  });
+
   it("should support multiple result directories", async () => {
     (glob as unknown as Mock).mockResolvedValueOnce(["./foo1/", "./foo2/"]);
     (glob as unknown as Mock).mockResolvedValueOnce(["./bar1/", "./bar2/"]);
