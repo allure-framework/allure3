@@ -23,6 +23,22 @@ The probe is excluded from normal test discovery. It restores downloaded result 
 The main report restores this dump once and persists the metrics in history. There is no self-profiling
 snapshot or second generation of plugin files. When combining inputs, include each recording once.
 
+The **Measure report performance and size** job summary lists expected, downloaded and restored ZIPs,
+plus missing, unexpected and duplicate inputs. Bytes are the compressed file sizes. The summary also
+shows the restored store's total attempts, visible results (excluding retries), and distinct environments.
+A restored ZIP is confirmed by its name and path in the probe report's artifacts manifest. For an outer
+ZIP containing nested dumps, that confirmation means at least one nested dump restored. Complete path
+coverage describes the ZIP roster. A confirmed ZIP can still contain failed tests or missing attachments.
+
+The separate `probe-inputs-<attempt>` artifact contains a small versioned JSON file. It is uploaded even
+if the probe fails, when a complete diagnostic file is available. For a local run, set `ALLURE_PROBE_CONTEXT` to
+a writable JSON path outside the reporter results, or set `GITHUB_STEP_SUMMARY` to capture the summary.
+Either option puts the measured report in a fresh directory under `out/`. With both unset, the report
+uses `out/performance-probe`. CI supplies `ALLURE_PROBE_PROFILE=validate-flat-v1` and
+`ALLURE_PROBE_EXPECTED` (a JSON array of ZIP names). Without that roster, expected inputs and
+coverage are unknown. If the report entry page or manifest cannot be read, restore confirmation is unknown.
+Diagnostic collection runs outside the generation measure.
+
 ## Awesome browser timings
 
 The first E2E shard uses its installed Chromium to measure opening the tree, navigating to Timeline and

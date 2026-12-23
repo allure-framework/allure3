@@ -228,6 +228,14 @@ jobs:
         id: perf
         env:
           ALLURE_PERF_DUMPS: test-dumps/*.zip
+          ALLURE_PROBE_PROFILE: validate-flat-v1
+          ALLURE_PROBE_EXPECTED: >-
+            ["allure-results-tests-packages-ubuntu-latest.zip",
+             "allure-results-tests-packages-macos-latest.zip",
+             "allure-results-tests-packages-windows-latest.zip",
+             "allure-results-tests-e2e-ubuntu-1.zip",
+             "allure-results-tests-e2e-ubuntu-2.zip"]
+          ALLURE_PROBE_CONTEXT: ${{ runner.temp }}/probe-inputs-${{ github.run_attempt }}.json
           ALLURE_RESULTS_DIR: ${{ github.workspace }}/perf-results
         run: >
           yarn allure run --environment=ubuntu-latest --results-dir=perf-results --dump=allure-results-performance --
@@ -237,6 +245,14 @@ jobs:
         uses: ./.github/actions/upload-dump
         with:
           dump: allure-results-performance
+      - name: Upload performance probe input diagnostics
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        continue-on-error: true
+        with:
+          name: probe-inputs-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/probe-inputs-${{ github.run_attempt }}.json
+          if-no-files-found: warn
       - name: Measure CLI and Awesome output sizes
         id: sizes
         continue-on-error: true
