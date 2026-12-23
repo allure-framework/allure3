@@ -787,6 +787,7 @@ export const generateStaticFiles = async (
     allureVersion: string;
     reportFiles: ReportFiles;
     reportDataFiles: ReportFile[];
+    omitEnvGroups?: boolean;
     requiredAssetFeatures?: readonly string[];
     reportUuid: string;
     reportName: string;
@@ -879,6 +880,7 @@ export const generateStaticFiles = async (
     reportLanguage,
     groupBy: groupBy?.length ? groupBy : [],
     cacheKey: reportInfo.createdAt.toString(),
+    hasEnvGroups: payload.omitEnvGroups ? false : undefined,
     layout,
     allureVersion,
     defaultSection,

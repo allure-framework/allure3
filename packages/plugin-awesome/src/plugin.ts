@@ -1,5 +1,6 @@
 import { defaultChartsConfig } from "@allurereport/charts-api";
 import {
+  DEFAULT_ENVIRONMENT,
   createDictionary,
   incrementStatistic,
   hasRetriesStatusChange,
@@ -161,6 +162,7 @@ export class AwesomePlugin implements Plugin {
       statistics,
       environments,
       allTestEnvGroups,
+      omitEnvGroups,
       globalAttachments,
       globalAttachmentsByEnv,
       globalExitCode,
@@ -169,6 +171,12 @@ export class AwesomePlugin implements Plugin {
       qualityGateResults,
     } = await measure("readData", async () => {
       const testResults = await store.allTestResults({ includeRetries: true, filter });
+      const omitEnvGroups =
+        context.realTime === false &&
+        !this.#live &&
+        !filter &&
+        testResults.length > 0 &&
+        testResults.every((tr) => tr.environment === DEFAULT_ENVIRONMENT);
       const relatedData = await store.relatedByTestResultIds(testResults.map(({ id }) => id));
 
       return {
@@ -180,7 +188,8 @@ export class AwesomePlugin implements Plugin {
         runSummary: getRunSummary(testResults),
         statistics: await store.testsStatistic(filter),
         environments: await store.allEnvironmentIdentities(),
-        allTestEnvGroups: await store.allTestEnvGroups(testResults),
+        allTestEnvGroups: omitEnvGroups ? [] : await store.allTestEnvGroups(testResults),
+        omitEnvGroups,
         globalAttachments: await store.allGlobalAttachments(),
         globalAttachmentsByEnv: await store.allGlobalAttachmentsByEnv(),
         globalExitCode: await store.globalExitCode(),
@@ -422,6 +431,7 @@ export class AwesomePlugin implements Plugin {
         runSummary,
         runSummaryByEnv,
         reportDataFiles,
+        omitEnvGroups,
         requiredAssetFeatures: chartFeatures
           ? [
               ...chartFeatures,

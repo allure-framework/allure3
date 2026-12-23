@@ -1,4 +1,5 @@
-import { mkdir, rename } from "node:fs/promises";
+import { mkdir, readFile, rename } from "node:fs/promises";
+import { join } from "node:path";
 
 import { AllureReport, FileSystemReportFiles } from "@allurereport/core";
 import { md5 } from "@allurereport/plugin-api";
@@ -179,6 +180,79 @@ test.describe("allure-awesome", () => {
       } finally {
         await server.stop();
         await report.done();
+      }
+    });
+
+    test("reloads environment groups when a static report is replaced on an open result", async ({ page }, info) => {
+      const result = { ...fixtures.testResults[0], uuid: "login" };
+      const firefox = { ...result, uuid: "firefox", labels: [{ name: "browser", value: "Firefox" }] };
+      const current = info.outputPath("current");
+      const mixed = info.outputPath("mixed");
+      const original = info.outputPath("original");
+
+      for (const reportDir of [current, mixed]) {
+        const resultsDir = reportDir + "-results";
+        await mkdir(resultsDir, { recursive: true });
+        await generateReport({
+          rootDir: info.outputDir,
+          resultsDir,
+          reportDir,
+          rawTestResults: reportDir === current ? [result] : [result, firefox],
+          reportConfig: {
+            appendHistory: false,
+            environments: {
+              Firefox: {
+                matcher: ({ labels }) => labels.some(({ name, value }) => name === "browser" && value === "Firefox"),
+              },
+            },
+            plugins: [{ id: "awesome", enabled: true, plugin: new AwesomePlugin(), options: {} }],
+          },
+        });
+      }
+
+      const { meta } = JSON.parse(await readFile(join(mixed, "summary.json"), "utf8"));
+      const server = await serve({ servePath: current });
+      const route = `#testresult/${md5(result.uuid)}/environments`;
+      const empty = page.getByText("No environments information available");
+      const groups = page.getByTestId("test-result-env-item");
+      const groupPath = "/data/test-env-groups/";
+      const requests: string[] = [];
+      page.on("request", (request) => {
+        if (request.url().includes(groupPath)) {
+          requests.push(request.url());
+        }
+      });
+      const expectNoGroupRequest = async () => {
+        await expect(empty).toBeVisible();
+        // The empty state can render before the result's fetch effect runs.
+        await page.evaluate(
+          () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+        );
+        expect(requests).toEqual([]);
+      };
+
+      try {
+        await page.route("https://**/*", (route) => route.abort());
+        await page.goto(server.url + "/" + route);
+        await expectNoGroupRequest();
+
+        await rename(current, original);
+        await rename(mixed, current);
+        const group = page.waitForResponse((response) => response.url().includes(groupPath));
+        await server.reload({ reportUuid: meta.reportId });
+        expect((await group).status()).toBe(200);
+        await expect(groups).toHaveCount(2);
+        await expect(groups.filter({ hasText: "Firefox" })).toBeVisible();
+
+        expect(requests).toHaveLength(1);
+        requests.length = 0;
+        await rename(current, mixed);
+        await rename(original, current);
+        await server.reload();
+        await expectNoGroupRequest();
+        expect(new URL(page.url()).hash).toBe(route);
+      } finally {
+        await server.stop();
       }
     });
 

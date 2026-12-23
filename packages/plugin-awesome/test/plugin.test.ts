@@ -1084,6 +1084,81 @@ describe("plugin", () => {
       return JSON.parse(match![1]);
     };
 
+    const defaultResult: TestResult = {
+      id: "first",
+      name: "login",
+      status: "passed",
+      environment: "default",
+      start: 1,
+      stop: 2,
+      testCaseHash: "login",
+      parametersHash: "params",
+      environmentHash: null,
+      retryHash: "login.params",
+      isRetry: false,
+      flaky: false,
+      muted: false,
+      known: false,
+      labels: [],
+      parameters: [],
+      links: [],
+      steps: [],
+      sourceMetadata: { readerId: "system", metadata: {} },
+    };
+
+    it.each([
+      { scenario: "static directory", realTime: false, omit: true },
+      { scenario: "static single file", singleFile: true, realTime: false, omit: true },
+      {
+        scenario: "named result without a start time",
+        realTime: false,
+        results: [
+          defaultResult,
+          { ...defaultResult, id: "second", environment: "staging", start: undefined, stop: undefined },
+        ],
+      },
+      {
+        scenario: "single named environment",
+        realTime: false,
+        results: [{ ...defaultResult, environment: "staging" }],
+      },
+      { scenario: "unspecified environment", realTime: false, results: [{ ...defaultResult, environment: undefined }] },
+      { scenario: "filtered report", filter: () => true, realTime: false },
+      { scenario: "context without realTime" },
+      { scenario: "live report", realTime: true },
+      { scenario: "report after an update", update: true, realTime: false },
+      { scenario: "empty report", results: [], realTime: false },
+    ])(
+      "selects environment groups for a $scenario",
+      async ({ singleFile, results = [defaultResult], filter, realTime, update, omit }) => {
+        const store = makeSingleFileStore(results);
+        let html = "";
+        const context = {
+          ...makeSingleFileContext({
+            addFile: async (name, data) => {
+              if (name === "index.html") {
+                html = data.toString("utf8");
+              }
+              return name;
+            },
+          }),
+          ...(realTime !== undefined && { realTime }),
+        };
+        const plugin = new AwesomePlugin({ singleFile, filter, charts: [] });
+
+        await plugin.start(context);
+        if (update) {
+          await plugin.update(context, store);
+          expect(store.allTestEnvGroups).toHaveBeenCalledOnce();
+          vi.mocked(store.allTestEnvGroups).mockClear();
+        }
+        await plugin.done(context, store);
+
+        expect(store.allTestEnvGroups).toHaveBeenCalledTimes(omit ? 0 : 1);
+        expect(extractReportOptions(html).hasEnvGroups).toBe(omit ? false : undefined);
+      },
+    );
+
     it.each([
       [false, false],
       [false, true],

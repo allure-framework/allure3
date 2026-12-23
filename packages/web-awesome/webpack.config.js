@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -147,6 +148,8 @@ export default (_env, argv) => {
           appLoaderFaviconDataUri,
           appLoaderLogoSvg,
           appLoaderStyles,
+          // dev:copy replaces the data directory but leaves the generated HTML behind.
+          hasEnvGroups: existsSync(join(baseDir, "out/dev/data/test-env-groups")),
         },
       }),
     );
