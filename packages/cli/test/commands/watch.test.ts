@@ -160,6 +160,27 @@ describe("watch command --new-only with dynamic directory discovery", () => {
     expect(server?.stop).toHaveBeenCalled();
     expect(vi.mocked(notifySignals).mock.results.at(-1)?.value.dispose).toHaveBeenCalled();
   });
+  it("requests real-time plugin selection when resolving the shared config", async () => {
+    await run(WatchCommand, ["watch"]);
+
+    expect(readConfig).toHaveBeenCalledWith("/cwd", undefined, expect.objectContaining({ realTime: true }));
+  });
+
+  it("opens the first enabled report requesting open", async () => {
+    vi.mocked(readConfig, { partial: true }).mockResolvedValueOnce({
+      output: "./allure-report",
+      plugins: [
+        { id: "disabled", enabled: false, options: { open: true }, plugin: {} },
+        { id: "active", enabled: true, options: { open: true }, plugin: {} },
+      ],
+    });
+
+    await run(WatchCommand, ["watch"]);
+
+    const server = await vi.mocked(serve).mock.results.at(-1)?.value;
+    expect(server.open).toHaveBeenCalledWith(expect.stringMatching(/active$/));
+  });
+
   it("only skips the backlog for directories present at the initial scan, not ones discovered later", async () => {
     await run(WatchCommand, ["watch", "--new-only"]);
 

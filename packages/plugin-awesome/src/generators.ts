@@ -93,8 +93,9 @@ const template = `<!DOCTYPE html>
     ${createFaviconLinkTag(appLoaderFaviconDataUri)}
     ${appLoaderStyles}
     {{{ headTags }}}
+    <script id="allure-report-options" type="application/json">{{{ reportOptions }}}</script>
     <script>
-      window.allureReportOptions = {{{ reportOptions }}}
+      window.allureReportOptions = JSON.parse(document.getElementById("allure-report-options").textContent)
     </script>
 </head>
 <body>
@@ -858,25 +859,28 @@ export const generateStaticFiles = async (
     bodyTags.push(createSingleFileScripts(selectedFiles, mainJs));
   }
 
-  const now = Date.now();
+  const reportInfo = {
+    reportUuid,
+    createdAt: Date.now(),
+    sections,
+    runSummary,
+    runSummaryByEnv,
+    executor,
+    git,
+    // Some CI fields read Git on access. Capture them once for both outputs.
+    ci: ci && { ...ci },
+  };
   const reportOptions: ReportOptions & { id: string } = {
+    ...reportInfo,
     id,
     reportName,
     logo,
     theme,
     reportLanguage,
-    createdAt: now,
-    reportUuid,
     groupBy: groupBy?.length ? groupBy : [],
-    cacheKey: now.toString(),
-    ci,
-    git,
-    executor,
-    runSummary,
-    runSummaryByEnv,
+    cacheKey: reportInfo.createdAt.toString(),
     layout,
     allureVersion,
-    sections,
     defaultSection,
     defaultTab,
     stepTreeExpansion,
@@ -898,6 +902,8 @@ export const generateStaticFiles = async (
     });
 
     await reportFiles.addFile("index.html", injectReportDataScript(html, reportDataFiles));
+
+    return reportInfo;
   } catch (err) {
     if (err instanceof RangeError) {
       // eslint-disable-next-line no-console

@@ -1,12 +1,15 @@
+import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { layer, story } from "allure-js-commons";
 import axios, { type AxiosError } from "axios";
 import getPort from "get-port";
-import { beforeEach, describe, expect, it } from "vite-plus/test";
+import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { type AllureStaticServer, serve } from "../../src/index.js";
+
+vi.mock("node:fs/promises", { spy: true });
 
 beforeEach(async () => {
   await story("html");
@@ -159,6 +162,45 @@ describe("live", () => {
 
     expect(res.status).toBe(200);
     expect(withoutReloadId(res.data)).toMatchSnapshot();
+  });
+
+  it("retries a changed HTML read once and leaves later updates for sync", async () => {
+    server = await serve({ port, servePath });
+    const read = vi.mocked(readFile).mockClear();
+    const url = `http://localhost:${port}/index.html`;
+    const reloadId = (html: string) => html.match(/let lastReloadId = "([^"]*)";/)?.[1];
+
+    for (const body of ["old", "new"]) {
+      read.mockImplementationOnce(async () => {
+        await server.reload();
+        return `<body>${body}</body>`;
+      });
+    }
+
+    const response = await axios.get<string>(url);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(response.data).toContain("<body>new");
+    const latest = await axios.get<string>(url);
+    expect(read).toHaveBeenCalledTimes(3);
+    expect(reloadId(response.data)).toBeTruthy();
+    expect(reloadId(response.data)).not.toEqual(reloadId(latest.data));
+  });
+
+  it.each([
+    ["ENOENT", 404],
+    ["EACCES", 500],
+  ] as const)("responds to %s when the replacement HTML cannot be read", async (code, status) => {
+    server = await serve({ port, servePath });
+    const url = `http://localhost:${port}/index.html`;
+    vi.mocked(readFile)
+      .mockImplementationOnce(async () => {
+        await server.reload();
+        return "<body>old</body>";
+      })
+      .mockRejectedValueOnce(Object.assign(new Error(code), { code }));
+
+    await expect(axios.get(url, { timeout: 1000 })).rejects.toMatchObject({ response: { status } });
+    await expect(axios.get(url, { timeout: 1000 })).resolves.toMatchObject({ status: 200 });
   });
 
   it("gives the pages of different server instances different reload ids", async () => {

@@ -1,4 +1,4 @@
-import type { Plugin } from "@allurereport/plugin-api";
+import type { Plugin, PluginContext } from "@allurereport/plugin-api";
 import { type AllureStaticServer } from "@allurereport/static-server";
 
 export class ServerReloadPlugin implements Plugin {
@@ -9,7 +9,9 @@ export class ServerReloadPlugin implements Plugin {
     },
   ) {}
 
-  update = async () => {
-    await this.options.server.reload();
+  update = async (context?: Pick<PluginContext, "reportUuid">) => {
+    const { server } = this.options;
+
+    return context ? server.reload({ reportUuid: context.reportUuid }) : server.reload();
   };
 }

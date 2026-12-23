@@ -69,7 +69,7 @@ export class JiraClearCommand extends BaseJiraCommand {
   async execute() {
     const cwd = await realpath(this.cwd ?? process.cwd());
 
-    const config = await readConfig(cwd, this.config);
+    const config = await readConfig(cwd, this.config, { dump: false });
 
     const pluginFromConfig = getPluginInstance(config, ({ plugin }) => plugin instanceof JiraPlugin);
 

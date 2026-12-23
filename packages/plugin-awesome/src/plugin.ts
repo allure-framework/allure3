@@ -1,5 +1,6 @@
 import { defaultChartsConfig } from "@allurereport/charts-api";
 import {
+  createDictionary,
   incrementStatistic,
   hasRetriesStatusChange,
   type EnvironmentItem,
@@ -120,8 +121,8 @@ export class AwesomePlugin implements Plugin {
     charts: { items: { title: "name" } },
   } as const satisfies PluginExpressionFields;
 
-  // Updating runs retain all assets through done; only start resets this policy.
-  #retainAllAssets = false;
+  // Once updated, a report stays live through done, including its optional assets.
+  #live = false;
 
   #writer: AwesomeDataWriter | undefined;
 
@@ -254,7 +255,7 @@ export class AwesomePlugin implements Plugin {
         envs: environments,
       });
     });
-    const runSummaryByEnv: Record<string, ReportRunSummary> = {};
+    const runSummaryByEnv = createDictionary<ReportRunSummary>();
 
     for (const { id } of environments) {
       const envRunSummary = getRunSummary(trsByEnvId.get(id) ?? []);
@@ -401,11 +402,11 @@ export class AwesomePlugin implements Plugin {
       ? [...new Set([...configuredSections, "metrics"])]
       : configuredSections.filter((section) => section !== "metrics");
 
-    const chartFeatures = !this.#retainAllAssets
+    const chartFeatures = !this.#live
       ? collectChartAssetFeatures(this.options.charts ?? defaultChartsConfig)
       : undefined;
 
-    await measure("staticFiles", () =>
+    const reportInfo = await measure("staticFiles", () =>
       generateStaticFiles({
         ...this.options,
         sections,
@@ -430,10 +431,15 @@ export class AwesomePlugin implements Plugin {
           : undefined,
       }),
     );
+
+    // Open result pages keep their document when the same run changes.
+    if (this.#live && !singleFile) {
+      await this.#writer!.writeWidget("live.json", reportInfo);
+    }
   };
 
   start = async (context: PluginContext) => {
-    this.#retainAllAssets = context.realTime === true;
+    this.#live = context.realTime === true;
     const { singleFile } = this.options;
 
     if (singleFile) {
@@ -447,7 +453,7 @@ export class AwesomePlugin implements Plugin {
   };
 
   update = async (context: PluginContext, store: AllureStore) => {
-    this.#retainAllAssets = true;
+    this.#live = true;
     await this.#generateAfterStart(context, store);
   };
 

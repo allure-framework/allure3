@@ -1,5 +1,5 @@
 import "preact/debug";
-import { ensureReportDataReady, testPlatform } from "@allurereport/web-commons";
+import { ensureReportDataReady, getReportOptions, testPlatform } from "@allurereport/web-commons";
 import { Spinner, SvgIcon, allureIcons } from "@allurereport/web-components/core";
 
 import "@allurereport/web-components/index.css";
@@ -7,6 +7,7 @@ import { computed, effect, useSignalEffect } from "@preact/signals";
 import clsx from "clsx";
 import { render } from "preact";
 import { useEffect, useLayoutEffect, useState } from "preact/hooks";
+import type { ReportOptions } from "types";
 
 import "@/assets/scss/index.scss";
 import { Footer } from "@/components/Footer";
@@ -23,13 +24,14 @@ import { fetchEnvInfo } from "@/stores/envInfo";
 import { fetchGlobals } from "@/stores/globals";
 import { isLayoutLoading, layoutStore } from "@/stores/layout";
 import { fetchMetricsData } from "@/stores/metrics";
-import { fetchTestResult, fetchTestResultNav } from "@/stores/testResults";
+import { cancelTestResultNav, fetchTestResult, fetchTestResultNav, refreshTestResultNav } from "@/stores/testResults";
 import { fetchEnvTreesData } from "@/stores/tree";
 
 import { fetchQualityGateResults } from "./stores/qualityGate";
+import { fetchLiveReportInfo } from "./stores/reportInfo";
 import { fetchResolutionCategoriesData } from "./stores/resolutionCategories";
 import { rootTabRoute, testResultRoute } from "./stores/router";
-import { currentSection, resolveReportLanding } from "./stores/sections";
+import { availableSections, currentSection, resolveReportLanding } from "./stores/sections";
 import { currentTrId } from "./stores/testResult";
 import { fetchTreeFiltersData } from "./stores/treeFilters/actions";
 import { migrateFilterParam } from "./stores/treeFilters/utils";
@@ -53,21 +55,64 @@ const removeInitialLoader = () => {
   document.getElementById("allure-app-loader")?.remove();
 };
 
-window.__allureLiveReload = async () => {
-  const testResultId = currentTrId.value;
+const getEnvironmentIds = () =>
+  environmentsStore
+    .peek()
+    .data.map(({ id }) => id)
+    .filter(Boolean);
 
-  if (!isTestResultRoute.value || !testResultId) {
-    window.location.reload();
-    return;
+const fetchReportWidgets = () =>
+  Promise.all([fetchReportStats(), fetchEnvInfo(), fetchGlobals(), fetchQualityGateResults()]);
+
+const refreshReportInfo = async (reportUuid: string) => {
+  const info = await fetchLiveReportInfo(reportUuid);
+
+  if (info?.sections?.includes("metrics")) {
+    await fetchMetricsData();
   }
+};
+
+const refreshEnvironmentData = async () => {
+  const environments = fetchEnvironments();
+  const navigation = refreshTestResultNav(environments);
+
+  await environments;
+  const env = currentEnvironment.peek();
+  const environmentIds = getEnvironmentIds();
 
   await Promise.all([
-    fetchTestResult(testResultId, { force: true }),
-    fetchTestResultNav(currentEnvironment.value),
-    fetchEnvTreesData([currentEnvironment.value], { force: true }),
-    fetchCategoriesData(currentEnvironment.value, { force: true }),
-    fetchResolutionCategoriesData(currentEnvironment.value, { force: true }),
+    navigation,
+    fetchEnvTreesData(env ? [env] : environmentIds, { force: true }),
+    fetchEnvStats(environmentIds, { force: true }),
+    fetchPieChartData(env),
+    fetchCategoriesData(env, { force: true }),
+    fetchResolutionCategoriesData(env, { force: true }),
   ]);
+};
+
+let initialLoad: Promise<void> | undefined;
+
+window.__allureLiveReload = async (reportUuid) => {
+  // Only updates to the same run can reuse the document's options and assets.
+  if (reportUuid && reportUuid === getReportOptions<ReportOptions>()?.reportUuid) {
+    // A slow initial response must not overwrite the next live update.
+    await initialLoad;
+
+    const testResultId = currentTrId.value;
+
+    if (isTestResultRoute.value && testResultId) {
+      await Promise.all([
+        fetchTestResult(testResultId, { force: true }),
+        refreshEnvironmentData(),
+        refreshReportInfo(reportUuid),
+        fetchReportWidgets(),
+        fetchTreeFiltersData(),
+      ]);
+      return;
+    }
+  }
+
+  window.location.reload();
 };
 
 const App = () => {
@@ -84,16 +129,16 @@ const App = () => {
     try {
       const fns = [
         ensureReportDataReady,
-        fetchReportStats,
+        fetchReportWidgets,
         fetchPieChartData,
         fetchEnvironments,
-        fetchEnvInfo,
-        fetchGlobals,
-        fetchQualityGateResults,
         fetchCategoriesData,
-        fetchMetricsData,
         fetchResolutionCategoriesData,
       ];
+
+      if (availableSections.peek().includes("metrics")) {
+        fns.push(fetchMetricsData);
+      }
 
       if (globalThis) {
         fns.unshift(getLocale);
@@ -102,15 +147,10 @@ const App = () => {
       await waitForI18next;
       await Promise.all(fns.map((fn) => fn(currentEnvironment.value)));
 
-      const environmentIds = environmentsStore.value.data.map(({ id }) => id).filter((id): id is string => !!id);
+      const environmentIds = getEnvironmentIds();
 
-      if (currentEnvironment.value) {
-        await fetchEnvTreesData([currentEnvironment.value]);
-        await fetchEnvStats(environmentIds);
-      } else {
-        await fetchEnvTreesData(environmentIds);
-        await fetchEnvStats(environmentIds);
-      }
+      await fetchEnvTreesData(currentEnvironment.value ? [currentEnvironment.value] : environmentIds);
+      await fetchEnvStats(environmentIds);
     } finally {
       // Choose the initial route before mounting any report view.
       resolveReportLanding();
@@ -122,7 +162,7 @@ const App = () => {
     // Hand control over to the app-level Loader immediately: if prefetchData never
     // settles (hangs rather than rejects), the fixed HTML loader must not stay on top forever.
     removeInitialLoader();
-    prefetchData();
+    initialLoad = prefetchData();
   }, []);
 
   useSignalEffect(() => {
@@ -137,7 +177,7 @@ const App = () => {
     fetchResolutionCategoriesData(envId);
 
     if (!envId) {
-      fetchEnvTreesData(environmentsStore.peek().data.map(({ id }) => id));
+      fetchEnvTreesData(getEnvironmentIds());
       return;
     }
 
@@ -150,6 +190,8 @@ const App = () => {
     if (isTestResultRoute.value && testResultId) {
       fetchTestResult(testResultId);
       fetchTestResultNav(currentEnvironment.value);
+    } else {
+      cancelTestResultNav();
     }
   });
 

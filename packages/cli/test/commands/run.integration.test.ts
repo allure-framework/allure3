@@ -1,4 +1,4 @@
-import { type ExecFileOptionsWithStringEncoding, execFile, spawn } from "node:child_process";
+import { type ExecFileException, type ExecFileOptionsWithStringEncoding, execFile, spawn } from "node:child_process";
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
@@ -53,17 +53,12 @@ const runCommandWithExitCode = async (command: string, args: string[], options: 
       exitCode: 0,
     };
   } catch (error) {
-    const commandError = error as Error & {
-      code?: number;
-      stdout?: string;
-      stderr?: string;
-    };
+    const { code, killed, signal, stdout, stderr } = error as ExecFileException;
+    if (killed || signal || typeof code !== "number") {
+      throw error;
+    }
 
-    return {
-      stdout: commandError.stdout ?? "",
-      stderr: commandError.stderr ?? "",
-      exitCode: commandError.code ?? 1,
-    };
+    return { stdout: stdout?.toString() ?? "", stderr: stderr?.toString() ?? "", exitCode: code };
   }
 };
 
@@ -413,6 +408,98 @@ describe("run command integration", () => {
       expect(capabilities.unsupported.localAgentService).toBe(true);
     });
   }, 240_000);
+
+  it.each([
+    { hook: "prepare", mode: "report", minTestsCount: 1, status: "passed", exitCode: 0 },
+    { hook: "done", mode: "report", minTestsCount: 2, status: "failed", exitCode: 1 },
+    { hook: "exit", mode: "dump", minTestsCount: 2, status: "failed", exitCode: 1 },
+  ])(
+    "finishes generate when a plugin buffers quality gate results until $hook ($mode)",
+    async ({ hook, mode, minTestsCount, status, exitCode }) => {
+      const cwd = join(tempDir, `generate-ack-${hook}-${mode}`);
+      const results = join(cwd, "allure-results");
+      const output = join(cwd, "report");
+      const config = join(cwd, "allurerc.json");
+      const plugin = join(cwd, "buffer.mjs");
+      const delivered = join(cwd, "delivered.json");
+      const scratch = join(cwd, "tmp");
+      const input = join(cwd, "input");
+      const dump = mode === "dump" ? join(cwd, "merged") : undefined;
+      const generate = [cliPath, "generate", "--no-update-notifier", "--config", config];
+
+      await mkdir(results, { recursive: true });
+      await mkdir(scratch);
+      await writeFile(join(results, "one-attachment.txt"), "evidence");
+      await writeJson(join(results, "one-result.json"), {
+        uuid: "one",
+        name: "one",
+        status: "passed",
+        attachments: [{ name: "evidence", source: "one-attachment.txt", type: "text/plain" }],
+      });
+      if (dump) {
+        await writeJson(config, { dump: input, plugins: {} });
+        await runCommand(process.execPath, [...generate, results], { cwd, timeout: 15_000 });
+      }
+      await writeJson(config, {
+        output,
+        dump,
+        qualityGate: { enabled: true, rules: [{ minTestsCount }] },
+        plugins: { buffer: { import: plugin } },
+      });
+      await writeFile(
+        plugin,
+        `
+import { readdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+export default class BufferedPlugin {
+  static supportsDump = true;
+  async start(context, store, realtime) {
+    const ack = Promise.withResolvers();
+    const hook = ${JSON.stringify(hook)};
+    let status;
+    const deliver = () => {
+      writeFileSync(${JSON.stringify(delivered)}, JSON.stringify({ status, dirs: readdirSync(tmpdir()) }));
+      ack.resolve();
+    };
+    if (hook === "exit") process.once("exit", deliver);
+    else this[hook] = deliver;
+    realtime.onQualityGateResults(([result]) => {
+      status = result.status;
+      return ack.promise;
+    });
+  }
+}`,
+      );
+
+      const result = await runCommandWithExitCode(
+        process.execPath,
+        [...generate, ...(dump ? ["--dump", `${input}.zip`] : [results])],
+        { cwd, timeout: 15_000, env: { TMPDIR: scratch, TMP: scratch, TEMP: scratch } },
+      );
+
+      await attachCommandOutput("generate with a buffered plugin", result);
+      await step("verify the exit code, plugin acknowledgement and generated files", async () => {
+        expect(result.exitCode).toBe(exitCode);
+        const acknowledgement = JSON.parse(await readFile(delivered, "utf8"));
+        expect(acknowledgement.status).toBe(status);
+        if (dump) {
+          // The input must survive until the listener runs at exit, then be removed.
+          const dirs = acknowledgement.dirs.filter((name: string) => name.startsWith("input"));
+          expect(dirs).toHaveLength(1);
+          expect(await readdir(scratch)).not.toContain(dirs[0]);
+          const archive = new AdmZip(`${dump}.zip`);
+          const [id] = Object.keys(JSON.parse(archive.readAsText("attachments.json")));
+          expect(archive.readAsText(id)).toBe("evidence");
+          return;
+        }
+        const qualityGate = JSON.parse(await readFile(join(output, "quality-gate.json"), "utf8"));
+        expect(qualityGate).toEqual([expect.objectContaining({ status })]);
+        const registry = JSON.parse(await readFile(join(output, "test-results.json"), "utf8"));
+        expect(Object.values(registry.byId)).toEqual([expect.objectContaining({ name: "one", status: "passed" })]);
+      });
+    },
+    35_000,
+  );
 
   it("runs the built generate command with a TypeScript config", async () => {
     const fixtureDir = join(tempDir, "typescript-config-generate");

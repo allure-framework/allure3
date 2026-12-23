@@ -84,8 +84,8 @@
     "split.js": "^1.6.5",
     "tsx": "^4.23.16",
     "typescript": "^6.0.2",
-    "vite": "npm:@voidzero-dev/vite-plus-core@^8.3.8001",
-    "vite-plus": "^1.8.0"
+    "vite": "npm:@voidzero-dev/vite-plus-core@^8.4.4001",
+    "vite-plus": "^1.11.1"
   },
   "browserslist": [
     "defaults"

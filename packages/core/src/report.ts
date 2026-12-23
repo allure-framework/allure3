@@ -1,11 +1,9 @@
 import console from "node:console";
 import { randomUUID } from "node:crypto";
-import { once } from "node:events";
-import { createReadStream, createWriteStream, existsSync, readFileSync, type ReadStream } from "node:fs";
+import { createReadStream, existsSync, readFileSync, type ReadStream } from "node:fs";
 import { lstat, mkdtemp, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
-import { promisify } from "node:util";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 
 import { createReportCiContext, detect } from "@allurereport/ci";
 /* eslint max-lines: 0 */
@@ -29,6 +27,7 @@ import {
   type AllureStoreDump,
   AllureStoreDumpFiles,
   type Plugin,
+  type PluginConstructor,
   type PluginContext,
   type PluginReportFile,
   type PluginState,
@@ -59,16 +58,14 @@ import {
 } from "@allurereport/service";
 import { generateSummary } from "@allurereport/summary";
 import { glob } from "glob";
-import ZipReadStream from "node-stream-zip";
 import pLimit from "p-limit";
-import ZipWriteStream from "zip-stream";
 
 import type { FullConfig, PluginInstance } from "./api.js";
 import { AllureLocalHistory, createHistory, normalizeHistoryBaseUrl } from "./history.js";
 import { DefaultPluginState, PluginFiles } from "./plugin.js";
 import { QualityGate, type QualityGateState } from "./qualityGate/index.js";
 import { writeKnownIssues } from "./resolutions.js";
-import { DefaultAllureStore } from "./store/store.js";
+import { DefaultAllureStore, markAttachmentLinkMissed } from "./store/store.js";
 import {
   ARTIFACTS_MANIFEST_FILENAME,
   type ReportArtifact,
@@ -77,6 +74,10 @@ import {
   createReportArtifact,
   deduplicateDumpInputs,
 } from "./utils/artifacts.js";
+import { DumpAttachmentReader, type RestoredAttachment } from "./utils/dumpAttachments.js";
+import { cleanupDumpDirectories, cleanupDumpDirectoriesOnExit } from "./utils/dumpCleanup.js";
+import { type DumpInput, isDumpUnchanged, openDumpArchive } from "./utils/dumpReader.js";
+import { writeDumpArchive } from "./utils/dumpWriter.js";
 import { environmentIdentityById, environmentIdentityByName } from "./utils/environment.js";
 import { RealtimeEventsDispatcher, RealtimeSubscriber } from "./utils/event.js";
 import {
@@ -89,11 +90,13 @@ import {
 import { RealtimeChannel } from "./utils/realtimeChannel.js";
 import { RealtimeUpdateScheduler } from "./utils/realtimeUpdateScheduler.js";
 import { resolveDumpAttachmentPath, UnsafeDumpPathError } from "./utils/safeDumpPath.js";
+import { isWindows } from "./utils/windows.js";
 
 const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 const INIT_REQUIRED_ERROR_MESSAGE = "report is not initialised. Call the start() method first.";
 const DEFAULT_READ_CONCURRENCY = 64;
 const MAX_READ_CONCURRENCY = 256;
+const DUMP_METADATA_FILES = new Set<string>(Object.values(AllureStoreDumpFiles));
 const TEST_RESULTS_REGISTRY_FILENAME = "test-results.json";
 const QUALITY_GATE_RESULTS_FILENAME = "quality-gate.json";
 // directories next to the report ones that are not reports on their own, for example the `export` one with the
@@ -165,20 +168,6 @@ const getExecutorReportUrl = (executor: unknown): string | undefined => {
   }
 };
 
-const closeReadStream = async (stream: ReadStream): Promise<void> => {
-  if (stream.closed) {
-    return;
-  }
-
-  const closed = once(stream, "close").then(() => undefined);
-
-  if (!stream.destroyed) {
-    stream.destroy();
-  }
-
-  await closed.catch(() => undefined);
-};
-
 const dumpLogger = new Logger("AllureDump");
 
 export class AllureReport {
@@ -203,10 +192,14 @@ export class AllureReport {
   readonly #environments: NonNullable<FullConfig["environments"]>;
   readonly #globalAttachments: FullConfig["globalAttachments"];
   readonly #knownIssuesPath: string | undefined;
-  #dumpTempDirs: string[] = [];
+  readonly #dumpTempDirs = new Set<string>();
+  readonly #unpublishedInputs = new Map<string, DumpInput>();
+  readonly #restoredAttachments = new WeakMap<ResultFile, RestoredAttachment>();
   #cwd?: string;
   #state?: Record<string, PluginState>;
-  #executionStage: "init" | "running" | "done" = "init";
+  #executionStage: "init" | "running" | "finishing" | "done" = "init";
+  #pendingDump = Promise.resolve();
+  readonly #publishedDumps = new Set<string>();
   #historyDataPoint?: HistoryDataPoint;
   #summaryPath?: string;
   #overviewHref?: string;
@@ -328,7 +321,10 @@ export class AllureReport {
       metrics: metricsConfig,
     });
     this.#readers = [...readers];
-    this.#plugins = [...plugins];
+    this.#plugins =
+      dump && !realTime
+        ? plugins.filter(({ plugin }) => (plugin.constructor as PluginConstructor)?.supportsDump === true)
+        : [...plugins];
     this.#reportFiles = reportFiles;
     this.#output = output;
   }
@@ -341,6 +337,7 @@ export class AllureReport {
     return this.#store;
   }
 
+  /** Subscribe before calling done(). Later subscriptions return a no-op unsubscribe function. */
   get realtimeSubscriber(): RealtimeSubscriber {
     return this.#realtimeChannel.subscriber;
   }
@@ -412,7 +409,7 @@ export class AllureReport {
       return;
     }
 
-    if (this.#executionStage !== "done") {
+    if (this.#executionStage !== "finishing") {
       throw new Error("report is not completed. Call the done() method first.");
     }
 
@@ -690,7 +687,7 @@ export class AllureReport {
   start = async (): Promise<void> => {
     await this.#store.readHistory();
 
-    if (this.#executionStage === "running") {
+    if (this.#executionStage === "running" || this.#executionStage === "finishing") {
       throw new Error("the report is already started");
     }
 
@@ -738,7 +735,7 @@ export class AllureReport {
   };
 
   #runRealtimeUpdate = async (): Promise<void> => {
-    if (this.#executionStage !== "running") {
+    if (this.#executionStage !== "running" && this.#executionStage !== "finishing") {
       return;
     }
 
@@ -749,54 +746,100 @@ export class AllureReport {
     });
   };
 
-  dumpState = async (): Promise<void> => {
-    const dumpArchive = new ZipWriteStream({
-      zlib: { level: 5 },
-    });
-    const addEntry = promisify(dumpArchive.entry.bind(dumpArchive));
-    const dumpPath = `${this.#dump}.zip`;
-    const dumpTempPath = `${dumpPath}.${randomUUID()}.tmp`;
-    const dumpArchiveWriteStream = createWriteStream(dumpTempPath);
-    let dumpArchiveError: unknown;
-    let dumpArchiveFinished = false;
-    let resolveDumpArchivePromise: (() => void) | undefined;
-    const finishDumpArchive = (err?: unknown) => {
-      dumpArchiveError ??= err;
+  // Register both operations before done() can start finalizing. Each failure belongs to its
+  // caller and must not prevent a later restore or write from running.
+  async #queueDumpOperation(action: "restore" | "write", operation: (path: string) => Promise<void>): Promise<void> {
+    if (this.#executionStage === "finishing") {
+      throw new Error(`Cannot ${action} a dump during report finalization`);
+    }
 
-      if (!dumpArchiveFinished) {
-        dumpArchiveFinished = true;
-        resolveDumpArchivePromise?.();
+    // Resolve relative paths on acceptance, before the queue yields to the caller.
+    const path = action === "restore" ? this.#getCwd() : this.#dumpPath();
+    const result = this.#pendingDump.then(() => operation(path));
+    this.#pendingDump = result.catch(() => undefined);
+    return result;
+  }
+
+  #dumpPath() {
+    const path = `${this.#dump}.zip`;
+    // POSIX resolves symlinks before "..". Normalizing it here could replace a different ZIP.
+    if (isWindows()) {
+      return resolve(path);
+    }
+    return isAbsolute(path) ? path : `${process.cwd()}/${path}`;
+  }
+
+  dumpState = (): Promise<void> =>
+    this.#queueDumpOperation("write", async (path) => {
+      await this.#writeDump(path);
+      if (this.#executionStage === "done") {
+        await this.#cleanupRestoredAttachments();
       }
-    };
-    const dumpArchivePromise = new Promise<void>((res) => {
-      resolveDumpArchivePromise = res;
-
-      dumpArchive.on("error", (err) => {
-        dumpArchiveWriteStream.destroy();
-        finishDumpArchive(err);
-      });
-      dumpArchiveWriteStream.on("finish", () => finishDumpArchive());
-      dumpArchiveWriteStream.on("error", (err) => finishDumpArchive(err));
     });
+
+  async #createDumpDirectory(prefix: string) {
+    const dir = resolve(await mkdtemp(join(tmpdir(), prefix)));
+    this.#dumpTempDirs.add(dir);
+    // Restores after done() keep their files until a successful dump or process exit.
+    if (this.#executionStage === "done") {
+      cleanupDumpDirectoriesOnExit([dir]);
+    }
+    return dir;
+  }
+
+  async #directoriesNeededForRetry(changed: Set<string>) {
+    const keep = new Set<string>();
+    const reader = this.#publishedDumps.size ? new DumpAttachmentReader(this.#publishedDumps) : undefined;
+    try {
+      // A later restore can supersede an entire directory or keep just one global link to it.
+      for (const { id } of await this.#store.allAttachments()) {
+        const file = await this.#store.attachmentContentById(id);
+        if (!(file instanceof PathResultFile)) {
+          continue;
+        }
+        const dir = dirname(file.path);
+        if (!changed.has(dir) || keep.has(dir)) {
+          continue;
+        }
+
+        // An intermediate dump may have been removed or replaced before the final write failed.
+        const restored = this.#restoredAttachments.get(file);
+        if (reader && restored && (await reader.read(id, restored).catch(() => undefined))) {
+          continue;
+        }
+        keep.add(dir);
+      }
+      return keep;
+    } finally {
+      await reader?.close();
+    }
+  }
+
+  async #cleanupRestoredAttachments() {
+    const changed = new Set<string>();
+    for (const [dir, input] of this.#unpublishedInputs) {
+      if (!(await isDumpUnchanged(input))) {
+        changed.add(dir);
+      }
+    }
+    this.#unpublishedInputs.clear();
+    // Keep potential last copies if the store itself failed. Preserve the original dump error.
+    const keep = changed.size ? await this.#directoriesNeededForRetry(changed).catch(() => changed) : changed;
+    cleanupDumpDirectoriesOnExit([...keep]);
+    const dirs: string[] = [];
+    for (const dir of this.#dumpTempDirs) {
+      if (!keep.has(dir)) {
+        this.#dumpTempDirs.delete(dir);
+        dirs.push(dir);
+      }
+    }
+    if (dirs.length) {
+      return cleanupDumpDirectories(dirs, this.#realtimeChannel);
+    }
+  }
+
+  #writeDump = async (path: string): Promise<void> => {
     const errMessage = (err: unknown) => (err instanceof Error ? err.message : String(err));
-    const addDumpEntry = async (data: Buffer | ReadStream, entryName: string): Promise<unknown | undefined> => {
-      try {
-        await addEntry(data, { name: entryName });
-        return undefined;
-      } catch (err) {
-        return err;
-      }
-    };
-    const addRequiredDumpEntry = async (data: Buffer, entryName: string) => {
-      const err = await addDumpEntry(data, entryName);
-
-      if (err) {
-        throw new Error(`Failed to write dump entry "${entryName}": ${errMessage(err)}`);
-      }
-    };
-    const addJsonDumpEntry = async (entryName: AllureStoreDumpFiles, value: unknown) => {
-      await addRequiredDumpEntry(Buffer.from(JSON.stringify(value)), entryName);
-    };
     const dumpJsonEntries = ({
       testResults,
       testCases,
@@ -838,59 +881,60 @@ export class AllureReport {
       [AllureStoreDumpFiles.TestResultIngestOrder, testResultIdsIngestOrder],
       [AllureStoreDumpFiles.Metrics, metrics],
     ];
-    let dumpError: unknown;
 
-    dumpArchive.pipe(dumpArchiveWriteStream);
-
-    try {
+    await writeDumpArchive(path, async (addEntry) => {
       const allAttachments = await this.#store.allAttachments();
-
+      const reader = this.#executionStage === "done" ? new DumpAttachmentReader(this.#publishedDumps) : undefined;
       let skippedAttachments = 0;
 
-      for (const attachment of allAttachments) {
-        const skipAttachment = (message: string) => {
-          const originalFileName = attachment.originalFileName ? ` (${attachment.originalFileName})` : "";
+      try {
+        for (const attachment of allAttachments) {
+          const skipAttachment = (message: string) => {
+            const originalFileName = attachment.originalFileName ? ` (${attachment.originalFileName})` : "";
 
-          this.#store.markAttachmentMissed(attachment.id);
-          skippedAttachments++;
-          dumpLogger.debug(`Skipping attachment while writing dump: ${attachment.id}${originalFileName}. ${message}`);
-        };
+            this.#store.markAttachmentMissed(attachment.id);
+            skippedAttachments++;
+            dumpLogger.debug(`Skipping attachment while writing dump: ${attachment.id}${originalFileName}. ${message}`);
+          };
 
-        try {
-          const content = await this.#store.attachmentContentById(attachment.id);
-
-          if (!content) {
-            skipAttachment("attachment content is missing");
-            continue;
-          }
-
-          if (content instanceof PathResultFile) {
-            const stream = createReadStream(content.path);
-            const err = await addDumpEntry(stream, attachment.id);
-
-            if (err) {
-              await closeReadStream(stream);
-              skipAttachment(`failed to add attachment entry: ${errMessage(err)}`);
+          let data: Buffer | ReadStream | undefined;
+          let restored: RestoredAttachment | undefined;
+          try {
+            const content = await this.#store.attachmentContentById(attachment.id);
+            if (reader && content) {
+              restored = this.#restoredAttachments.get(content);
             }
-
+            if (content instanceof PathResultFile) {
+              if (!restored || this.#dumpTempDirs.has(dirname(content.path))) {
+                data = createReadStream(content.path);
+              }
+            } else {
+              data = await content?.asBuffer();
+            }
+          } catch (err) {
+            skipAttachment(errMessage(err));
             continue;
           }
 
-          const data = await content.asBuffer();
-
+          // A retry must not replace a good dump with an archive of missing files.
+          if (reader && restored && !data) {
+            data = await reader.read(attachment.id, restored);
+          }
           if (data === undefined) {
             skipAttachment("attachment content is missing");
             continue;
           }
 
-          const err = await addDumpEntry(data, attachment.id);
-
+          const err = await addEntry(data, attachment.id);
+          if (err && restored) {
+            throw err;
+          }
           if (err) {
             skipAttachment(`failed to add attachment entry: ${errMessage(err)}`);
           }
-        } catch (err) {
-          skipAttachment(errMessage(err));
         }
+      } finally {
+        await reader?.close();
       }
 
       if (skippedAttachments > 0) {
@@ -900,36 +944,23 @@ export class AllureReport {
       }
 
       for (const [entryName, value] of dumpJsonEntries(this.#store.dumpState())) {
-        await addJsonDumpEntry(entryName, value);
+        const err = await addEntry(Buffer.from(JSON.stringify(value)), entryName);
+        if (err) {
+          throw new Error(`Failed to write dump entry "${entryName}": ${errMessage(err)}`);
+        }
       }
-    } catch (err) {
-      dumpError = err;
-    } finally {
-      try {
-        dumpArchive.finalize();
-      } catch (err) {
-        dumpError ??= err;
-        dumpArchiveWriteStream.destroy();
-        finishDumpArchive(err);
-      }
-
-      await dumpArchivePromise;
-    }
-
-    dumpError ??= dumpArchiveError;
-
-    if (dumpError) {
-      await rm(dumpTempPath, { force: true });
-      throw dumpError;
-    }
-
-    await rename(dumpTempPath, dumpPath);
+    });
+    this.#publishedDumps.delete(path);
+    this.#publishedDumps.add(path);
   };
 
   restoreState = async (dumps: string[]): Promise<void> => {
-    this.#store.resetIngestOrder();
-    await this.#restoreStateDumps(dumps.map((path) => ({ artifactPath: path, path })));
-    this.#store.updateHistoryFlags();
+    const inputs = dumps.map((path) => ({ artifactPath: path, path }));
+    return this.#queueDumpOperation("restore", async () => {
+      this.#store.resetIngestOrder();
+      await this.#restoreStateDumps(inputs);
+      this.#store.updateHistoryFlags();
+    });
   };
 
   #recordArtifact = (filePath: string, name = basename(filePath)): void => {
@@ -940,11 +971,14 @@ export class AllureReport {
     }
   };
 
-  #restoreStateDumps = async (dumps: RestoreStateDumpInput[]): Promise<number> =>
+  #restoreStateDumps = async (dumps: RestoreStateDumpInput[], outerInput?: DumpInput): Promise<number> =>
     measurePerf(PERF_METRIC_NAMES.restoreStateTotal, async () => {
       let restoredCount = 0;
 
-      for (const { artifactPath, path: dump, recordArtifact = true } of deduplicateDumpInputs(dumps, this.#getCwd())) {
+      for (const { artifactPath, path: dump, source = dump, recordArtifact = true } of deduplicateDumpInputs(
+        dumps,
+        this.#getCwd(),
+      )) {
         const artifactFilePath = artifactPath ?? dump;
 
         await measurePerf(PERF_METRIC_NAMES.restoreStateDump, async () => {
@@ -955,14 +989,11 @@ export class AllureReport {
           }
 
           try {
-            const dumpArchive = new ZipReadStream.async({
-              file: dump,
-            });
+            const dumpArchive = await openDumpArchive(dump);
             let restoreError: unknown;
 
             try {
-              const dumpEntries = await dumpArchive.entries();
-              const dumpEntriesList = Object.entries(dumpEntries);
+              const dumpEntries = dumpArchive.entries;
               const requiredEntryData = async (entryName: AllureStoreDumpFiles) => {
                 if (!dumpEntries[entryName]) {
                   throw new Error(`Missing required dump entry "${entryName}"`);
@@ -973,8 +1004,19 @@ export class AllureReport {
               const optionalEntryData = async (entryName: AllureStoreDumpFiles) =>
                 dumpEntries[entryName] ? dumpArchive.entryData(entryName) : undefined;
 
+              const extractEntry = async (name: string, path: string) => {
+                try {
+                  await writeFile(path, await dumpArchive.entryData(name));
+                  return true;
+                } catch (err) {
+                  console.error(`Failed to restore entry "${name}" from "${dump}", continuing without it`);
+                  console.error(errorDetails(err));
+                  return false;
+                }
+              };
+
               if (!dumpEntries[AllureStoreDumpFiles.TestResults]) {
-                const nestedDumpEntries = dumpEntriesList.filter(
+                const nestedDumpEntries = Object.entries(dumpEntries).filter(
                   ([entryName, entry]) =>
                     !entry.isDirectory &&
                     !entryName.startsWith("__MACOSX/") &&
@@ -983,23 +1025,27 @@ export class AllureReport {
                 );
 
                 if (nestedDumpEntries.length > 0) {
-                  const nestedDumpsTempDir = await mkdtemp(join(tmpdir(), `${basename(dump, ".zip")}-nested-`));
+                  const nestedDumpsTempDir = await this.#createDumpDirectory(`${basename(dump, ".zip")}-nested-`);
                   const nestedDumps: RestoreStateDumpInput[] = [];
-
-                  this.#dumpTempDirs.push(nestedDumpsTempDir);
 
                   for (const [entryName] of nestedDumpEntries) {
                     const nestedDumpPath = join(nestedDumpsTempDir, `${nestedDumps.length}-${basename(entryName)}`);
 
-                    await writeFile(nestedDumpPath, await dumpArchive.entryData(entryName));
+                    if (!(await extractEntry(entryName, nestedDumpPath))) {
+                      continue;
+                    }
                     nestedDumps.push({
                       artifactPath: artifactFilePath,
                       path: nestedDumpPath,
+                      source: { parent: source, entry: entryName },
                       recordArtifact: false,
                     });
                   }
 
-                  const nestedRestoredCount = await this.#restoreStateDumps(nestedDumps);
+                  const nestedRestoredCount = await this.#restoreStateDumps(
+                    nestedDumps,
+                    outerInput ?? dumpArchive.input,
+                  );
 
                   if (nestedRestoredCount > 0) {
                     restoredCount += 1;
@@ -1039,39 +1085,6 @@ export class AllureReport {
               const metricsEntry = await optionalEntryData(AllureStoreDumpFiles.Metrics);
               const attachmentsLinks = JSON.parse(attachmentsEntry.toString("utf8")) as AllureStoreDump["attachments"];
 
-              const attachmentsEntries = dumpEntriesList.reduce((acc, [entryName, entry]) => {
-                switch (entryName) {
-                  case AllureStoreDumpFiles.Attachments:
-                  case AllureStoreDumpFiles.CheckResults:
-                  case AllureStoreDumpFiles.TestResults:
-                  case AllureStoreDumpFiles.TestCases:
-                  case AllureStoreDumpFiles.Fixtures:
-                  case AllureStoreDumpFiles.Environments:
-                  case AllureStoreDumpFiles.ReportVariables:
-                  case AllureStoreDumpFiles.Metadata:
-                  case AllureStoreDumpFiles.ResolutionIssues:
-                  case AllureStoreDumpFiles.GlobalAttachments:
-                  case AllureStoreDumpFiles.GlobalErrors:
-                  case AllureStoreDumpFiles.IndexAttachmentsByTestResults:
-                  case AllureStoreDumpFiles.IndexTestResultsByRetryHash:
-                  case AllureStoreDumpFiles.IndexTestResultsByTestCase:
-                  case AllureStoreDumpFiles.IndexTestResultsByResolutionIssue:
-                  case AllureStoreDumpFiles.IndexAttachmentsByFixture:
-                  case AllureStoreDumpFiles.IndexFixturesByTestResult:
-                  case AllureStoreDumpFiles.QualityGateResults:
-                  case AllureStoreDumpFiles.TestResultIngestOrder:
-                  case AllureStoreDumpFiles.Metrics:
-                    return acc;
-                  default:
-                    if (entry.isDirectory || !attachmentsLinks[entryName] || attachmentsLinks[entryName].missed) {
-                      return acc;
-                    }
-
-                    return Object.assign(acc, {
-                      [entryName]: entry,
-                    });
-                }
-              }, {});
               const dumpState: AllureStoreDump = {
                 testResults: JSON.parse(testResultsEntry.toString("utf8")),
                 testCases: JSON.parse(testCasesEntry.toString("utf8")),
@@ -1102,34 +1115,34 @@ export class AllureReport {
                   : [],
                 metrics: metricsEntry ? JSON.parse(metricsEntry.toString("utf8")) : [],
               };
-              const dumpTempDir = await mkdtemp(join(tmpdir(), basename(dump, ".zip")));
+              const dumpTempDir = await this.#createDumpDirectory(basename(dump, ".zip"));
               const resultsAttachments: Record<string, ResultFile> = {};
 
-              this.#dumpTempDirs.push(dumpTempDir);
-
               await measurePerf(PERF_METRIC_NAMES.restoreStateAttachments, async () => {
-                try {
-                  for (const [attachmentId] of Object.entries(attachmentsEntries)) {
-                    const attachmentContentEntry = await dumpArchive.entryData(attachmentId);
-                    const attachmentFilePath = resolveDumpAttachmentPath(dumpTempDir, attachmentId);
-
-                    await writeFile(attachmentFilePath, attachmentContentEntry);
-
-                    resultsAttachments[attachmentId] = new PathResultFile(attachmentFilePath, attachmentId);
+                for (const [attachmentId, link] of Object.entries(attachmentsLinks)) {
+                  if (link.missed) {
+                    continue;
                   }
-                } catch (err) {
-                  if (err instanceof UnsafeDumpPathError) {
-                    console.error(
-                      `Cannot restore dump from "${dump}": the archive lists attachment paths that would write outside the extract directory (unsafe zip paths such as "../" or absolute names).`,
-                    );
-                    console.error(err.message);
-                    console.error(
-                      "Only use dump archives produced by this tool; do not load untrusted or third-party --dump zip files.",
-                    );
-                    throw err;
+                  const entry = dumpEntries[attachmentId];
+                  if (!entry || entry.isDirectory || DUMP_METADATA_FILES.has(attachmentId)) {
+                    // The writer deliberately omits bodies for unused files.
+                    if (link.used) {
+                      markAttachmentLinkMissed(link);
+                    }
+                    continue;
                   }
-                  console.error(`Can't restore attachment contents from "${dump}", continuing without them`);
-                  console.error(errorDetails(err));
+                  const path = resolveDumpAttachmentPath(dumpTempDir, attachmentId);
+                  if (!(await extractEntry(attachmentId, path))) {
+                    markAttachmentLinkMissed(link);
+                    continue;
+                  }
+                  const file = new PathResultFile(path, attachmentId);
+                  const { crc, size } = entry;
+                  this.#restoredAttachments.set(file, { source, entry: attachmentId, crc, size });
+                  if (this.#dump && this.#executionStage !== "done") {
+                    this.#unpublishedInputs.set(dumpTempDir, outerInput ?? dumpArchive.input);
+                  }
+                  resultsAttachments[attachmentId] = file;
                 }
               });
 
@@ -1159,6 +1172,15 @@ export class AllureReport {
           } catch (err) {
             if (err instanceof ExpressionError) {
               throw new ExpressionError(`${err.message} (state dump ${JSON.stringify(dump)})`, { cause: err });
+            }
+            if (err instanceof UnsafeDumpPathError) {
+              console.error(
+                `Cannot restore dump from "${dump}": the archive lists attachment paths that would write outside the extract directory (unsafe zip paths such as "../" or absolute names).`,
+              );
+              console.error(err.message);
+              console.error(
+                "Only use dump archives produced by this tool; do not load untrusted or third-party --dump zip files.",
+              );
             }
             console.error(`Failed to restore state from "${dump}", continuing without it`);
             console.error(errorDetails(err));
@@ -1330,35 +1352,64 @@ export class AllureReport {
     throw new KnownError(message, undefined, { cause: this.#fatalPluginErrors[0].error });
   };
 
+  async #drainUpdates() {
+    try {
+      await this.#realtimeUpdateScheduler.close();
+    } catch (e) {
+      console.error("realtime update failed during shutdown", e);
+    }
+    await this.#pendingDump;
+    this.#store.updateHistoryFlags();
+  }
+
+  async #finishDump() {
+    let path: string;
+    try {
+      // Resolve before yielding to the caller, which may change the working directory.
+      path = this.#dumpPath();
+    } finally {
+      // A missing working directory must not let cleanup overtake an accepted operation.
+      await this.#drainUpdates();
+      await this.#realtimeChannel.waitForDumpListeners();
+    }
+    await this.#writeDump(path);
+    this.#unpublishedInputs.clear();
+  }
+
   #finish = async (): Promise<void> => {
     const summaries: PluginSummary[] = [];
 
+    if (this.#executionStage === "finishing") {
+      throw new Error("Report finalization is already in progress");
+    }
     if (this.#executionStage !== "running") {
       throw new Error(INIT_REQUIRED_ERROR_MESSAGE);
     }
 
+    this.#executionStage = "finishing";
     try {
       this.#realtimeChannel.close();
-      try {
-        await this.#realtimeUpdateScheduler.close();
-      } catch (e) {
-        console.error("realtime update failed during shutdown", e);
-      }
-      // closing it after realtime update settles, to prevent future reads
-      this.#executionStage = "done";
 
-      this.#store.updateHistoryFlags();
-
-      // just dump state when dump is set and generate nothing
-      if (this.#dump) {
-        await this.dumpState();
+      // Preserve watch's undocumented dump-on-exit behavior for now. Consider removing this support in the future.
+      if (this.#dump && this.#realTime) {
+        await this.#finishDump();
         return;
       }
 
-      // resolve report url from available sources so it is available to plugins
-      await this.#resolveReportUrl();
-
-      this.#overviewHref = await this.#resolveOverviewHref();
+      let dumpFailure: { error: unknown } | undefined;
+      if (this.#dump) {
+        try {
+          await this.#finishDump();
+        } catch (error) {
+          // Finish plugins that already started before propagating the archive failure.
+          dumpFailure = { error };
+        }
+      } else {
+        await this.#drainUpdates();
+        // resolve report url from available sources so it is available to plugins
+        await this.#resolveReportUrl();
+        this.#overviewHref = await this.#resolveOverviewHref();
+      }
 
       // fatal plugin errors have to be in the store before any report, summary or history entry is written
       await this.#eachPlugin(false, async (plugin, context) => {
@@ -1388,12 +1439,12 @@ export class AllureReport {
       failedPlugins.forEach((id) => this.#failedGenerationPlugins.add(id));
       this.#finishGeneratePerfSpan();
 
-      const ciContext = createReportCiContext(this.#ci);
+      const ciContext = this.#dump ? undefined : createReportCiContext(this.#ci);
 
       await this.#eachPlugin(false, async (plugin, context) => {
         const summary = await plugin?.info?.(context, this.#store);
 
-        if (!summary) {
+        if (this.#dump || !summary) {
           return;
         }
 
@@ -1412,6 +1463,13 @@ export class AllureReport {
           href: `${context.id}/`,
         });
       });
+
+      if (dumpFailure) {
+        throw dumpFailure.error;
+      }
+      if (this.#dump) {
+        return;
+      }
 
       this.#summariesByPluginId = new Map(
         summaries
@@ -1478,13 +1536,6 @@ export class AllureReport {
 
       await this.#finishArtifactsManifest();
 
-      // remove all dump temp dirs
-      for (const dir of this.#dumpTempDirs) {
-        try {
-          await rm(dir, { recursive: true });
-        } catch {}
-      }
-
       if (this.#history && this.#appendHistory) {
         try {
           await this.#store.appendHistory(this.#historyDataPoint!);
@@ -1509,6 +1560,9 @@ export class AllureReport {
       }
     } finally {
       this.#finishGeneratePerfSpan();
+
+      await this.#cleanupRestoredAttachments();
+      this.#executionStage = "done";
     }
   };
 

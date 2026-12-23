@@ -11,19 +11,25 @@ export const variables = signal<StoreSignalState<Record<string, Variables>>>({
   data: undefined,
 });
 
+let latestRequest = 0;
+
 export const fetchVariables = async (env: string = "default") => {
+  const requestId = ++latestRequest;
+
   variables.value = {
     ...variables.peek(),
     loading: true,
     error: undefined,
   };
 
+  let next: StoreSignalState<Record<string, Variables>>;
+
   try {
-    const res = await fetchReportJsonData<string[]>(env ? `widgets/${env}/variables.json` : "widgets/variables.json", {
+    const res = await fetchReportJsonData<Variables>(env ? `widgets/${env}/variables.json` : "widgets/variables.json", {
       bustCache: true,
     });
 
-    variables.value = {
+    next = {
       data: {
         ...variables.peek().data,
         [env]: res,
@@ -32,10 +38,14 @@ export const fetchVariables = async (env: string = "default") => {
       loading: false,
     };
   } catch (e) {
-    variables.value = {
+    next = {
       ...variables.peek(),
       error: errorMessageFromUnknown(e),
       loading: false,
     };
+  }
+
+  if (requestId === latestRequest) {
+    variables.value = next;
   }
 };

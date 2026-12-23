@@ -27,4 +27,4 @@ export { TestOpsUploader } from "./uploader.js";
 export { getAttachmentIdsFromTestStepsResults, uploadFilenameForLink } from "./utils/attachments.js";
 export { calculateLegacyHistoryId } from "./utils/legacyHistory.js";
 export { normalizeTestStepsResults } from "./utils/testResults.js";
-export { validateExecutableName } from "./utils/validation.js";
+export { validateExecutableName, validateUploadLimit } from "./utils/validation.js";

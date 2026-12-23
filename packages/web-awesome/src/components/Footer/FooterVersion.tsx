@@ -4,13 +4,14 @@ import { useState } from "preact/hooks";
 import type { ReportOptions } from "types";
 
 import { useI18n } from "@/stores";
+import { getReportInfo } from "@/stores/reportInfo";
 import { defaultDateTimeOptions, timestampToDate } from "@/utils/time";
 
 import * as styles from "./styles.scss";
 
 export const FooterVersion = () => {
   const { t } = useI18n("ui");
-  const [createdAt] = useState(() => getReportOptions<ReportOptions>()?.createdAt);
+  const createdAt = getReportInfo()?.createdAt;
 
   const [currentVersion] = useState<string | undefined>(() => {
     const reportOptions = getReportOptions<ReportOptions>();

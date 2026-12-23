@@ -1,7 +1,7 @@
 import { env } from "node:process";
 
 import { parseEnvBool } from "../gitFlow/options.js";
-import type { TestOpsPluginOptions } from "../model.js";
+import type { TestOpsPluginOptions, TestOpsUploaderOptions } from "../model.js";
 
 export const toPositiveInteger = (value: string | number | undefined): number | undefined => {
   if (value === undefined || value === "") {
@@ -13,7 +13,7 @@ export const toPositiveInteger = (value: string | number | undefined): number | 
   return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
 };
 
-export const resolvePluginOptions = (options: TestOpsPluginOptions): Omit<TestOpsPluginOptions, "filter"> => {
+export const resolvePluginOptions = (options: TestOpsPluginOptions): Omit<TestOpsUploaderOptions, "filter"> => {
   const { ALLURE_TOKEN, ALLURE_ENDPOINT, ALLURE_PROJECT_ID, ALLURE_LAUNCH_TAGS, ALLURE_LAUNCH_NAME, ALLURE_LAUNCH_ID } =
     env;
   const {

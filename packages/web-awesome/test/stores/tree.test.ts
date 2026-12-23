@@ -1,14 +1,18 @@
-import { beforeEach, describe, expect, it } from "vite-plus/test";
+import * as reportData from "@allurereport/web-commons";
+import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { statsByEnvStore } from "../../src/stores";
+import { fetchEnvStats, statsByEnvStore } from "../../src/stores";
 import { collapsedEnvironments, currentEnvironment, environmentsStore } from "../../src/stores/env";
 import { flatTree } from "../../src/stores/keyboard";
+import { searchIndexesStore } from "../../src/stores/search";
 import {
   allTreesCollapsed,
   allTreesExpanded,
   canResetTreesToDefault,
   collapsedTrees,
   expandedTrees,
+  fetchEnvTreesData,
+  filteredTree,
   hasCollapsibleTrees,
   isTreeOpened,
   resetTreesToDefault,
@@ -89,6 +93,79 @@ beforeEach(() => {
   expandedTrees.value = new Set();
   collapsedEnvironments.value = [];
   currentEnvironment.value = "";
+});
+
+it("refreshes cached totals and reloads inactive trees on the next selection", async ({ onTestFinished }) => {
+  const ids = ["chrome", "constructor", "__proto__"];
+
+  setEnvironments(ids);
+  searchIndexesStore.value = { loading: false, data: { chrome: { documents: [] } } };
+
+  const fetchData = vi.spyOn(reportData, "fetchReportJsonData").mockImplementation(async (path) => {
+    if (path.endsWith("/statistic.json")) {
+      return { total: 4 };
+    }
+
+    return path.endsWith("/tree.json") ? makeEnvTree("updated") : [];
+  });
+
+  onTestFinished(() => fetchData.mockRestore());
+
+  await fetchEnvTreesData(["chrome"], { force: true });
+  await fetchEnvStats(ids, { force: true });
+
+  expect(statsByEnvStore.value.data["__proto__"].total).toBe(4);
+  expect(searchIndexesStore.value.data?.chrome).toBeUndefined();
+  expect(Object.keys(treeStore.value.data ?? {})).toEqual(["chrome"]);
+
+  await fetchEnvTreesData(ids);
+
+  expect(treeStore.value.data?.["constructor"]?.leavesById).toHaveProperty("updated-leaf-1");
+  expect(Object.keys(filteredTree.value)).toEqual(ids);
+});
+
+it.for(["success", "error"])("ignores an earlier tree %s after a live reload", async (outcome, { onTestFinished }) => {
+  treeStore.value = { loading: false };
+
+  const old = Promise.withResolvers<ReportTree>();
+  const fetchData = vi
+    .spyOn(reportData, "fetchReportJsonData")
+    .mockReturnValueOnce(old.promise)
+    .mockResolvedValueOnce(makeEnvTree("updated"));
+
+  onTestFinished(() => fetchData.mockRestore());
+
+  const pending = fetchEnvTreesData(["chrome"]);
+
+  await fetchEnvTreesData(["chrome"], { force: true });
+  if (outcome === "success") {
+    old.resolve(makeEnvTree("old"));
+  } else {
+    old.reject(new Error("old request failed"));
+  }
+  await pending;
+
+  expect(treeStore.value.error).toBeUndefined();
+  expect(treeStore.value.data?.chrome?.leavesById).toHaveProperty("updated-leaf-1");
+});
+
+it("keeps a newly selected tree when the previous environment fails late", async ({ onTestFinished }) => {
+  const old = Promise.withResolvers<ReportTree>();
+  const fetchData = vi
+    .spyOn(reportData, "fetchReportJsonData")
+    .mockReturnValueOnce(old.promise)
+    .mockResolvedValueOnce(makeEnvTree("firefox"));
+
+  onTestFinished(() => fetchData.mockRestore());
+
+  const pending = fetchEnvTreesData(["chrome"], { force: true });
+
+  await fetchEnvTreesData(["firefox"]);
+  old.reject(new Error("old request failed"));
+  await pending;
+
+  expect(treeStore.value.error).toBeUndefined();
+  expect(treeStore.value.data?.firefox?.leavesById).toHaveProperty("firefox-leaf-1");
 });
 
 describe("stores > tree > collapse all", () => {

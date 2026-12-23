@@ -18,6 +18,50 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe("dump plugin selection", () => {
+  it("runs configured TestOps by default and skips unsupported plugin options", async () => {
+    const config = await resolveConfig(
+      {
+        plugins: {
+          log: {
+            get options(): never {
+              throw new Error("unexpected log options access");
+            },
+          },
+        },
+        testops: {},
+      },
+      { dump: "shard" },
+    );
+
+    expect(config.dump).toBe("shard");
+    expect(config.plugins).toMatchObject([{ id: "testops", enabled: true }]);
+  });
+
+  it("recognizes dump support through the plugin constructor regardless of the configured ID", async () => {
+    const config = await resolveConfig({
+      dump: "shard",
+      plugins: { uploader: { import: "@allurereport/core/testops" } },
+    });
+
+    expect(config.plugins).toMatchObject([{ id: "uploader", enabled: true }]);
+  });
+
+  it("skips disabled TestOps without reading credentials when dumping", async () => {
+    const config = await resolveConfig({
+      dump: "shard",
+      testops: {
+        enabled: false,
+        get accessToken(): never {
+          throw new Error("unexpected TestOps credentials access");
+        },
+      },
+    });
+
+    expect(config.plugins).toEqual([]);
+  });
+});
+
 describe("TestOps configuration", () => {
   it("preserves custom TestOps plugin IDs and legacy descriptor options", async () => {
     const { default: TestOpsPlugin } = await import("@allurereport/core/testops");
@@ -35,14 +79,12 @@ describe("TestOps configuration", () => {
     });
 
     const instances = config.plugins?.flatMap(({ id, enabled, options, plugin }) =>
-      plugin instanceof TestOpsPlugin
-        ? [{ id, enabled, launchName: options.launchName, uploadEnabled: plugin.enabled }]
-        : [],
+      plugin instanceof TestOpsPlugin ? [{ id, enabled, launchName: options.launchName }] : [],
     );
     expect(instances).toEqual([
-      { id: "testops", enabled: false, launchName: "Primary", uploadEnabled: false },
-      { id: "plugin-testops", enabled: false, launchName: "Secondary", uploadEnabled: false },
-      { id: "custom-testops", enabled: false, launchName: "Custom launch", uploadEnabled: false },
+      { id: "testops", enabled: false, launchName: "Primary" },
+      { id: "plugin-testops", enabled: false, launchName: "Secondary" },
+      { id: "custom-testops", enabled: false, launchName: "Custom launch" },
     ]);
   });
 
@@ -72,7 +114,11 @@ describe("TestOps configuration", () => {
     const config = await resolveConfig({
       testops: { enabled: false },
       plugins: {
-        testops: ignored,
+        testops: {
+          get enabled(): never {
+            throw new Error("unexpected legacy activation check");
+          },
+        },
         second: { ...ignored, import: "@allurereport/plugin-testops" },
         third: { ...ignored, import: "@allurereport/core/testops" },
         absolute: { ...ignored, import: createRequire(import.meta.url).resolve("@allurereport/plugin-testops") },
@@ -101,7 +147,7 @@ describe("TestOps configuration", () => {
       plugins: { "@example/testops": { import: "csv" }, "testops-2": { import: "log" } },
     });
     expect(config.plugins?.map(({ id }) => id)).toEqual(["testops", "testops-2", "testops-3", "agent"]);
-    expect(config.plugins?.[2].plugin).toMatchObject({ enabled: true, options: { projectId: "1" } });
+    expect(config.plugins?.[2]).toMatchObject({ enabled: true, options: { projectId: "1" } });
   });
 
   it("leaves project TestOps settings unread when a command overrides plugins", async () => {
@@ -141,7 +187,7 @@ describe("TestOps configuration", () => {
         const config = await resolveConfig({ plugins: { upload: { import: pluginImport, enabled: true } } });
         const instance = config.plugins?.find(({ id }) => id === "upload");
 
-        expect(instance).toMatchObject({ enabled: true, plugin: { enabled: true, options: {} } });
+        expect(instance).toMatchObject({ enabled: true, plugin: { options: {} } });
       },
     );
 
@@ -152,7 +198,7 @@ describe("TestOps configuration", () => {
       const config = await resolveConfig({ plugins: { testops: descriptor } });
       const instance = config.plugins?.find(({ id }) => id === "testops");
 
-      expect(instance).toMatchObject({ enabled: false, plugin: { enabled: false } });
+      expect(instance).toMatchObject({ enabled: false });
     });
   });
 });

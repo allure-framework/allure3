@@ -19,6 +19,10 @@ import type { AllureStore } from "./store.js";
 
 export interface PluginDescriptor {
   import?: string;
+  /**
+   * Set to false to skip all lifecycle hooks. Disabled plugins may still be
+   * loaded and instantiated, and their options may still be validated.
+   */
   enabled?: boolean;
   options?: Record<string, any>;
 }
@@ -42,8 +46,15 @@ export type PluginExpressionFields = {
     | { readonly items: PluginExpressionFields };
 };
 
+/**
+ * Plugin authors must keep module loading and construction free of external
+ * side effects. Store configuration and validate options here, but defer
+ * network requests, environment changes and subscriptions to lifecycle hooks.
+ */
 export interface PluginConstructor {
   new (options?: Record<string, any>, context?: PluginConstructorContext): Plugin;
+  /** Run when writing a dump without core report assembly, publishing or history updates. Defaults to false. */
+  readonly supportsDump?: boolean;
   readonly configExpressions?: PluginExpressionFields;
 }
 
@@ -191,8 +202,19 @@ export interface PluginGlobals {
 
 export interface BatchOptions {
   maxTimeout?: number;
+  /**
+   * Finish an already running batch before the final dump is written. Only use for
+   * work that completes independently of report finalization and plugin hooks.
+   */
+  waitForCompletionOnDump?: boolean;
 }
 
+/**
+ * Return a promise for work that needs restored attachments. Core keeps the
+ * extracted files until that work settles or Node.js exits. When watch writes
+ * a dump on exit it skips the final plugin hooks, so listeners should not wait
+ * for prepare() or done() in that mode.
+ */
 export type RealtimeListenerResult = void | Promise<void>;
 
 export interface RealtimeSubscriber {
@@ -249,7 +271,7 @@ export interface Plugin {
   update?(context: PluginContext, store: AllureStore): Promise<void>;
 
   /**
-   * Runs for every plugin once all the results are collected, before any plugin `done`. Throw `PluginFatalError` here
+   * Runs for every participating plugin once all the results are collected, before any plugin `done`. Throw `PluginFatalError` here
    * to fail the report generation: the error is recorded as a global error and the exit code before the reports and
    * summaries are written, published or added to history, so they show the failure too
    */

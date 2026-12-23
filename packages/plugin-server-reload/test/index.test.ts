@@ -22,9 +22,10 @@ it("should request a server reload on update", async () => {
   const reload = vi.fn(async () => {});
   const plugin = createPlugin(reload);
 
-  await plugin.update();
+  await plugin.update({ reportUuid: "report-1" });
 
   expect(reload).toHaveBeenCalledTimes(1);
+  expect(reload).toHaveBeenCalledWith({ reportUuid: "report-1" });
 });
 
 it("should reject the update when the server reload fails", async () => {

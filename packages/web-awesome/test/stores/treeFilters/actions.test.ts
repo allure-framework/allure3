@@ -130,6 +130,28 @@ describe("stores > treeFilters > actions", () => {
     expect(treeCategories.value).toEqual(["Product Bug"]);
   });
 
+  it.each(["success", "404"])("ignores a late initial %s after refreshing the filters", async (outcome) => {
+    const initial = Promise.withResolvers<unknown>();
+
+    fetchReportJsonDataMock.mockReturnValueOnce(initial.promise).mockResolvedValueOnce({
+      tags: ["smoke"],
+      categories: ["Product Bug"],
+    });
+
+    const pending = fetchTreeFiltersData();
+    await fetchTreeFiltersData();
+
+    if (outcome === "404") {
+      initial.reject(new ReportFetchError("no filters", new Response(null, { status: 404 })));
+    } else {
+      initial.resolve({ tags: ["old"], categories: [] });
+    }
+    await pending;
+
+    expect(treeTags.value).toEqual(["smoke"]);
+    expect(treeCategories.value).toEqual(["Product Bug"]);
+  });
+
   it("should log unexpected errors without overwriting existing filters", async () => {
     treeTags.value = ["seed-tag"];
     treeCategories.value = ["seed-category"];
