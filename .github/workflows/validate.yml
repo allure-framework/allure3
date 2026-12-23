@@ -76,11 +76,11 @@ jobs:
         id: tests
         shell: bash
         env: &test-env
-          ALLURE_TESTOPS_ENABLED: "false"
           ALLURE_SKIP_MUTED_TESTS: "true"
           ALLURE_TOKEN: ${{ secrets.ALLURE_TOKEN }}
           ALLURE_PROJECT_ID: ${{ secrets.ALLURE_PROJECT_ID }}
           ALLURE_ENDPOINT: ${{ secrets.ALLURE_ENDPOINT }}
+          ALLURE_LAUNCH_TAGS: "${{ env.TRUSTED_RUN == 'true' && secrets.ALLURE_LAUNCH_TAGS || '' }}, ${{ github.event_name }}"
         run: |
           export ENABLE_COVERAGE="${{ matrix.os == 'ubuntu-latest' && 'true' || 'false' }}"
           yarn allure run \
@@ -303,11 +303,6 @@ jobs:
           ALLURE_QUALITY_GATE: "1"
           ALLURE_REQUIRE_NEW_TESTS: ${{ github.event_name == 'pull_request' && env.TRUSTED_RUN == 'true' && contains(github.event.pull_request.labels.*.name, 'pr:new feature') && '1' || '' }}
           ALLURE_SERVICE_ACCESS_TOKEN: ${{ env.TRUSTED_RUN == 'true' && secrets.ALLURE_SERVICE_ACCESS_TOKEN || '' }}
-          ALLURE_TOKEN: ${{ env.TRUSTED_RUN == 'true' && secrets.ALLURE_TOKEN || '' }}
-          ALLURE_PROJECT_ID: ${{ env.TRUSTED_RUN == 'true' && secrets.ALLURE_PROJECT_ID || '' }}
-          ALLURE_ENDPOINT: ${{ env.TRUSTED_RUN == 'true' && secrets.ALLURE_ENDPOINT || '' }}
-          ALLURE_LAUNCH_TAGS: "${{ env.TRUSTED_RUN == 'true' && secrets.ALLURE_LAUNCH_TAGS || '' }}, ${{ github.event_name }}"
-          ALLURE_PR_TITLE: ${{ github.event.pull_request.title }}
         run: |
           if ! compgen -G 'dumps/*.zip' > /dev/null; then
             echo "::error::No Allure dump ZIPs were downloaded"
