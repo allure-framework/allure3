@@ -15,21 +15,26 @@ import { chunk, uniqBy } from "lodash-es";
 import pLimit from "p-limit";
 import { bold } from "yoctocolors";
 
+import { KnownError } from "../utils/http.js";
 import type { TestOpsClient } from "./client.js";
-import { isClosedLaunchError } from "./errors.js";
+import { classifyError, isClosedLaunchError, responseStatus } from "./errors.js";
 import type { LaunchGitContextDto } from "./gitContext.js";
 import type {
   AttachmentForUpload,
   AttachmentsResolver,
+  ExternalRunStartResponse,
   FixtureResolver,
   LaunchCategoryBulkItem,
   LaunchCategoryBulkResult,
+  TestOpsLaunch,
   TestOpsNamedEnv,
   TestOpsSession,
   TestOpsUploadTestResult,
   UploadProgress,
+  WorkflowLaunch,
 } from "./model.js";
 import { UploadQueue } from "./uploadQueue.js";
+import { externalParameters } from "./utils/jobParameters.js";
 import { normalizeTestStepsResults } from "./utils/testResults.js";
 import { validateExecutableName, validateUploadLimit } from "./utils/validation.js";
 
@@ -37,6 +42,17 @@ const CHUNK_SIZE = 100;
 const CATEGORY_BATCH_SIZE = 1000;
 const LAUNCH_PROGRESS_POLL_DELAY_MS = 500;
 const LAUNCH_PROGRESS_ATTEMPTS_LIMIT = 10;
+const JOB_RUN_ASSOCIATION_CONFLICT = "Job run is already associated with another launch";
+
+type WorkflowBinding = Required<ExternalRunStartResponse>;
+type Workflow = {
+  key: Pick<CiDescriptor, "jobUid" | "jobRunUid">;
+  jobId?: number;
+  binding?: WorkflowBinding;
+  recovery?: Promise<void> | "spent";
+};
+
+const isPositiveId = (id: number | undefined): id is number => id !== undefined && Number.isSafeInteger(id) && id > 0;
 
 /** Manages one TestOps launch with a dedicated client. */
 export class TestOpsUploader {
@@ -52,6 +68,7 @@ export class TestOpsUploader {
   #launchId?: number;
   #launchUrl?: string;
   #jobRunId?: number;
+  #workflow?: Workflow;
   #baseSession?: TestOpsSession;
   #environmentSessions = new Map<string, TestOpsSession>();
   #uploadQueue = new UploadQueue();
@@ -101,6 +118,7 @@ export class TestOpsUploader {
       launchName: string;
       launchTags: string[];
       gitContext?: () => LaunchGitContextDto | undefined;
+      workflow?: { autoclose: boolean };
     },
   ): Promise<boolean> {
     if (TestOpsUploader.#usedClients.has(this.client)) {
@@ -109,20 +127,34 @@ export class TestOpsUploader {
 
     TestOpsUploader.#usedClients.add(this.client);
 
-    const { jobRunId, launchName, launchTags, gitContext } = options;
+    const { jobRunId, launchName, launchTags, gitContext, workflow } = options;
 
     try {
       let launchId = jobRunId === undefined ? options.launchId : undefined;
-      if (jobRunId === undefined && launchId === undefined) {
-        launchId = (await this.client.createLaunch(launchName, launchTags, gitContext?.())).id;
-      }
-
       let registeredJobRunId: number | undefined;
-      if (jobRunId !== undefined || !isLocalCiDescriptor(ci)) {
-        const job = await this.client.getExistingJob(ci);
-        const response = await this.client.registerJobRun(ci, { launchId, jobRunId, job });
-        if (jobRunId !== undefined) launchId = response?.launchId;
-        registeredJobRunId = response?.jobRunId ?? jobRunId;
+      if (workflow) {
+        if (jobRunId !== undefined || launchId !== undefined) throw new Error("Conflicting workflow targets");
+        const binding = await this.#registerWorkflow(
+          { ...ci },
+          {
+            name: launchName,
+            tags: [...launchTags],
+            autoclose: workflow.autoclose,
+            gitContext: gitContext?.(),
+          },
+        );
+        launchId = binding.launchId;
+        registeredJobRunId = binding.jobRunId;
+      } else {
+        if (jobRunId === undefined && launchId === undefined) {
+          launchId = (await this.client.createLaunch(launchName, launchTags, gitContext?.())).id;
+        }
+        if (jobRunId !== undefined || !isLocalCiDescriptor(ci)) {
+          const job = await this.client.getExistingJob(ci);
+          const response = await this.client.registerJobRun(ci, { launchId, jobRunId, job });
+          if (jobRunId !== undefined) launchId = response?.launchId;
+          registeredJobRunId = response?.jobRunId ?? jobRunId;
+        }
       }
 
       if (typeof launchId !== "number") {
@@ -135,7 +167,9 @@ export class TestOpsUploader {
       this.#started = true;
       return true;
     } catch (error) {
-      if (this.client.isTestOpsClientError(error)) {
+      if (workflow) {
+        this.logger.error(`Failed to join TestOps workflow launch: ${classifyError(error)}`);
+      } else if (this.client.isTestOpsClientError(error)) {
         this.logger.error(`Failed to create TestOps launch: ${error.response.data.message}`);
         this.logger.debug(error.response?.data);
       } else if (error instanceof Error) {
@@ -148,10 +182,124 @@ export class TestOpsUploader {
     return false;
   }
 
+  async #registerWorkflow(ci: CiDescriptor, launch: WorkflowLaunch): Promise<WorkflowBinding> {
+    const job = await this.client.getExistingJob(ci);
+    if (job !== undefined && (job.externalId !== ci.jobUid || !isPositiveId(job.id))) {
+      throw new Error("Unexpected TestOps workflow job");
+    }
+    this.#workflow = { key: { jobUid: ci.jobUid, jobRunUid: ci.jobRunUid }, jobId: job?.id };
+
+    const parameters = externalParameters(ci, job?.parameters);
+    let retriedConflict = false;
+    for (;;) {
+      try {
+        const response = await this.client.registerJobRun(ci, { job, launch, parameters });
+        this.#workflow.binding = this.#validateWorkflowBinding(response);
+        return this.#workflow.binding;
+      } catch (error) {
+        if (error instanceof KnownError && error.status === 409) {
+          if (retriedConflict || error.details?.responseMessage !== JOB_RUN_ASSOCIATION_CONFLICT) throw error;
+          retriedConflict = true;
+        } else if (isClosedLaunchError(error)) {
+          await this.#recoverWorkflow(error);
+        } else {
+          throw error;
+        }
+      }
+    }
+  }
+
+  #validateWorkflowBinding(response: ExternalRunStartResponse | undefined): WorkflowBinding {
+    const { projectId, jobId, jobRunId, launchId } = response ?? {};
+    const workflow = this.#workflow;
+    const expected = workflow?.binding;
+    if (
+      !workflow ||
+      !isPositiveId(projectId) ||
+      !isPositiveId(jobId) ||
+      !isPositiveId(jobRunId) ||
+      !isPositiveId(launchId) ||
+      projectId !== Number(this.client.projectId) ||
+      (workflow.jobId !== undefined && jobId !== workflow.jobId) ||
+      (expected &&
+        (expected.projectId !== projectId ||
+          expected.jobId !== jobId ||
+          expected.jobRunId !== jobRunId ||
+          expected.launchId !== launchId))
+    ) {
+      throw new Error("Invalid TestOps workflow binding");
+    }
+    return { projectId, jobId, jobRunId, launchId };
+  }
+
+  #validateWorkflowLaunch(launch: TestOpsLaunch) {
+    const binding = this.#workflow?.binding;
+    if (
+      !binding ||
+      launch.id !== binding.launchId ||
+      launch.projectId !== binding.projectId ||
+      typeof launch.closed !== "boolean"
+    ) {
+      throw new Error("Invalid TestOps workflow launch");
+    }
+  }
+
+  async #verifyAndReopenWorkflow(workflow: Workflow): Promise<void> {
+    const run = await this.client.getJobRunByUid(workflow.key);
+    // Registration can fail before returning IDs. Its retry must match this candidate.
+    workflow.binding = this.#validateWorkflowBinding(run);
+    const { launchId } = workflow.binding;
+    const launch = await this.client.getLaunch(launchId);
+    this.#validateWorkflowLaunch(launch);
+    if (launch.closed) await this.client.reopenLaunch(launchId);
+  }
+
+  async #recoverWorkflow(error?: unknown): Promise<void> {
+    const status = responseStatus(error);
+    if (status === 401 || status === 403 || status === 409) {
+      throw new Error("TestOps authentication or conflict error cannot trigger workflow recovery", { cause: error });
+    }
+
+    const workflow = this.#workflow;
+    if (!workflow || !this.reopenClosedLaunch || workflow.recovery === "spent") {
+      throw new Error("TestOps workflow recovery is disabled or exhausted");
+    }
+
+    workflow.recovery ??= this.#verifyAndReopenWorkflow(workflow);
+    try {
+      await workflow.recovery;
+    } catch (error) {
+      // Even a transient verification failure must not put the original upload back in the queue.
+      throw new Error("Failed to recover TestOps workflow launch", { cause: error });
+    } finally {
+      workflow.recovery = "spent";
+    }
+  }
+
+  async #withWorkflowRecovery<T>(operation: () => Promise<T>): Promise<T> {
+    for (;;) {
+      try {
+        return await operation();
+      } catch (error) {
+        if (!this.#workflow || !isClosedLaunchError(error)) throw error;
+        await this.#recoverWorkflow(error);
+      }
+    }
+  }
+
+  #validateWorkflowSession(session: TestOpsSession): number {
+    const id = session?.id;
+    if (!isPositiveId(id)) throw new Error("TestOps didn't return a valid session id");
+    this.#validateWorkflowBinding(session);
+    return id;
+  }
+
   async #createSession(environment: Record<string, unknown>) {
     const binding = this.#jobRunId === undefined ? { launchId: this.#requireLaunchId() } : { jobRunId: this.#jobRunId };
-    const session = await this.client.createSession(binding, environment);
-    if (!Number.isFinite(session?.id)) {
+    const session = await this.#withWorkflowRecovery(() => this.client.createSession(binding, environment));
+    if (this.#workflow) {
+      this.#validateWorkflowSession(session);
+    } else if (!Number.isFinite(session?.id)) {
       throw new Error("TestOps didn't return a valid session id");
     }
 
@@ -166,8 +314,11 @@ export class TestOpsUploader {
 
     try {
       const launchId = this.#requireLaunchId();
-      const launch = await this.client.getLaunch(launchId);
-      if (launch.closed) {
+      const launch = await this.#withWorkflowRecovery(() => this.client.getLaunch(launchId));
+      if (this.#workflow) {
+        this.#validateWorkflowLaunch(launch);
+        if (launch.closed) await this.#recoverWorkflow();
+      } else if (launch.closed) {
         if (!this.reopenClosedLaunch) throw new Error(`Launch ${launchId} is closed`);
         await this.client.reopenLaunch(launchId);
       }
@@ -175,7 +326,9 @@ export class TestOpsUploader {
     } catch (error) {
       this.#skippedUploadCycle = true;
 
-      if (this.client.isTestOpsClientError(error)) {
+      if (this.#workflow) {
+        this.logger.error(`Failed to create TestOps workflow session: ${classifyError(error)}`);
+      } else if (this.client.isTestOpsClientError(error)) {
         this.logger.error(`Failed to create TestOps session: ${error.response.data.message}`);
         this.logger.debug(error.response?.data);
       } else if (error instanceof Error) {
@@ -211,7 +364,7 @@ export class TestOpsUploader {
   }
 
   async #reopenLaunchIfClosed(error: unknown): Promise<void> {
-    if (!this.reopenClosedLaunch || !isClosedLaunchError(error)) {
+    if (this.#workflow || !this.reopenClosedLaunch || !isClosedLaunchError(error)) {
       return;
     }
 
@@ -229,18 +382,24 @@ export class TestOpsUploader {
     }
   }
 
+  #retryReason(error: unknown): string {
+    // Session failures can echo the worker's environment in the server response.
+    return this.#workflow ? classifyError(error) : String(error);
+  }
+
   #logDeferredUpload(label: string, error?: unknown) {
     this.logger.warn(
       error
-        ? `TestOps upload is unavailable; ${label} will be retried during finalization. Reason: ${error}`
+        ? `TestOps upload is unavailable; ${label} will be retried during finalization. Reason: ${this.#retryReason(error)}`
         : `TestOps upload is suspended; ${label} will be retried during finalization.`,
     );
   }
 
   #retryHooks(label: string) {
     return {
+      recoverClosedLaunch: this.#workflow ? (error: unknown) => this.#recoverWorkflow(error) : undefined,
       onRetry: async (error: unknown, attempt: number) => {
-        this.logger.debug(`Retrying ${label} upload (attempt ${attempt}): ${error}`);
+        this.logger.debug(`Retrying ${label} upload (attempt ${attempt}): ${this.#retryReason(error)}`);
         await this.#reopenLaunchIfClosed(error);
       },
       onDeferred: (error?: unknown) => this.#logDeferredUpload(label, error),
@@ -248,7 +407,9 @@ export class TestOpsUploader {
   }
 
   #logUploadFailure(label: string, error: unknown) {
-    if (this.client.isTestOpsClientError(error)) {
+    if (this.#workflow) {
+      this.logger.error(`Failed to upload ${label}: ${classifyError(error)}`);
+    } else if (this.client.isTestOpsClientError(error)) {
       this.logger.error(`Failed to upload ${label}: ${error.response.data.message}`);
       this.logger.debug(error.response?.data);
     } else if (error instanceof Error) {
@@ -274,6 +435,7 @@ export class TestOpsUploader {
 
   #globalBinding() {
     if (!this.#baseSession) return undefined;
+    if (this.#workflow) return this.#workflow.binding;
     return { launchId: this.#requireLaunchId(), jobRunId: this.#baseSession.jobRunId };
   }
 
@@ -488,6 +650,7 @@ export class TestOpsUploader {
           if (trsToUpload.every(({ id }) => this.hasUploadedTestResult(id))) return;
 
           const session = await options.session();
+          const sessionId = this.#workflow ? this.#validateWorkflowSession(session) : session.id;
           const pending = trsToUpload.filter(({ id }) => !this.hasUploadedTestResult(id));
           for (const batch of chunk(pending, CHUNK_SIZE)) {
             const projected = batch.map((tr) => ({
@@ -501,7 +664,7 @@ export class TestOpsUploader {
               const namedEnv = tr.environment && this.#namedEnvs.get(tr.environment);
               return namedEnv ? { ...tr, namedEnv: { id: namedEnv.id } } : tr;
             });
-            const ids = await this.client.postTestResultsChunk(session.id, results);
+            const ids = await this.client.postTestResultsChunk(sessionId, results);
             const acknowledged = [];
             for (const tr of projected) {
               const id = ids.get(tr.id);
@@ -603,7 +766,9 @@ export class TestOpsUploader {
   }
 
   #logResultUploadFailure(label: string, testOpsResultId: number, error: unknown): void {
-    if (this.client.isTestOpsClientError(error)) {
+    if (this.#workflow) {
+      this.logger.error(`Failed to upload ${label} for result ${testOpsResultId}: ${classifyError(error)}`);
+    } else if (this.client.isTestOpsClientError(error)) {
       this.logger.error(`Failed to upload ${label} for result ${testOpsResultId}: ${error.response?.data?.message}`);
     } else if (error instanceof Error) {
       this.logger.error(`Failed to upload ${label} for result ${testOpsResultId}: ${error.message}`);
@@ -675,14 +840,24 @@ export class TestOpsUploader {
     }
   }
 
+  #reportFailedUploads(): boolean {
+    const failedUploads = this.#uploadQueue.failedNames;
+    if (!failedUploads.length) return false;
+    this.logger.error(`${failedUploads.length} TestOps upload(s) failed: ${failedUploads.join(", ")}`);
+    return true;
+  }
+
   async finishUpload(ci: CiDescriptor, status: TestStatus, autocloseLaunch: boolean) {
     if (!this.#started) return this.resumePendingClosure();
     this.#started = false;
     const launchId = this.#requireLaunchId();
 
     const stillPending = await this.#uploadQueue.flush({
+      recoverClosedLaunch: this.#workflow ? (error) => this.#recoverWorkflow(error) : undefined,
       onRetry: async (error, attempt) => {
-        this.logger.debug(`Retrying deferred TestOps upload at finalization (attempt ${attempt}): ${error}`);
+        this.logger.debug(
+          `Retrying deferred TestOps upload at finalization (attempt ${attempt}): ${this.#retryReason(error)}`,
+        );
         await this.#reopenLaunchIfClosed(error);
       },
     });
@@ -691,6 +866,12 @@ export class TestOpsUploader {
       this.logger.error(
         `${stillPending.length} TestOps upload(s) could not be completed after retrying at finalization: ${stillPending.join(", ")}`,
       );
+    }
+
+    if (this.#workflow) {
+      this.#reportFailedUploads();
+      this.logger.info(`Upload finished. Allure TestOps Launch: ${this.#launchUrl}`);
+      return;
     }
 
     try {
@@ -711,13 +892,8 @@ export class TestOpsUploader {
       return;
     }
 
-    const failedUploads = this.#uploadQueue.failedNames;
-
-    if (failedUploads.length > 0) {
-      this.logger.error(`${failedUploads.length} TestOps upload(s) failed: ${failedUploads.join(", ")}`);
-    }
-
-    if (stillPending.length > 0 || failedUploads.length > 0 || this.#skippedUploadCycle) {
+    const hasFailedUploads = this.#reportFailedUploads();
+    if (stillPending.length > 0 || hasFailedUploads || this.#skippedUploadCycle) {
       this.logger.warn(
         `Not closing launch ${launchId}: some uploads never made it to TestOps, closing now would report an incomplete launch as finished.`,
       );

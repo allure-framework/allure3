@@ -2,6 +2,8 @@ import type { Readable } from "node:stream";
 
 import type { TestFixtureResult, TestResult } from "@allurereport/core-api";
 
+import type { LaunchGitContextDto } from "./gitContext.js";
+
 export type UploadCategoryGrouping = {
   key: string;
   value?: string;
@@ -209,6 +211,8 @@ export type TestOpsUploadOptions = {
   projectId: string;
   launchName: string;
   launchTags: string[];
+  /** Join one launch per identified CI pipeline run unless a target ID is supplied. Default: false. */
+  shareLaunchPerPipeline?: boolean;
   autocloseLaunch?: boolean;
   reopenClosedLaunch?: boolean;
   launchId?: number;
@@ -254,6 +258,13 @@ export type TestOpsSession = {
   jobRunId: number;
   launchId: number;
   projectId: number;
+};
+
+export type WorkflowLaunch = {
+  name: string;
+  tags: string[];
+  autoclose: boolean;
+  gitContext?: LaunchGitContextDto;
 };
 
 export type ExternalRunStartResponse = {

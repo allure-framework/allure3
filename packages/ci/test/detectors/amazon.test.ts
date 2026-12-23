@@ -20,7 +20,93 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
+const mockEnv = (env: Record<string, string>) => {
+  vi.mocked(getEnv).mockImplementation((key) => env[key] ?? "");
+};
+
 describe("amazon", () => {
+  describe("pipelineIdentity", () => {
+    const arn = "arn:aws:codebuild:us-east-1:123456789012";
+
+    it.each([
+      ["build", "amazon:123456789012:us-east-1:build:project"],
+      ["build-batch", "amazon:123456789012:us-east-1:build-batch:project"],
+    ])("identifies siblings but separates executions for %s", (kind, uid) => {
+      const env = { CODEBUILD_BUILD_ARN: `${arn}:${kind}/project:abc` };
+      mockEnv({ ...env, CODEBUILD_BUILD_ID: "project:1" });
+      const first = amazon.pipelineIdentity;
+      mockEnv({ ...env, CODEBUILD_BUILD_ID: "project:2" });
+      const sibling = amazon.pipelineIdentity;
+      mockEnv({ CODEBUILD_BUILD_ARN: `${arn}:${kind}/project:def` });
+      const next = amazon.pipelineIdentity;
+
+      expect(sibling).toEqual(first);
+      expect(first).toMatchObject({ uid, runUid: "abc" });
+      expect(next?.uid).toBe(first?.uid);
+      expect(next?.runUid).toBeDefined();
+      expect(next?.runUid).not.toBe(first?.runUid);
+    });
+
+    it.each([
+      "arn:aws:codebuild:us-east-1:987654321012:build/project:abc",
+      "arn:aws:codebuild:us-east-2:123456789012:build/project:abc",
+      `${arn}:build-batch/project:abc`,
+      `${arn}:build/other:abc`,
+    ])("isolates scopes for %s", (otherArn) => {
+      mockEnv({ CODEBUILD_BUILD_ARN: `${arn}:build/project:abc` });
+      const first = amazon.pipelineIdentity;
+      mockEnv({ CODEBUILD_BUILD_ARN: otherArn });
+      const other = amazon.pipelineIdentity;
+
+      expect(other?.uid).toBeDefined();
+      expect(other?.uid).not.toBe(first?.uid);
+    });
+
+    it.each([
+      ["CODEBUILD_BUILD_BATCH_TRIGGERED", "true"],
+      ["CODEBUILD_BATCH_BUILD_IDENTIFIER", "linux"],
+    ])("does not guess a pipeline key from a batch child's build GUID with %s", (marker, value) => {
+      mockEnv({
+        CODEBUILD_BUILD_ARN: `${arn}:build/project:abc`,
+        [marker]: value,
+        CODEBUILD_BUILD_ID: "project:abc",
+      });
+      const identity = amazon.pipelineIdentity;
+
+      expect(amazon.jobRunUid).toBe("abc");
+      expect(identity?.runUid).toBeUndefined();
+      expect(identity?.uid).toBe("amazon:123456789012:us-east-1:build-batch:project");
+    });
+
+    it("does not guess a pipeline key for an unnamed CodePipeline action", () => {
+      mockEnv({ CODEBUILD_INITIATOR: "codepipeline/", CODEBUILD_BUILD_ARN: `${arn}:build/project:abc` });
+      const identity = amazon.pipelineIdentity;
+
+      expect(identity?.uid).toBeUndefined();
+      expect(identity?.runUid).toBeUndefined();
+    });
+
+    it("does not guess a pipeline key from CodePipeline build or batch actions", () => {
+      mockEnv({
+        CODEBUILD_INITIATOR: "codepipeline/Validate",
+        CODEBUILD_BUILD_ARN: `${arn}:build/lint:abc`,
+        CODEBUILD_BUILD_ID: "lint:abc",
+      });
+      const first = amazon.pipelineIdentity;
+      mockEnv({
+        CODEBUILD_INITIATOR: " codepipeline/Validate ",
+        CODEBUILD_BUILD_ARN: `${arn}:build-batch/tests:def`,
+        CODEBUILD_BUILD_ID: "tests:def",
+        CODEBUILD_BUILD_BATCH_TRIGGERED: "true",
+      });
+      const sibling = amazon.pipelineIdentity;
+
+      expect(sibling).toEqual(first);
+      expect(first?.uid).toBe("amazon:123456789012:us-east-1:pipeline:Validate");
+      expect(first?.runUid).toBeUndefined();
+    });
+  });
+
   describe("parseArnValues", () => {
     it("should parse the correct arn values", () => {
       const arn = "arn:aws:codebuild:us-east-1:123456789012:build/my-project:1234567890";

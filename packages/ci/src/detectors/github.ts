@@ -8,6 +8,7 @@ import {
   resolveGithubPullRequestNumber,
 } from "../helpers/github.js";
 import { stripRefsHeads } from "../helpers/gitProvider.js";
+import { pipelineInstance, pipelinePart, pipelineScope } from "../helpers/pipelineIdentity.js";
 import { getEnv } from "../utils.js";
 
 const getBaseURL = () => getEnv("GITHUB_SERVER_URL");
@@ -85,6 +86,13 @@ export const github: CiDescriptor = {
 
   get jobName(): string {
     return `${getRepo()} - ${getWorkflow()}`;
+  },
+
+  get pipelineIdentity() {
+    return {
+      uid: pipelineScope(this.type, pipelineInstance(getBaseURL()), getRepo(), getWorkflow()),
+      runUid: pipelinePart(getRunID()),
+    };
   },
 
   get pipelineRunName() {

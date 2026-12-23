@@ -20,6 +20,46 @@ beforeEach(() => {
 });
 
 describe("gitlab", () => {
+  describe("pipelineIdentity", () => {
+    const env = { CI_SERVER_URL: "https://gitlab.example.com/", CI_PROJECT_ID: "77", CI_PIPELINE_ID: "123" };
+
+    it("identifies siblings but separates executions including child pipelines", () => {
+      mockEnv({ ...env, CI_JOB_ID: "1" });
+      const first = gitlab.pipelineIdentity;
+      mockEnv({ ...env, CI_JOB_ID: "2" });
+      const sibling = gitlab.pipelineIdentity;
+      mockEnv({ ...env, CI_PIPELINE_ID: "124", CI_PIPELINE_SOURCE: "parent_pipeline" });
+      const next = gitlab.pipelineIdentity;
+
+      expect(sibling).toEqual(first);
+      expect(first).toMatchObject({ uid: "gitlab:https%3A%2F%2Fgitlab.example.com:77", runUid: "123" });
+      expect(next?.uid).toBe(first?.uid);
+      expect(next?.runUid).toBeDefined();
+      expect(next?.runUid).not.toBe(first?.runUid);
+    });
+
+    it.each([
+      ["CI_SERVER_URL", "https://gitlab.com"],
+      ["CI_PROJECT_ID", "88"],
+    ])("isolates scopes by %s", (key, value) => {
+      mockEnv(env);
+      const first = gitlab.pipelineIdentity;
+      mockEnv({ ...env, [key]: value });
+      const other = gitlab.pipelineIdentity;
+
+      expect(other?.uid).toBeDefined();
+      expect(other?.uid).not.toBe(first?.uid);
+    });
+
+    it.each(["", "_", "not-a-url"])("does not guess a pipeline key from an invalid GitLab server (%s)", (server) => {
+      mockEnv({ ...env, CI_SERVER_URL: server });
+      const identity = gitlab.pipelineIdentity;
+
+      expect(identity?.runUid).toBe("123");
+      expect(identity?.uid).toBeUndefined();
+    });
+  });
+
   describe("detected", () => {
     it("should be true when GITLAB_CI is set", () => {
       (getEnv as Mock).mockImplementation((key: string) => {
@@ -284,6 +324,11 @@ describe("gitlab", () => {
       {
         name: "GitLab.com defaults",
         env: {},
+        expected: "https://myorg.gitlab.io/-/myrepo/-/jobs/678/artifacts",
+      },
+      {
+        name: "a placeholder server URL",
+        env: { CI_SERVER_URL: "_" },
         expected: "https://myorg.gitlab.io/-/myrepo/-/jobs/678/artifacts",
       },
       {

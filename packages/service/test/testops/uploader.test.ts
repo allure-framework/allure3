@@ -11,12 +11,14 @@ import {
 } from "@allurereport/core-api";
 import { describe, expect, it, vi } from "vite-plus/test";
 
+import { shouldRetryUpload } from "../../src/testops/errors.js";
 import {
   TestOpsClient,
   type TestOpsFixtureResult,
   type TestOpsLaunch,
   TestOpsUploader,
 } from "../../src/testops/index.js";
+import { KnownError } from "../../src/utils/http.js";
 
 const ci: CiDescriptor = {
   type: CiType.Local,
@@ -65,6 +67,535 @@ const resultOptions = () => ({
 });
 
 describe("TestOpsUploader", () => {
+  describe("workflow workers", () => {
+    const workflowCi = {
+      ...github,
+      jobUid: "github:https%3A%2F%2Fgithub.com:owner%2Frepo:Validate",
+      jobRunUid: "12345",
+      jobRunName: "Validate #37",
+    };
+    const options = { launchName: "Validate", launchTags: ["ci"], workflow: { autoclose: true } };
+    const binding = { projectId: 42, jobId: 17, jobRunId: 456, launchId: 987 };
+    const job = { id: 17, externalId: workflowCi.jobUid, parameters: [] };
+    const openLaunch = { id: 987, projectId: 42, closed: false } as TestOpsLaunch;
+    const associationConflict = "Job run is already associated with another launch";
+    const registrationError = (responseMessage: string, status = 409) =>
+      new KnownError("Registration failed", status, {
+        details: { method: "post", endpoint: "/api/upload/start", responseMessage },
+      });
+    const unavailable = { isAxiosError: true, response: { status: 503, headers: { "retry-after": "0" } } };
+    const createWorker = (reopenClosedLaunch = false) => {
+      const client = new TestOpsClient({ baseUrl: "https://example.com", accessToken: "test", projectId: "42" });
+      const logger = new Logger("TestOpsUploader", "silent");
+      const uploader = new TestOpsUploader(client, logger, reopenClosedLaunch);
+      const createLaunch = vi.spyOn(client, "createLaunch").mockResolvedValue(openLaunch);
+      const getExistingJob = vi.spyOn(client, "getExistingJob").mockResolvedValue(undefined);
+      const registerJobRun = vi.spyOn(client, "registerJobRun").mockResolvedValue(binding);
+      const getLaunch = vi.spyOn(client, "getLaunch").mockResolvedValue(openLaunch);
+      const createSession = vi.spyOn(client, "createSession").mockResolvedValue({ ...binding, id: 8 });
+      return { client, logger, uploader, createLaunch, getExistingJob, registerJobRun, getLaunch, createSession };
+    };
+
+    const closedLaunch = { ...openLaunch, closed: true };
+    const closed = new KnownError("Launch is closed", 400, {
+      cause: { isAxiosError: true, response: { status: 400, headers: { "retry-after": "0" } } },
+    });
+    const recoveringWorker = (reopenClosedLaunch = true) => {
+      const worker = createWorker(reopenClosedLaunch);
+      const recovery: string[] = [];
+      const lookup = vi.spyOn(worker.client, "getJobRunByUid").mockImplementation(async () => {
+        recovery.push("lookup");
+        return binding;
+      });
+      worker.getLaunch.mockImplementation(async (id) => {
+        recovery.push(`get:${id}`);
+        return closedLaunch;
+      });
+      const reopen = vi.spyOn(worker.client, "reopenLaunch").mockImplementation(async (id) => {
+        recovery.push(`reopen:${id}`);
+      });
+      return { ...worker, recovery, lookup, reopen };
+    };
+
+    it.each(["none", "before", "after"])(
+      "recovers before registration returns IDs (conflict: %s)",
+      async (conflict) => {
+        const { uploader, recovery, lookup, registerJobRun } = recoveringWorker();
+        const descriptor = { ...workflowCi };
+        const gitContext = vi.fn(() => undefined);
+        if (conflict === "before") registerJobRun.mockRejectedValueOnce(registrationError(associationConflict));
+        registerJobRun.mockImplementationOnce(async () => {
+          descriptor.jobRunUid = "another-run";
+          throw closed;
+        });
+        if (conflict === "after") registerJobRun.mockRejectedValueOnce(registrationError(associationConflict));
+        registerJobRun.mockImplementationOnce(async () => {
+          recovery.push("retry");
+          return binding;
+        });
+
+        const started = await uploader.startUpload(descriptor, { ...options, gitContext });
+        const [originalTarget, ...retries] = registerJobRun.mock.calls;
+
+        expect(started).toBe(true);
+        expect(lookup).toHaveBeenCalledExactlyOnceWith({ jobUid: workflowCi.jobUid, jobRunUid: workflowCi.jobRunUid });
+        expect(gitContext).toHaveBeenCalledOnce();
+        expect(recovery).toEqual(["lookup", "get:987", "reopen:987", "retry"]);
+        expect(retries).toEqual(conflict === "none" ? [originalTarget] : [originalTarget, originalTarget]);
+      },
+    );
+
+    it("checks registration against the recovered candidate", async () => {
+      const { uploader, registerJobRun, createSession, reopen } = recoveringWorker();
+      registerJobRun.mockRejectedValueOnce(closed).mockResolvedValueOnce({ ...binding, launchId: 321 });
+
+      await uploader.startUpload(workflowCi, options);
+
+      expect(reopen).toHaveBeenCalledExactlyOnceWith(987);
+      expect(registerJobRun).toHaveBeenCalledTimes(2);
+      expect(uploader.launchId).toBeUndefined();
+      expect([uploader.started, createSession.mock.calls.length]).toEqual([false, 0]);
+    });
+
+    it("verifies a closed launch before preparing sessions", async () => {
+      const { uploader, recovery, getLaunch, createSession } = recoveringWorker();
+      getLaunch.mockResolvedValueOnce(closedLaunch);
+      createSession.mockImplementationOnce(async () => {
+        recovery.push("session");
+        return { ...binding, id: 8 };
+      });
+      await uploader.startUpload(workflowCi, options);
+
+      const prepared = await uploader.prepareUploadSession({}, true);
+
+      expect(prepared.ready).toBe(true);
+      expect(getLaunch.mock.calls).toEqual([[987], [987]]);
+      expect(recovery).toEqual(["lookup", "get:987", "reopen:987", "session"]);
+    });
+
+    it.each(["base", "environment"])("recovers during %s session creation", async (kind) => {
+      const { uploader, recovery, getLaunch, createSession } = recoveringWorker();
+      const environment = { browser: "chrome" };
+      getLaunch.mockResolvedValueOnce(openLaunch);
+      createSession.mockRejectedValueOnce(closed).mockImplementationOnce(async () => {
+        recovery.push("retry");
+        return { ...binding, id: 8 };
+      });
+      await uploader.startUpload(workflowCi, options);
+
+      const prepared = await uploader.prepareUploadSession(environment, kind === "base");
+      if (kind === "environment") await uploader.environmentSession("qa", environment);
+      const [originalTarget, retriedTarget] = createSession.mock.calls;
+
+      expect(prepared.ready).toBe(true);
+      expect(recovery).toEqual(["lookup", "get:987", "reopen:987", "retry"]);
+      expect(originalTarget).toEqual([{ jobRunId: 456 }, environment]);
+      expect(retriedTarget).toEqual(originalTarget);
+    });
+
+    it("makes a second closure during environment session creation non-retryable", async () => {
+      const { uploader, createSession, reopen } = recoveringWorker();
+      createSession.mockRejectedValue(closed);
+      await uploader.startUpload(workflowCi, options);
+
+      const failure = await uploader.environmentSession("qa", {}).catch((error: unknown) => error);
+
+      expect(createSession).toHaveBeenCalledTimes(2);
+      expect(reopen).toHaveBeenCalledOnce();
+      expect(failure).toBeInstanceOf(Error);
+      expect(shouldRetryUpload(failure)).toBe(false);
+    });
+
+    it.each([
+      { phase: "queued upload", transientFailures: 0 },
+      { phase: "deferred flush", transientFailures: 4 },
+      { phase: "final flush attempt", transientFailures: 7 },
+    ])("recovers during a $phase", async ({ transientFailures }) => {
+      const { client, uploader, recovery } = recoveringWorker();
+      const results = Array.from({ length: 101 }, (_, i) => result(`tr-${i}`));
+      const post = vi
+        .spyOn(client, "postTestResultsChunk")
+        .mockImplementationOnce(async (_, batch) => new Map(batch.map(({ id }, index) => [id, index + 1])));
+      for (let i = 0; i < transientFailures; i++) post.mockRejectedValueOnce(unavailable);
+      post.mockRejectedValueOnce(closed).mockImplementationOnce(async () => {
+        recovery.push("retry");
+        return new Map([["tr-100", 101]]);
+      });
+      await uploader.startUpload(workflowCi, options);
+
+      await uploader.uploadTestResults(results, [], {
+        ...resultOptions(),
+        session: async () => ({ ...binding, id: 8 }),
+      });
+      await uploader.finishUpload(workflowCi, "passed", true);
+      const acknowledgedResultPosts = post.mock.calls.filter(([, batch]) => batch.some(({ id }) => id === "tr-0"));
+
+      expect(recovery).toEqual(["lookup", "get:987", "reopen:987", "retry"]);
+      expect(post.mock.calls.at(-1)).toEqual(post.mock.calls.at(-2));
+      expect(acknowledgedResultPosts).toHaveLength(1);
+      expect(uploader.hasUploadedTestResult("tr-100")).toBe(true);
+    });
+
+    it.each([401, 403, 409])(
+      "refuses recovery on HTTP %i even when the response mentions a closed launch",
+      async (status) => {
+        const message = "Access denied for closed launch";
+        const registration = recoveringWorker();
+        registration.registerJobRun.mockRejectedValueOnce(new KnownError(message, status));
+        const session = recoveringWorker();
+        session.getLaunch.mockResolvedValueOnce(openLaunch);
+        session.createSession.mockRejectedValueOnce(new KnownError(message, status));
+        const upload = recoveringWorker();
+        upload.getLaunch.mockResolvedValueOnce(openLaunch);
+        const post = vi
+          .spyOn(upload.client, "postGlobalErrors")
+          .mockRejectedValueOnce({
+            isAxiosError: true,
+            response: { status, data: { message }, headers: { "retry-after": "0" } },
+          })
+          .mockResolvedValue(undefined);
+        await session.uploader.startUpload(workflowCi, options);
+        await upload.uploader.startUpload(workflowCi, options);
+        await upload.uploader.prepareUploadSession({}, true);
+
+        const started = await registration.uploader.startUpload(workflowCi, options);
+        const prepared = await session.uploader.prepareUploadSession({}, true);
+        await upload.uploader.uploadGlobalErrors([{ message: "error" }]);
+        await upload.uploader.finishUpload(workflowCi, "failed", true);
+
+        expect(started).toBe(false);
+        expect(prepared.ready).toBe(false);
+        expect(registration.registerJobRun).toHaveBeenCalledOnce();
+        expect(session.createSession).toHaveBeenCalledOnce();
+        expect(post).toHaveBeenCalledOnce();
+        expect([...registration.recovery, ...session.recovery, ...upload.recovery]).toEqual([]);
+      },
+    );
+
+    it.each([
+      { reason: "missing lookup", run: undefined },
+      { reason: "foreign project", run: { ...binding, projectId: 1 } },
+      { reason: "foreign job", run: { ...binding, jobId: 1 } },
+      { reason: "foreign run", run: { ...binding, jobRunId: 1 } },
+      { reason: "foreign launch", run: { ...binding, launchId: 1 } },
+      { reason: "wrong launch ID", launch: { ...closedLaunch, id: 1 } },
+      { reason: "wrong launch project", launch: { ...closedLaunch, projectId: 1 } },
+      { reason: "ambiguous state", launch: { ...closedLaunch, closed: undefined } },
+      { reason: "auth failure", error: new KnownError("Forbidden", 403) },
+      { reason: "transient lookup failure", error: unavailable },
+      { reason: "opt-out", disabled: true },
+    ])("refuses uncertain ownership: $reason", async (scenario) => {
+      const { uploader, client, getLaunch, lookup, reopen, createLaunch } = recoveringWorker(!scenario.disabled);
+      const post = vi.spyOn(client, "postGlobalErrors").mockRejectedValueOnce(closed).mockResolvedValue(undefined);
+      getLaunch.mockResolvedValueOnce(openLaunch);
+      if ("run" in scenario) lookup.mockResolvedValue(scenario.run);
+      if (scenario.error) lookup.mockRejectedValue(scenario.error);
+      if (scenario.launch) getLaunch.mockResolvedValue(scenario.launch as TestOpsLaunch);
+      await uploader.startUpload(workflowCi, options);
+      await uploader.prepareUploadSession({}, true);
+
+      await uploader.uploadGlobalErrors([{ message: "error" }]);
+      await uploader.finishUpload(workflowCi, "failed", true);
+
+      expect(lookup).toHaveBeenCalledTimes(scenario.disabled ? 0 : 1);
+      expect([reopen.mock.calls.length, createLaunch.mock.calls.length, post.mock.calls.length - 1]).toEqual([0, 0, 0]);
+    });
+
+    it("accepts a verified already-open launch", async () => {
+      const { uploader, getLaunch, lookup, reopen, registerJobRun } = recoveringWorker();
+      getLaunch.mockResolvedValue(openLaunch);
+      registerJobRun.mockRejectedValueOnce(closed);
+
+      const started = await uploader.startUpload(workflowCi, options);
+
+      expect(started).toBe(true);
+      expect(lookup).toHaveBeenCalledOnce();
+      expect([reopen.mock.calls.length, registerJobRun.mock.calls.length - 1]).toEqual([0, 1]);
+    });
+
+    it.each(["success", "rejected reopen", "second closure"])("shares one recovery budget: %s", async (outcome) => {
+      const { client, uploader, getLaunch, lookup, reopen } = recoveringWorker();
+      const { promise, resolve } = Promise.withResolvers<void>();
+      getLaunch.mockResolvedValueOnce(openLaunch);
+      reopen.mockImplementation(async () => {
+        await promise;
+        if (outcome === "rejected reopen") throw unavailable;
+      });
+      const post = vi.spyOn(client, "postGlobalErrors").mockRejectedValueOnce(closed).mockRejectedValueOnce(closed);
+      if (outcome === "second closure") post.mockRejectedValue(closed);
+      else post.mockResolvedValue(undefined);
+      const gates = vi.spyOn(client, "postQualityGateResults").mockRejectedValue(unavailable);
+      await uploader.startUpload(workflowCi, options);
+      await uploader.prepareUploadSession({}, true);
+      await uploader.uploadQualityGateResults([{ key: "limit", status: "failed", source: { type: "rule" } }]);
+      gates.mockClear().mockRejectedValue(closed);
+      const errors = [{ message: "a" }, { message: "b" }];
+
+      const uploads = errors.map((error) => uploader.uploadGlobalErrors([error]));
+      await new Promise<void>((done) => setImmediate(done));
+      resolve();
+      await Promise.all(uploads);
+      await uploader.finishUpload(workflowCi, "failed", true);
+
+      expect(lookup).toHaveBeenCalledOnce();
+      expect(reopen).toHaveBeenCalledOnce();
+      expect(post).toHaveBeenCalledTimes(outcome === "rejected reopen" ? 2 : 4);
+      expect(gates).toHaveBeenCalledOnce();
+      expect(uploader.pendingGlobalErrors(errors)).toEqual(outcome === "success" ? [] : errors);
+    });
+
+    it("does not bypass opt-out when the last queued attempt encounters a closed launch", async () => {
+      const { client, uploader, getLaunch, lookup, reopen } = recoveringWorker(false);
+      getLaunch.mockResolvedValueOnce(openLaunch);
+      const post = vi.spyOn(client, "postGlobalErrors").mockResolvedValue(undefined);
+      for (let i = 0; i < 3; i++) post.mockRejectedValueOnce(unavailable);
+      post.mockRejectedValueOnce(closed);
+      await uploader.startUpload(workflowCi, options);
+      await uploader.prepareUploadSession({}, true);
+
+      await uploader.uploadGlobalErrors([{ message: "error" }]);
+      await uploader.finishUpload(workflowCi, "failed", true);
+
+      expect(lookup).not.toHaveBeenCalled();
+      expect(reopen).not.toHaveBeenCalled();
+      expect(post).toHaveBeenCalledTimes(4);
+    });
+
+    it("joins the winner after one association conflict", async () => {
+      const { client, uploader, createLaunch, getExistingJob, registerJobRun } = createWorker();
+      const descriptor = { ...workflowCi };
+      const tags = ["ci"];
+      const context = {
+        contextType: "branch" as const,
+        repository: { providerType: "github" as const, name: "owner/repo" },
+        commit: { hash: "a".repeat(40) },
+      };
+      const gitContext = vi.fn(() => context);
+      getExistingJob.mockResolvedValue(job);
+      registerJobRun.mockImplementationOnce(async () => {
+        descriptor.jobRunUid = "another-run";
+        tags.push("other");
+        throw registrationError(associationConflict);
+      });
+      const first = [
+        workflowCi,
+        {
+          job,
+          launch: { name: "Validate", tags: ["ci"], autoclose: true, gitContext: context },
+          parameters: { job: [], jobRun: [] },
+        },
+      ];
+
+      const started = await uploader.startUpload(descriptor, { ...options, launchTags: tags, gitContext });
+      const registrations = registerJobRun.mock.calls;
+
+      expect(started).toBe(true);
+      expect(createLaunch).not.toHaveBeenCalled();
+      expect(getExistingJob).toHaveBeenCalledExactlyOnceWith(workflowCi);
+      expect(registrations).toEqual([first, first]);
+      expect(gitContext).toHaveBeenCalledTimes(1);
+      expect(uploader.launchId).toBe(987);
+      expect(uploader.launchUrl).toBe(client.launchUrlFor(987));
+    });
+
+    it.each([
+      { reason: "explicit launch", target: { launchId: 987 }, expectedAttempts: 0 },
+      { reason: "explicit run", target: { jobRunId: 456 }, expectedAttempts: 0 },
+      { reason: "foreign job", existing: { ...job, externalId: "other" }, expectedAttempts: 0 },
+      { reason: "invalid job", existing: { ...job, id: 0 }, expectedAttempts: 0 },
+      { reason: "wrong project", response: { ...binding, projectId: 1 }, expectedAttempts: 1 },
+      { reason: "wrong known job", existing: job, response: { ...binding, jobId: 18 }, expectedAttempts: 1 },
+      { reason: "missing response", response: undefined, expectedAttempts: 1 },
+      { reason: "missing job", response: { ...binding, jobId: undefined }, expectedAttempts: 1 },
+      { reason: "missing run", response: { ...binding, jobRunId: undefined }, expectedAttempts: 1 },
+      { reason: "zero launch", response: { ...binding, launchId: 0 }, expectedAttempts: 1 },
+      { reason: "unsafe run", response: { ...binding, jobRunId: Number.MAX_SAFE_INTEGER + 1 }, expectedAttempts: 1 },
+      { reason: "unrelated conflict", error: registrationError(`${associationConflict}!`), expectedAttempts: 1 },
+      { reason: "wrong status", error: registrationError(associationConflict, 400), expectedAttempts: 1 },
+      { reason: "repeated conflict", error: registrationError(associationConflict), expectedAttempts: 2 },
+    ])("refuses an uncertain workflow start: $reason", async (scenario) => {
+      const { uploader, createLaunch, getExistingJob, registerJobRun, logger } = createWorker();
+      const log = vi.spyOn(logger, "error");
+      const { existing, error, target, expectedAttempts } = scenario;
+      getExistingJob.mockResolvedValue(existing);
+      if ("response" in scenario) registerJobRun.mockResolvedValue(scenario.response);
+      if (error) registerJobRun.mockRejectedValue(error);
+
+      const started = await uploader.startUpload(workflowCi, { ...options, ...target });
+
+      expect([started, uploader.started, uploader.launchId]).toEqual([false, false, undefined]);
+      expect(uploader.launchUrl).toBeUndefined();
+      expect(log).toHaveBeenCalled();
+      expect(createLaunch).not.toHaveBeenCalled();
+      expect(registerJobRun).toHaveBeenCalledTimes(expectedAttempts);
+    });
+
+    it("keeps global uploads bound to the verified workflow after the returned session is mutated", async () => {
+      const { uploader, client } = createWorker();
+      const errors = vi.spyOn(client, "postGlobalErrors").mockResolvedValue(undefined);
+      const attachments = vi.spyOn(client, "postGlobalAttachments").mockResolvedValue(undefined);
+      await uploader.startUpload(workflowCi, options);
+      const prepared = await uploader.prepareUploadSession({}, true);
+      if (!prepared.ready || !prepared.session) throw new Error("Expected a base session");
+      prepared.session.jobRunId = 999;
+
+      await uploader.uploadGlobalErrors([{ message: "error" }]);
+      await uploader.uploadGlobalAttachments([attachment("log.txt")], async () => ({
+        originalFileName: "log.txt",
+        contentType: "text/plain",
+        content: Buffer.from("log"),
+      }));
+
+      expect(errors.mock.calls[0]?.slice(0, 2)).toEqual([987, 456]);
+      expect(attachments.mock.calls[0]?.slice(0, 2)).toEqual([987, 456]);
+    });
+
+    it("binds base and environment sessions to the shared run", async () => {
+      const { uploader, client, createSession } = createWorker();
+      createSession.mockResolvedValueOnce({ ...binding, id: 8 }).mockResolvedValueOnce({ ...binding, id: 9 });
+      const post = vi.spyOn(client, "postGlobalErrors").mockResolvedValue(undefined);
+      const postResults = vi.spyOn(client, "postTestResultsChunk").mockResolvedValue(new Map([["a", 12]]));
+      await uploader.startUpload(workflowCi, options);
+
+      const prepared = await uploader.prepareUploadSession({}, true);
+      const session = await uploader.environmentSession("qa", { browser: "chrome" });
+      await uploader.uploadTestResults([result("a")], [], { ...resultOptions(), session: async () => session });
+      await uploader.uploadGlobalErrors([{ message: "error" }]);
+      const sessionBindings = createSession.mock.calls.map(([target]) => target);
+      const globalTarget = post.mock.calls[0]?.slice(0, 2);
+
+      expect(prepared).toEqual({ ready: true, session: { ...binding, id: 8 } });
+      expect(session.id).toBe(9);
+      expect(postResults).toHaveBeenCalledWith(9, [result("a")]);
+      expect(sessionBindings).toEqual([{ jobRunId: 456 }, { jobRunId: 456 }]);
+      expect(globalTarget).toEqual([987, 456]);
+    });
+
+    it.each([{ id: 1 }, { projectId: 1 }, { closed: undefined }, { closed: true }])(
+      "refuses an unverified or closed launch: %j",
+      async (override) => {
+        const { uploader, client, getLaunch, createSession } = createWorker();
+        const reopen = vi.spyOn(client, "reopenLaunch").mockResolvedValue(undefined);
+        getLaunch.mockResolvedValue({ ...openLaunch, ...override } as TestOpsLaunch);
+        await uploader.startUpload(workflowCi, options);
+
+        const prepared = await uploader.prepareUploadSession({}, true);
+
+        expect(prepared.ready).toBe(false);
+        expect(reopen).not.toHaveBeenCalled();
+        expect(createSession).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([{ projectId: 1 }, { jobId: 1 }, { jobRunId: 1 }, { launchId: 1 }, { id: 0 }, { id: 1.5 }])(
+      "rejects a foreign session: %j",
+      async (override) => {
+        const { uploader, createSession } = createWorker();
+        const foreign = { ...binding, id: 8, ...override };
+        createSession.mockResolvedValueOnce(foreign).mockResolvedValueOnce(foreign);
+        await uploader.startUpload(workflowCi, options);
+
+        const prepared = await uploader.prepareUploadSession({}, true);
+        const environmentSession = uploader.environmentSession("qa", {});
+
+        expect(prepared.ready).toBe(false);
+        await expect(environmentSession).rejects.toThrow();
+        await expect(uploader.environmentSession("qa", {})).resolves.toEqual({ ...binding, id: 8 });
+      },
+    );
+
+    it.each([{ jobRunId: 123 }, { id: 0 }])(
+      "rejects a foreign or invalid result callback session: %j",
+      async (override) => {
+        const { client, uploader } = createWorker();
+        const post = vi.spyOn(client, "postTestResultsChunk").mockResolvedValue(new Map([["a", 12]]));
+        const session = vi.fn(async () => ({ ...binding, id: 8, ...override }));
+        await uploader.startUpload(workflowCi, options);
+
+        await uploader.uploadTestResults([result("a")], [], { ...resultOptions(), session });
+
+        expect(session).toHaveBeenCalledOnce();
+        expect(post).not.toHaveBeenCalled();
+        expect(uploader.hasUploadedTestResult("a")).toBe(false);
+      },
+    );
+
+    it("keeps echoed environment values out of worker session failure logs", async () => {
+      const { logger, uploader, createSession } = createWorker();
+      const error = vi.spyOn(logger, "error");
+      const debug = vi.spyOn(logger, "debug");
+      const warn = vi.spyOn(logger, "warn");
+      const environment = { token: "sensitive-value" };
+      createSession.mockRejectedValue(
+        new KnownError(`Invalid token: ${environment.token}`, 503, { cause: unavailable }),
+      );
+      await uploader.startUpload(workflowCi, options);
+      await uploader.prepareUploadSession({}, false);
+
+      await uploader.uploadTestResults([result("a")], [], {
+        ...resultOptions(),
+        session: () => uploader.environmentSession("qa", environment),
+      });
+      createSession.mockRejectedValue(new KnownError(`Invalid token: ${environment.token}`, 403));
+      await uploader.uploadTestResults([result("b")], [], {
+        ...resultOptions(),
+        session: () => uploader.environmentSession("qa", environment),
+      });
+      await uploader.finishUpload(workflowCi, "failed", false);
+
+      expect(error).toHaveBeenCalled();
+      expect(JSON.stringify([error.mock.calls, debug.mock.calls, warn.mock.calls])).not.toContain(environment.token);
+    });
+
+    it.each([true, false])("flushes without stopping siblings (autoclose: %s)", async (autoclose) => {
+      const { client, logger, uploader } = createWorker();
+      const events: string[] = [];
+      const info = vi.spyOn(logger, "info");
+      const complete = vi.spyOn(client, "completeJobRun").mockResolvedValue(undefined);
+      const poll = vi.spyOn(client, "checkLaunchProgress").mockResolvedValue(true);
+      const close = vi.spyOn(client, "closeLaunch").mockResolvedValue(undefined);
+      const post = vi.spyOn(client, "postGlobalErrors").mockRejectedValue(unavailable);
+      await uploader.startUpload(workflowCi, { ...options, workflow: { autoclose } });
+      await uploader.prepareUploadSession({}, true);
+      await uploader.uploadGlobalErrors([{ message: "error" }]);
+      const { promise, resolve } = Promise.withResolvers<void>();
+      post.mockImplementationOnce(async () => {
+        await promise;
+        events.push("flushed");
+      });
+
+      const finish = uploader.finishUpload(workflowCi, "failed", autoclose).then(() => events.push("returned"));
+      await new Promise<void>((done) => setImmediate(done));
+      resolve();
+      await finish;
+      await uploader.finishUpload(workflowCi, "failed", autoclose);
+
+      expect(events).toEqual(["flushed", "returned"]);
+      expect(uploader.started).toBe(false);
+      expect(info).toHaveBeenCalledWith(expect.stringContaining(client.launchUrlFor(987)));
+      expect([complete.mock.calls.length, poll.mock.calls.length, close.mock.calls.length]).toEqual([0, 0, 0]);
+    });
+
+    it.each(["pending", "terminal"])("reports a %s upload at worker finish", async (failure) => {
+      const { client, logger, uploader } = createWorker();
+      const error = vi.spyOn(logger, "error");
+      const queueName = "global-errors";
+      vi.spyOn(client, "completeJobRun").mockResolvedValue(undefined);
+      vi.spyOn(client, "postGlobalErrors").mockRejectedValue(
+        failure === "pending" ? unavailable : new Error("terminal"),
+      );
+      await uploader.startUpload(workflowCi, options);
+      await uploader.prepareUploadSession({}, true);
+      await uploader.uploadGlobalErrors([{ message: "error" }]);
+      error.mockClear();
+
+      await uploader.finishUpload(workflowCi, "failed", false);
+      const loggedErrors = error.mock.calls.map(([message]) => message);
+
+      expect(loggedErrors).toContainEqual(expect.stringContaining(queueName));
+    });
+  });
+
   it("shares named IDs across a chunk retry and a gate without conflating display names", async () => {
     const client = createClient();
     const uploader = createUploader(client);

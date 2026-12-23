@@ -21,6 +21,74 @@ const mockEnv = (env: Record<string, string>) => {
 };
 
 describe("circle", () => {
+  describe("pipelineIdentity", () => {
+    const jobUuid = "job-1";
+    const env = {
+      CIRCLE_BUILD_NUM: "37",
+      CIRCLE_BUILD_URL: "https://circleci.com/gh/37/repo/37",
+      CIRCLE_WORKFLOW_ID: "wf-7",
+      CIRCLE_WORKFLOW_JOB_ID: jobUuid,
+    };
+
+    it("identifies siblings but separates executions", () => {
+      mockEnv(env);
+      const first = circle.pipelineIdentity;
+      mockEnv({
+        ...env,
+        CIRCLE_BUILD_NUM: "38",
+        CIRCLE_BUILD_URL: "https://circleci.com/gh/37/repo/38/?query=1",
+        CIRCLE_WORKFLOW_JOB_ID: "job-2",
+      });
+      const sibling = circle.pipelineIdentity;
+      mockEnv({ ...env, CIRCLE_WORKFLOW_ID: "wf-8" });
+      const next = circle.pipelineIdentity;
+
+      expect(sibling).toEqual(first);
+      expect(first?.uid).toBe("circle:https%3A%2F%2Fcircleci.com:gh%2F37%2Frepo");
+      expect(first?.runUid).toBe("wf-7");
+      expect(circle.jobRunUid).toBe(jobUuid);
+      expect(next?.uid).toBe(first?.uid);
+      expect(next?.runUid).toBeDefined();
+      expect(next?.runUid).not.toBe(first?.runUid);
+    });
+
+    it.each(["https://other.example.com/gh/37/repo/37", "https://circleci.com/gh/37/other/37"])(
+      "isolates scopes for %s",
+      (url) => {
+        mockEnv(env);
+        const first = circle.pipelineIdentity;
+        mockEnv({ ...env, CIRCLE_BUILD_URL: url });
+        const other = circle.pipelineIdentity;
+
+        expect(other?.uid).toBeDefined();
+        expect(other?.uid).not.toBe(first?.uid);
+      },
+    );
+
+    it("does not guess a pipeline key from a job UUID", () => {
+      mockEnv({ ...env, CIRCLE_WORKFLOW_ID: "" });
+      const identity = circle.pipelineIdentity;
+
+      expect(identity?.uid).toBe("circle:https%3A%2F%2Fcircleci.com:gh%2F37%2Frepo");
+      expect(identity?.runUid).toBeUndefined();
+    });
+
+    it.each([
+      ["broken", "37"],
+      ["https://circleci.com/37", "37"],
+      ["https://circleci.com/gh/37/repo/38", "37"],
+      ["https://circleci.com/gh/37/repo/37/tests", "37"],
+      ["https://circleci.com/gh/37/repo/37", ""],
+      ["https://circleci.com/gh/37/repo/tests", "tests"],
+    ])("does not guess a pipeline key from %s with build number '%s'", (url, buildNumber) => {
+      mockEnv({ ...env, CIRCLE_BUILD_URL: url, CIRCLE_BUILD_NUM: buildNumber });
+      const identity = circle.pipelineIdentity;
+
+      expect(identity?.runUid).toBe("wf-7");
+      expect(identity?.uid).toBeUndefined();
+    });
+  });
+
   describe("getBuildNumber", () => {
     it("should return the correct build number", () => {
       (getEnv as Mock).mockImplementation((key: string) => {

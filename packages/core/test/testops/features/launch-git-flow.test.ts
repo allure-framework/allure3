@@ -45,7 +45,7 @@ vi.mock("../../../src/testops/utils/options.js", async (importOriginal) => {
 const fixtures = {
   accessToken: "test",
   endpoint: "http://example.com",
-  projectId: "12345",
+  projectId: "42",
   launchName: "Allure Report",
   launchTags: ["t1"],
   attachmentContent: {
@@ -121,7 +121,17 @@ describe("Launch git flow", () => {
     );
   });
 
-  it("attaches git context from ALLURE_CI_COMMIT when git CLI is unavailable", async () => {
+  it.each([
+    ["attaches git context from ALLURE_CI_COMMIT when git CLI is unavailable", false],
+    ["sends Git context on opted-in registration", true],
+  ] as const)("%s", async (_, shareLaunchPerPipeline) => {
+    vi.stubEnv("ALLURE_JOB_RUN_ID", undefined);
+    vi.stubEnv("ALLURE_CI_ENV", undefined);
+    vi.mocked(detect).mockReturnValue({
+      ...githubCi,
+      detected: true,
+      pipelineIdentity: { uid: "scope", runUid: "0007" },
+    });
     const commit = "a".repeat(40);
 
     vi.mocked(isGitAvailable).mockReturnValue(false);
@@ -130,10 +140,7 @@ describe("Launch git flow", () => {
     vi.stubEnv("ALLURE_CI_GIT_PROVIDER", "github");
     vi.stubEnv("ALLURE_CI_SOURCE_BRANCH", "feature");
 
-    await startPlugin({ gitFlow: true } as TestOpsPluginOptions);
-
-    expect(collectGitFacts).not.toHaveBeenCalled();
-    expect(TestOpsClientMock.prototype.createLaunch).toHaveBeenCalledWith(fixtures.launchName, fixtures.launchTags, {
+    const expectedContext = {
       contextType: "branch",
       repository: {
         providerType: "github",
@@ -149,7 +156,20 @@ describe("Launch git flow", () => {
         name: "feature",
         url: "https://github.com/myorg/myrepo/tree/feature",
       },
-    });
+    };
+    await startPlugin({ gitFlow: true, shareLaunchPerPipeline });
+
+    expect(collectGitFacts).not.toHaveBeenCalled();
+    if (shareLaunchPerPipeline) {
+      const registration = TestOpsClientMock.prototype.registerJobRun.mock.calls[0][1];
+      expect(registration.launch.gitContext).toEqual(expectedContext);
+    } else {
+      expect(TestOpsClientMock.prototype.createLaunch).toHaveBeenCalledWith(
+        fixtures.launchName,
+        fixtures.launchTags,
+        expectedContext,
+      );
+    }
   });
 
   it("replaces collected commit and clears stale ancestors via ALLURE_CI_COMMIT", async () => {

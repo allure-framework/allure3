@@ -1,5 +1,6 @@
 import { type CiDescriptor, CiType, GitProvider } from "@allurereport/core-api";
 
+import { parseBuildUrl, pipelineInstance, pipelinePart, pipelineScope } from "../helpers/pipelineIdentity.js";
 import { getEnv } from "../utils.js";
 
 const GITLAB_DEFAULT_SERVER_URL = "https://gitlab.com";
@@ -67,6 +68,13 @@ export const gitlab: GitlabCiDescriptor = {
 
   get ciJobName(): string {
     return getEnv("CI_JOB_NAME");
+  },
+
+  get pipelineIdentity() {
+    return {
+      uid: pipelineScope(this.type, pipelineInstance(getEnv("CI_SERVER_URL")), this.projectId),
+      runUid: pipelinePart(getEnv("CI_PIPELINE_ID")),
+    };
   },
 
   get pipelineRunName() {
@@ -189,8 +197,10 @@ export const gitlab: GitlabCiDescriptor = {
   },
 
   get jobArtifactsUrlBase(): string {
+    const protocol = parseBuildUrl(getServerUrl())?.protocol ?? "https:";
+
     return (
-      `${new URL(getServerUrl()).protocol}//${getEnv("CI_PROJECT_ROOT_NAMESPACE_SLUG")}.${getEnv("CI_PAGES_DOMAIN") || "gitlab.io"}` +
+      `${protocol}//${getEnv("CI_PROJECT_ROOT_NAMESPACE_SLUG")}.${getEnv("CI_PAGES_DOMAIN") || "gitlab.io"}` +
       `/-/${getEnv("CI_PROJECT_NAME")}/-/jobs/${this.currentJobId}/artifacts`
     );
   },
