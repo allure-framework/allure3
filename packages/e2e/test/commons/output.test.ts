@@ -75,14 +75,16 @@ test.describe("output", () => {
         const path = info.outputPath("report", plugin, "data", "test-results", `${md5(current)}.json`);
         const json = await readFile(path, "utf8");
         expect.soft(json, `${plugin} / ${current}`).not.toMatch(/(?:secret|private)-(?:step-)?(?:first|last)/);
-        const card: ReportTestResult = JSON.parse(json);
-        expect.soft(card.parameters).toMatchObject([
+        const reportTestResult: ReportTestResult = JSON.parse(json);
+        expect.soft(reportTestResult.parameters).toMatchObject([
           { name: "attempt", value: current },
           { name: "token", value: "<masked>" },
         ]);
-        expect.soft(card.steps).toMatchObject([{ parameters: [{ name: "step token", value: "<masked>" }] }]);
-        expect(card.retries).toHaveLength(1);
-        const { error, ...retry } = card.retries![0];
+        expect
+          .soft(reportTestResult.steps)
+          .toMatchObject([{ parameters: [{ name: "step token", value: "<masked>" }] }]);
+        expect(reportTestResult.retries).toHaveLength(1);
+        const { error, ...retry } = reportTestResult.retries![0];
         expect.soft(retry).toEqual({
           id: md5(other),
           status: other === "first" ? Status.FAILED : Status.PASSED,
