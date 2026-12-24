@@ -180,39 +180,52 @@ describe("run command integration", () => {
   });
 
   it.each([
-    ["run", ""],
-    ["run", "report\\allure-results"],
-    ["run", "[r]eport/allure-results"],
-    ["watch", "report/*"],
-  ])("protects results under the output before %s starts with pattern '%s'", async (command, pattern) => {
-    const cwd = await mkdtemp(join(tempDir, "overlap-"));
-    const results = join(cwd, "report", "allure-results");
-    const input = join(results, "one-result.json");
-    const started = join(cwd, "started");
+    ["run", "report", "report/allure-results", ""],
+    ["run", ".report", ".report/allure-results", ""],
+    ["watch", "report", "report/.ci/allure-results", ""],
+    ["run", "report", "report/a/b/c/d/e/f/allure-results", ""],
+    ["run", "allure-results/site", "allure-results", ""],
+    ["run", "report", "report/allure-results", "report\\allure-results"],
+    ["run", "report", "report/allure-results", "[r]eport/allure-results"],
+    ["watch", "report", "report/allure-results", "report/*"],
+  ])(
+    "protects results before %s starts with output %s, input %s and pattern '%s'",
+    async (command, output, source, pattern) => {
+      const cwd = await mkdtemp(join(tempDir, "overlap-"));
+      const results = join(cwd, source);
+      const input = join(results, "one-result.json");
+      const started = join(cwd, "started");
 
-    await mkdir(results, { recursive: true });
-    await writeFile(input, '{"name":"one","status":"passed"}');
-    const args =
-      command === "run"
-        ? [
-            ...(pattern ? ["--results-dir", pattern] : []),
-            "--",
-            process.execPath,
-            "-e",
-            "require('node:fs').writeFileSync('started', '')",
-          ]
-        : ["--host", "127.0.0.1", pattern];
-    const result = await runCommandWithExitCode(process.execPath, [cliPath, command, "--output", "report", ...args], {
-      cwd,
-      timeout: 15_000,
-    });
+      await mkdir(results, { recursive: true });
+      await writeFile(input, '{"name":"one","status":"passed"}');
+      const args =
+        command === "run"
+          ? [
+              ...(pattern ? ["--results-dir", pattern] : []),
+              "--",
+              process.execPath,
+              "-e",
+              "require('node:fs').writeFileSync('started', '')",
+            ]
+          : ["--host", "127.0.0.1", ...(pattern ? [pattern] : [])];
+      const result = await runCommandWithExitCode(process.execPath, [cliPath, command, "--output", output, ...args], {
+        cwd,
+        timeout: 15_000,
+        killSignal: "SIGKILL",
+      });
 
-    await attachCommandOutput(command, result);
-    expect(result.exitCode).toBe(1);
-    expect(result.stderr + result.stdout).toContain("a results directory");
-    expect(await readFile(input, "utf8")).toBe('{"name":"one","status":"passed"}');
-    expect(await pathExists(started)).toBe(false);
-  });
+      await attachCommandOutput(command, result);
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr + result.stdout).toContain("a results directory");
+      expect(await readFile(input, "utf8")).toBe('{"name":"one","status":"passed"}');
+      if (command === "run") {
+        expect(await pathExists(started)).toBe(false);
+      } else {
+        expect(result.stdout).not.toContain("Press Ctrl+C to exit");
+      }
+    },
+    25_000,
+  );
 
   it("protects an explicit results directory reached through a symlink", async () => {
     const cwd = await mkdtemp(join(tempDir, "linked-results-"));

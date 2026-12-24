@@ -182,6 +182,58 @@ describe("cleanOutputDirectory", () => {
     ).resolves.toBeUndefined();
   });
 
+  it("allows a report in a workspace below a directory named allure-results", async () => {
+    const cwd = join(tmp, "allure-results", "project");
+    const output = join(cwd, "report");
+
+    await mkdir(output, { recursive: true });
+    await cleanOutputDirectory({ output, cwd, protectDefaultResults: true });
+
+    expect(existsSync(output)).toBe(false);
+  });
+
+  it.each(["inside", "above"])("protects case aliases of allure-results %s the output", async (location) => {
+    const parent = location === "inside" ? join(tmp, "report") : tmp;
+    const results = join(parent, "ALLURE-RESULTS");
+    const output = location === "inside" ? parent : join(results, "report");
+
+    await mkdir(results, { recursive: true });
+    const sameDirectory = existsSync(join(parent, "allure-results"));
+    const reason = await getUnsafeCleanReason({ output, cwd: tmp, protectDefaultResults: true });
+
+    if (sameDirectory) {
+      expect(reason).toMatch(/a results directory/);
+    } else {
+      expect(reason).toBeUndefined();
+    }
+  });
+
+  it("keeps the output link when it leads to results in the workspace", async () => {
+    const output = join(tmp, "report");
+    const target = join(tmp, "data");
+
+    await mkdir(join(target, "allure-results"), { recursive: true });
+    await symlink(target, output, platform === "win32" ? "junction" : "dir");
+    await expect(cleanOutputDirectory({ output, cwd: tmp, protectDefaultResults: true })).rejects.toThrow(
+      /a results directory/,
+    );
+    expect(existsSync(join(output, "allure-results"))).toBe(true);
+  });
+
+  it("cleans a previous report without following directory links to external results", async () => {
+    const output = join(tmp, "report");
+    const target = join(tmp, "other");
+    const results = join(target, "allure-results");
+
+    await mkdir(results, { recursive: true });
+    await mkdir(output);
+    await symlink(target, join(output, "link"), platform === "win32" ? "junction" : "dir");
+    await cleanOutputDirectory({ output, cwd: tmp, protectDefaultResults: true });
+
+    expect(existsSync(output)).toBe(false);
+    expect(existsSync(results)).toBe(true);
+  });
+
   it("removes only the link when the output is a symlink to a safe directory", async () => {
     const target = join(tmp, "target");
     const link = join(tmp, "link");

@@ -44,10 +44,10 @@ export const generate = async (params: {
   if (params.clean) {
     try {
       // Preserve generate --clean's existing protection for the known issues export.
-      await cleanReportOutput(params.cwd, params.config, resultDirectories, [
-        ...dumpFiles,
-        params.config.resolutions?.knownIssuesPath,
-      ]);
+      await cleanReportOutput(params.cwd, params.config, {
+        resultsDirs: resultDirectories,
+        inputs: [...dumpFiles, params.config.resolutions?.knownIssuesPath],
+      });
     } catch (error) {
       // eslint-disable-next-line no-console
       console.error(red(error instanceof Error ? error.message : String(error)));

@@ -8,6 +8,7 @@ export type CleanOutputParams = {
   cwd: string;
   /** Directories with test results; the output must neither contain nor be located inside them */
   resultsDirs?: string[];
+  protectDefaultResults?: boolean;
   /** Other files the report reads (dumps, history, known issues); the output must not contain them */
   inputs?: string[];
 };
@@ -30,6 +31,61 @@ export const realResolve = async (absolute: string): Promise<string> => {
 
     return parent === absolute ? absolute : join(await realResolve(parent), basename(absolute));
   }
+};
+
+const lstatIfExists = (path: string) =>
+  lstat(path).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "ENOENT") throw error;
+  });
+
+const defaultResultsName = "allure-results";
+
+const isDefaultResultsDirectory = async (parent: string, name: string) => {
+  if (name === defaultResultsName) {
+    return true;
+  }
+  if (name.toLowerCase() !== defaultResultsName) {
+    return false;
+  }
+
+  // A case variant can name a separate directory or the same one, depending on the volume.
+  const canonical = await lstatIfExists(join(parent, defaultResultsName));
+  if (!canonical) {
+    return false;
+  }
+  const actual = await lstatIfExists(join(parent, name));
+  return actual?.dev === canonical.dev && actual.ino === canonical.ino;
+};
+
+export const isDefaultResultsPath = async (cwd: string, output: string) => {
+  // An ancestor of the workspace itself is outside the discovery scope.
+  let parent = cwd;
+  for (const name of relative(cwd, output).split(sep)) {
+    if (await isDefaultResultsDirectory(parent, name)) {
+      return true;
+    }
+    parent = resolve(parent, name);
+  }
+  return false;
+};
+
+// Recursive removal also reaches hidden directories and paths beyond the watcher's depth limit.
+const findDefaultResults = async (output: string): Promise<string | undefined> => {
+  const pending = [output];
+  while (pending.length) {
+    const dir = pending.pop()!;
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) {
+        continue;
+      }
+      const path = join(dir, entry.name);
+      if (await isDefaultResultsDirectory(dir, entry.name)) {
+        return path;
+      }
+      pending.push(path);
+    }
+  }
+  return undefined;
 };
 
 /** Returns the reason why the output directory must not be removed, or undefined when it is safe to remove */
@@ -79,9 +135,7 @@ export const getUnsafeCleanReason = async (params: CleanOutputParams): Promise<s
       return true;
     }
 
-    const entry = await lstat(path).catch((error: NodeJS.ErrnoException) => {
-      if (error.code !== "ENOENT") throw error;
-    });
+    const entry = await lstatIfExists(path);
     if (!entry?.isSymbolicLink()) {
       return false;
     }
@@ -97,6 +151,25 @@ export const getUnsafeCleanReason = async (params: CleanOutputParams): Promise<s
     }
     if (resultsDir && isSameOrInside(target, output)) {
       return `it is located inside a results directory (${path})`;
+    }
+  }
+
+  if (params.protectDefaultResults) {
+    if (
+      (await isDefaultResultsPath(cwd, outputPath)) ||
+      (output !== outputPath && (await isDefaultResultsPath(cwd, output)))
+    ) {
+      return "it matches or lies inside a results directory";
+    }
+    const entry = await lstatIfExists(outputPath);
+    // Replacing a link to a local directory would also hide results reached through that link.
+    const localDirectoryLink =
+      entry?.isSymbolicLink() && isSameOrInside(cwd, output) && (await lstatIfExists(output))?.isDirectory();
+    if (entry?.isDirectory() || localDirectoryLink) {
+      const results = await findDefaultResults(output);
+      if (results) {
+        return `it contains a results directory (${results})`;
+      }
     }
   }
 
