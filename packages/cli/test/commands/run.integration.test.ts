@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
 import { formatProcessLogAttachmentName } from "@allurereport/plugin-agent";
+import type { PluginSummary } from "@allurereport/plugin-api";
 import AdmZip from "adm-zip";
 import { attachment, epic, feature, label, step, story } from "allure-js-commons";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vite-plus/test";
@@ -69,6 +70,17 @@ const pathExists = async (filePath: string) => {
   } catch {
     return false;
   }
+};
+
+const readOverview = async (output: string): Promise<PluginSummary[]> => {
+  const html = await readFile(join(output, "index.html"), "utf8");
+  const summaries = html.match(/window\.reportSummaries\s*=\s*(\[.*\])/);
+
+  if (!summaries) {
+    throw new Error("Missing report summaries in the overview");
+  }
+
+  return JSON.parse(summaries[1]);
 };
 
 const attachCommandOutput = async (name: string, output: { stdout: string; stderr: string }) => {
@@ -511,9 +523,21 @@ export default class BufferedPlugin {
       const plugin = join(cwd, "optional.mjs");
       await mkdir(results, { recursive: true });
       await writeFile(join(results, "simple-result.json"), await readFile(simpleResultFixture));
-      await writeFile(plugin, 'export default class { async done() { throw new Error("optional plugin failed"); } }');
-      const optional = { "@company/awesome": { import: plugin } };
-      await writeJson(config, { plugins: first ? { ...optional, awesome: {} } : { awesome: {}, ...optional } });
+      await writeFile(
+        plugin,
+        `
+        export default class {
+          async done() { throw new Error("optional plugin failed"); }
+          async info(context, store) {
+            return { plugin: "Optional", name: "Optional", status: "passed", stats: await store.testsStatistic(), duration: 1 };
+          }
+        }
+      `,
+      );
+      const optional = { "@company/awesome": { import: plugin, options: { publish: true } } };
+      await writeJson(config, {
+        plugins: first ? { ...optional, awesome: {}, classic: {} } : { awesome: {}, ...optional, classic: {} },
+      });
 
       const result = await runCommandWithExitCode(
         process.execPath,
@@ -522,7 +546,12 @@ export default class BufferedPlugin {
       );
       await attachCommandOutput("optional plugin failure", result);
       expect(result.stderr).toContain("optional plugin failed");
-      expect(await pathExists(join(output, "index.html"))).toBe(true);
+      expect(result.stderr).toContain("Expected reports were not published");
+      expect(result.stderr).toContain("- awesome");
+      expect(await pathExists(join(output, "awesome", "index.html"))).toBe(true);
+      expect(await readOverview(output)).toContainEqual(
+        expect.objectContaining({ plugin: "Awesome", href: "awesome/" }),
+      );
       expect(result.exitCode).toBe(0);
     },
     20_000,
@@ -561,14 +590,16 @@ export default class BufferedPlugin {
   );
 
   it.each([
-    { command: "awesome", classic: "off" },
-    { command: "generate", classic: "off" },
-    { command: "generate", classic: "before" },
-    { command: "generate", classic: "after" },
+    { command: "awesome", classic: "off", conflict: "cards" },
+    { command: "generate", classic: "off", conflict: "cards" },
+    { command: "generate", classic: "before", conflict: "cards" },
+    { command: "generate", classic: "after", conflict: "cards" },
+    { command: "generate", classic: "after", conflict: "stale" },
+    { command: "generate", classic: "after", conflict: "site" },
   ])(
-    "fails $command on an Awesome card write error and keeps other reports (Classic $classic)",
-    async ({ command, classic }) => {
-      const cwd = join(tempDir, command + "-output-conflict-" + classic);
+    "fails $command on an Awesome write error and keeps other reports (Classic $classic, conflict $conflict)",
+    async ({ command, classic, conflict }) => {
+      const cwd = await mkdtemp(join(tempDir, "output-conflict-"));
       const results = join(cwd, "results");
       const config = join(cwd, "config.json");
       await mkdir(results, { recursive: true });
@@ -591,12 +622,16 @@ export default class BufferedPlugin {
       }
 
       for (const blocked of [false, true]) {
-        await step(blocked ? "block the card directory with a file" : "generate a working report", async () => {
+        await step(blocked ? `generate with a ${conflict} conflict` : "generate a working report", async () => {
           const output = join(cwd, blocked ? "blocked" : "control");
-          const data = join(output, command === "awesome" ? "awesome" : "site", "data");
-          await mkdir(data, { recursive: true });
           if (blocked) {
-            await writeFile(join(data, "test-results"), "conflict");
+            const dir = join(output, command === "awesome" ? "awesome" : "site");
+            const file = conflict === "site" ? dir : join(dir, "data", "test-results");
+            await mkdir(dirname(file), { recursive: true });
+            await writeFile(file, "conflict");
+            if (conflict === "stale") {
+              await writeFile(join(dir, "index.html"), "previous report");
+            }
           }
 
           const result = await runCommandWithExitCode(
@@ -607,12 +642,22 @@ export default class BufferedPlugin {
           await attachCommandOutput(command, result);
           expect(result.exitCode).toBe(blocked ? 1 : 0);
           const site = classic === "off" ? output : join(output, "site");
-          expect(await pathExists(join(site, "index.html"))).toBe(!blocked);
+          if (blocked && conflict === "stale") {
+            expect(await readFile(join(site, "index.html"), "utf8")).toBe("previous report");
+          } else {
+            expect(await pathExists(join(site, "index.html"))).toBe(!blocked);
+          }
           if (classic !== "off") {
-            expect((await stat(join(output, "classic", "index.html"))).size).toBeGreaterThan(0);
+            const html = await readFile(join(output, "classic", "index.html"), "utf8");
+            expect(html).toContain('"overviewHref":"../index.html"');
+            const summaries = await readOverview(output);
+            expect(summaries.find(({ pluginId }) => pluginId === "classic")?.href).toBe("classic/");
+            const awesome = summaries.find(({ pluginId }) => pluginId === "site");
+            expect(awesome?.stats.total).toBe(1);
+            expect(awesome?.remoteHref ?? awesome?.href).toBe(blocked ? undefined : "site/");
           }
           if (blocked) {
-            expect(result.stderr).toMatch(/EEXIST.*test-results/);
+            expect(result.stderr).toMatch(conflict === "site" ? /(?:ENOTDIR|EEXIST).*site/ : /EEXIST.*test-results/);
             expect(result.stdout).not.toContain("successfully generated");
           } else if (command === "awesome") {
             expect(result.stdout).toContain("successfully generated");
