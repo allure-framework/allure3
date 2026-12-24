@@ -63,6 +63,7 @@ vi.mock("node:process", async (importOriginal) => {
     exit: exitFn,
   };
 });
+vi.mock("../../src/commands/commons/cleanReportOutput.js", () => ({ cleanLiveOutput: vi.fn() }));
 vi.mock("node:fs/promises", async (importOriginal) => ({
   ...(await importOriginal()),
   realpath: vi.fn().mockResolvedValue("/cwd"),

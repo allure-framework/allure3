@@ -5,7 +5,7 @@ import process from "node:process";
 
 import { applyAllureCiEnv, readAllureCiEnv } from "@allurereport/ci";
 import { Logger } from "@allurereport/cli-commons";
-import { AllureReport, isFileNotFoundError, readConfig } from "@allurereport/core";
+import { AllureReport, readConfig } from "@allurereport/core";
 import { formatDuration, type TestPlan } from "@allurereport/core-api";
 import Awesome from "@allurereport/plugin-awesome";
 import { AllureTestOpsClient } from "@allurereport/service";
@@ -22,6 +22,7 @@ import { createChildAllureCliEnvironment, getActiveAllureCliCommand } from "../u
 import { parseRunCommand, resolveResultsPatterns } from "../utils/resultsPatterns.js";
 import { serverOptionsFromConfig } from "../utils/serverOptions.js";
 import { isQuiet } from "../utils/verbosity.js";
+import { cleanLiveOutput } from "./commons/cleanReportOutput.js";
 import { executeAllureRun, executeNestedAllureCommand } from "./commons/run.js";
 
 const missingRunCommandUsageError = () =>
@@ -70,11 +71,11 @@ export class RunCommand extends Command {
   });
 
   output = Option.String("--output,-o", {
-    description: "The output file name, allure.csv by default. Accepts absolute paths (default: ./allure-report)",
+    description: "Report directory to clear before running tests. Ignored in dump mode (default: ./allure-report)",
   });
 
   open = Option.Boolean("--open", {
-    description: "Open the report in the default browser after generation (default: false)",
+    description: "Open the report in the default browser after generation. Ignored in dump mode (default: false)",
   });
 
   port = Option.String("--port", {
@@ -164,7 +165,7 @@ export class RunCommand extends Command {
     return this.ignoreLogs ? "inherit" : "pipe";
   }
 
-  private async fetchMutedTests() {
+  private async fetchMutedTests(useCiEnv: boolean) {
     let testPlanPath: string | undefined;
     let mutedPlanDirectory: string | undefined;
 
@@ -179,10 +180,7 @@ export class RunCommand extends Command {
       }
     };
 
-    const skipEnabled =
-      this.skipMutedTests ?? (readAllureCiEnv().ALLURE_SKIP_MUTED_TESTS ?? env.ALLURE_SKIP_MUTED_TESTS) === "true";
-
-    if (skipEnabled && env.ALLURE_TESTPLAN_PATH === undefined) {
+    if (useCiEnv) {
       try {
         applyAllureCiEnv();
         const accessToken = env.ALLURE_TOKEN;
@@ -271,13 +269,19 @@ export class RunCommand extends Command {
     const resolvedEnvironment = resolveCommandEnvironment(config, environmentOptions);
     const withQualityGate = !!config.qualityGate && config.qualityGate.enabled !== false;
 
-    try {
-      await rm(config.output, { recursive: true });
-    } catch (e) {
-      if (!isFileNotFoundError(e)) {
-        runLogger.error(`Could not clean output directory: ${e instanceof Error ? e.message : String(e)}`);
-      }
+    const ciEnv = readAllureCiEnv();
+    const skipEnabled =
+      this.skipMutedTests ?? (ciEnv.ALLURE_SKIP_MUTED_TESTS ?? env.ALLURE_SKIP_MUTED_TESTS) === "true";
+    const useCiEnv = skipEnabled && env.ALLURE_TESTPLAN_PATH === undefined;
+
+    // Dump mode does not generate a site. Leave any existing report in place.
+    if (!config.dump) {
+      await cleanLiveOutput(cwd, config, resultsPatterns, {
+        ALLURE_TESTPLAN_PATH: useCiEnv ? ciEnv.ALLURE_TESTPLAN_PATH : env.ALLURE_TESTPLAN_PATH,
+        ALLURE_RESULTS_DIR: (useCiEnv ? ciEnv.ALLURE_RESULTS_DIR : undefined) ?? env.ALLURE_RESULTS_DIR,
+      });
     }
+
     const allureReport = new AllureReport({
       ...config,
       environment: resolvedEnvironment?.id,
@@ -299,7 +303,7 @@ export class RunCommand extends Command {
       ],
     });
     const environmentVariables = createChildAllureCliEnvironment("run");
-    const { testPlanPath, cleanupMutedPlan } = await this.fetchMutedTests();
+    const { testPlanPath, cleanupMutedPlan } = await this.fetchMutedTests(useCiEnv);
     if (testPlanPath) {
       environmentVariables.ALLURE_TESTPLAN_PATH = testPlanPath;
     }
@@ -328,7 +332,7 @@ export class RunCommand extends Command {
 
     runLogger.info(`Completed with exit code ${finalExitCode} after ${formatDuration(Date.now() - before)}`);
 
-    if (config.open) {
+    if (config.open && !config.dump) {
       await serve({
         ...serverOptionsFromConfig(config),
         servePath: config.output,

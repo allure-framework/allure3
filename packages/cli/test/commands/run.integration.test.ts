@@ -1,5 +1,5 @@
 import { type ExecFileException, type ExecFileOptionsWithStringEncoding, execFile, spawn } from "node:child_process";
-import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import process from "node:process";
@@ -178,6 +178,217 @@ describe("run command integration", () => {
   afterAll(async () => {
     await rm(tempDir, { recursive: true, force: true });
   });
+
+  it.each([
+    ["run", "report", "report/allure-results", ""],
+    ["run", ".report", ".report/allure-results", ""],
+    ["watch", "report", "report/.ci/allure-results", ""],
+    ["run", "report", "report/a/b/c/d/e/f/allure-results", ""],
+    ["run", "allure-results/site", "allure-results", ""],
+    ["run", "report", "report/allure-results", "report\\allure-results"],
+    ["run", "report", "report/allure-results", "[r]eport/allure-results"],
+    ["watch", "report", "report/allure-results", "report/*"],
+  ])(
+    "protects results before %s starts with output %s, input %s and pattern '%s'",
+    async (command, output, source, pattern) => {
+      const cwd = await mkdtemp(join(tempDir, "overlap-"));
+      const results = join(cwd, source);
+      const input = join(results, "one-result.json");
+      const started = join(cwd, "started");
+
+      await mkdir(results, { recursive: true });
+      await writeFile(input, '{"name":"one","status":"passed"}');
+      const args =
+        command === "run"
+          ? [
+              ...(pattern ? ["--results-dir", pattern] : []),
+              "--",
+              process.execPath,
+              "-e",
+              "require('node:fs').writeFileSync('started', '')",
+            ]
+          : ["--host", "127.0.0.1", ...(pattern ? [pattern] : [])];
+      const result = await runCommandWithExitCode(process.execPath, [cliPath, command, "--output", output, ...args], {
+        cwd,
+        timeout: 15_000,
+        killSignal: "SIGKILL",
+      });
+
+      await attachCommandOutput(command, result);
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr + result.stdout).toContain("a results directory");
+      expect(await readFile(input, "utf8")).toBe('{"name":"one","status":"passed"}');
+      if (command === "run") {
+        expect(await pathExists(started)).toBe(false);
+      } else {
+        expect(result.stdout).not.toContain("Press Ctrl+C to exit");
+      }
+    },
+    25_000,
+  );
+
+  it("protects an explicit results directory reached through a symlink", async () => {
+    const cwd = await mkdtemp(join(tempDir, "linked-results-"));
+    const results = join(cwd, "report", "results");
+    const alias = join(cwd, "alias");
+
+    await mkdir(results, { recursive: true });
+    await symlink(results, alias, process.platform === "win32" ? "junction" : "dir");
+    const result = await runCommandWithExitCode(
+      process.execPath,
+      [cliPath, "run", "--output", "report", "--results-dir", alias, "--", process.execPath, "-e", "process.exit(0)"],
+      { cwd, timeout: 15_000 },
+    );
+
+    await attachCommandOutput("run with a symlink", result);
+    expect(result.exitCode).toBe(1);
+    expect(result.stdout + result.stderr).toContain("a results directory");
+    expect(await pathExists(alias)).toBe(true);
+  });
+
+  it.each(["host", "CI"])("protects the %s test plan relative to the child working directory", async (source) => {
+    const cwd = await mkdtemp(join(tempDir, "test-plan-"));
+    const plan = join(cwd, "report", "plan.json");
+    const vars = { ALLURE_TESTPLAN_PATH: "../report/plan.json", ALLURE_SKIP_MUTED_TESTS: "true" };
+    const env = source === "host" ? vars : { ALLURE_CI_ENV: Buffer.from(JSON.stringify(vars)).toString("base64") };
+
+    await mkdir(join(cwd, "child"));
+    await mkdir(join(cwd, "report"));
+    await writeFile(plan, "{}");
+    const result = await runCommandWithExitCode(
+      process.execPath,
+      [cliPath, "run", "--cwd", "child", "--output", "report", "--", process.execPath, "-e", "process.exit(0)"],
+      { cwd, env, timeout: 15_000 },
+    );
+    await attachCommandOutput("run with a test plan", result);
+    expect(result.exitCode).toBe(1);
+    expect(result.stdout + result.stderr).toContain("an input file");
+    expect(await readFile(plan, "utf8")).toBe("{}");
+  });
+
+  it.skipIf(process.platform === "win32")("protects a watch archive when .. follows a symlink", async () => {
+    const cwd = await mkdtemp(join(tempDir, "watch-archive-"));
+    const archive = join(cwd, "report", "snapshot.zip");
+    await mkdir(join(cwd, "report", "deep"), { recursive: true });
+    await symlink(join(cwd, "report", "deep"), join(cwd, "link"));
+    await writeFile(archive, "previous");
+    await writeJson(join(cwd, "allurerc.json"), { dump: "link/../snapshot" });
+    const result = await runCommandWithExitCode(
+      process.execPath,
+      [cliPath, "watch", "--host", "127.0.0.1", "--output", "report"],
+      { cwd, timeout: 15_000 },
+    );
+    await attachCommandOutput("watch with a dump", result);
+    expect(result.exitCode).toBe(1);
+    expect(result.stdout + result.stderr).toContain("an input file");
+    expect(await readFile(archive, "utf8")).toBe("previous");
+  });
+
+  it.skipIf(process.platform === "win32")("keeps the target of an automatically discovered config", async () => {
+    const cwd = await mkdtemp(join(tempDir, "auto-config-"));
+    const config = join(cwd, "report", "settings.json");
+    await mkdir(join(cwd, "report"));
+    await writeFile(config, "{}");
+    await symlink(config, join(cwd, "allurerc.json"));
+    const result = await runCommandWithExitCode(
+      process.execPath,
+      [cliPath, "run", "--output", "report", "--", process.execPath, "-e", "process.exit(0)"],
+      { cwd, timeout: 15_000 },
+    );
+    await attachCommandOutput("run with an automatic config", result);
+    expect(result.exitCode).toBe(1);
+    expect(result.stdout + result.stderr).toContain("an input file");
+    expect(await readFile(config, "utf8")).toBe("{}");
+  });
+
+  it("replaces a dangling output link and refreshes the known issues export on a second run", async () => {
+    const cwd = await mkdtemp(join(tempDir, "refresh-output-"));
+    const report = join(cwd, "report");
+    const issues = join(report, "known.json");
+    await symlink(join(cwd, "missing"), report, process.platform === "win32" ? "junction" : "dir");
+
+    for (const attempt of [1, 2]) {
+      const result = await runCommandWithExitCode(
+        process.execPath,
+        [
+          cliPath,
+          "run",
+          "--output",
+          "report",
+          "--known-issues",
+          issues,
+          "--",
+          process.execPath,
+          "-e",
+          "process.exit(0)",
+        ],
+        { cwd, timeout: 15_000 },
+      );
+      await attachCommandOutput(`run ${attempt}`, result);
+      expect(result.exitCode).toBe(0);
+      expect(await pathExists(join(report, "index.html"))).toBe(true);
+      expect(JSON.parse(await readFile(issues, "utf8"))).toEqual({ resolutionIssues: [] });
+      if (attempt === 1) await writeFile(issues, "previous");
+    }
+  });
+
+  it("keeps the previous report when run writes a dump into its directory", async () => {
+    const cwd = await mkdtemp(join(tempDir, "dump-output-"));
+    const output = join(cwd, "report");
+    const index = join(output, "index.html");
+
+    await mkdir(output);
+    await writeFile(index, "previous report");
+    const result = await runCommandWithExitCode(
+      process.execPath,
+      [
+        cliPath,
+        "run",
+        "--output",
+        output,
+        "--dump",
+        join(output, "snapshot"),
+        "--",
+        process.execPath,
+        "-e",
+        "process.exit(0)",
+      ],
+      { cwd, timeout: 15_000 },
+    );
+
+    await attachCommandOutput("run --dump", result);
+    expect(result.exitCode).toBe(0);
+    expect(await readFile(index, "utf8")).toBe("previous report");
+    expect(new AdmZip(join(output, "snapshot.zip")).getEntry("test-results.json")).not.toBeNull();
+  });
+
+  it("keeps the previous report when generate --clean writes a dump and replaces it when restoring the dump", async () => {
+    const cwd = await mkdtemp(join(tempDir, "generate-dump-"));
+    const config = join(cwd, "allurerc.json");
+    const output = join(cwd, "report");
+    const index = join(output, "index.html");
+    const marker = join(output, "old.txt");
+    const results = join(cwd, "results");
+    const generate = [cliPath, "generate", "--output", output, "--clean"];
+
+    await mkdir(results);
+    await writeFile(join(results, "simple-result.json"), await readFile(simpleResultFixture));
+    await mkdir(output);
+    await writeFile(index, "previous report");
+    await writeFile(marker, "old asset");
+    await writeJson(config, { dump: "snapshot" });
+
+    const saved = await runCommand(process.execPath, [...generate, results], { cwd, timeout: 15_000 });
+    expect(await readFile(index, "utf8")).toBe("previous report");
+    expect(await readFile(marker, "utf8")).toBe("old asset");
+    expect(saved.stderr).toContain("Ignoring --clean");
+
+    await writeJson(config, {});
+    await runCommand(process.execPath, [...generate, "--dump", "snapshot.zip"], { cwd, timeout: 15_000 });
+    await expect(stat(marker)).rejects.toMatchObject({ code: "ENOENT" });
+    expect((await stat(index)).size).toBeGreaterThan(0);
+    expect(JSON.parse(await readFile(join(output, "summary.json"), "utf8")).stats.passed).toBe(1);
+  }, 35_000);
 
   it("persists a global error when SIGINT interrupts allure run", async () => {
     const fixtureDir = join(tempDir, "sigint-global-error");

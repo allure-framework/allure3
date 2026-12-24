@@ -478,7 +478,9 @@ export const readConfig = async (
   }
 
   const fullConfig = await resolveConfig(config, { ...override, cwd });
-
+  if (cfg) {
+    fullConfig.configPath = cfg;
+  }
   return fullConfig;
 };
 

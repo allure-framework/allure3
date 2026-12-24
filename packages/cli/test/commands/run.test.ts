@@ -92,6 +92,7 @@ vi.mock("node:process", async (importOriginal) => ({
   ...(await importOriginal()),
   exit: (...args: unknown[]) => exitMock(...args),
 }));
+vi.mock("../../src/commands/commons/cleanReportOutput.js", () => ({ cleanLiveOutput: vi.fn() }));
 vi.mock("node:fs/promises", async (importOriginal) => ({
   ...(await importOriginal()),
   realpath: vi.fn().mockResolvedValue("/cwd"),
@@ -530,7 +531,7 @@ describe("run command", () => {
     supervisorExitCodeMock.mockResolvedValueOnce(0);
     (readConfig as Mock).mockResolvedValueOnce({
       output: "./allure-report",
-      open: false,
+      open: true,
       dump: "./snapshots/stage_1",
       plugins: [],
     });
@@ -542,6 +543,7 @@ describe("run command", () => {
         dump: "./snapshots/stage_1",
       }),
     );
+    expect(serve).not.toHaveBeenCalled();
     expect(exitCode).toEqual(0);
   });
 

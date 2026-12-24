@@ -1,11 +1,11 @@
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { epic, feature, label, story } from "allure-js-commons";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 
-import { findFilesByGlobs } from "../../src/utils/fileSystem.js";
+import { findDirectoriesByGlobs, findFilesByGlobs } from "../../src/utils/fileSystem.js";
 
 let tmp: string;
 
@@ -37,3 +37,14 @@ describe("findFilesByGlobs", () => {
     expect(files).toEqual([join(tmp, "report", "input.log")]);
   });
 });
+
+it.skipIf(process.platform === "win32")(
+  "only protects links to directories when matching results for cleanup",
+  async () => {
+    await symlink(join(tmp, "report"), join(tmp, "link-dir"), "dir");
+    await symlink(join(tmp, "report", "input.log"), join(tmp, "link-file"), "file");
+
+    const dirs = await findDirectoriesByGlobs(tmp, ["link-*"], { includeSymlinks: true });
+    expect(dirs).toEqual([join(tmp, "link-dir")]);
+  },
+);
