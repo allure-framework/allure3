@@ -6,12 +6,11 @@ import {
   type CategoryRule,
   type TestFixtureResult,
   type TestStepResult,
-  type TestResult,
   isStep,
   redactParameters,
 } from "@allurereport/core-api";
 
-import type { ReportFixtureResult, ReportTestStepResult } from "../report.js";
+import type { ReportFixtureResult, ReportRetry, ReportTestStepResult } from "../report.js";
 import type { ResultFile } from "../resultFile.js";
 import type { AllureStore } from "../store.js";
 
@@ -57,30 +56,13 @@ export const convertTestStepResult = (tsr: TestStepResult): ReportTestStepResult
   return tsr;
 };
 
-// Avoid redacting the same retry multiple times.
-export const createRetryConverter = () => {
-  const converted = new Map<TestResult, TestResult>();
-
-  const convert = (retry: TestResult): TestResult => {
-    const cached = converted.get(retry);
-    if (cached) {
-      return cached;
-    }
-
-    const result = {
-      ...retry,
-      parameters: redactParameters(retry.parameters),
-      steps: (retry.steps ?? []).map(convertTestStepResult),
-    };
-    converted.set(retry, result);
-    if (retry.retries) {
-      result.retries = retry.retries.map(convert);
-    }
-    return result;
-  };
-
-  return convert;
-};
+export const convertRetry = ({ id, status, stop, duration, error }: ReportRetry): ReportRetry => ({
+  id,
+  status,
+  stop,
+  duration,
+  error,
+});
 
 const collectStepMessages = (steps: TestStepResult[] | undefined, messages = new Set<string>()) => {
   for (const step of steps ?? []) {

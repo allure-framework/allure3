@@ -2,6 +2,7 @@ export type {
   ReportFixtureResult,
   ReportRecursiveTree,
   ReportOptions,
+  ReportRetry,
   ReportStatus,
   ReportTestResult,
   ReportTestStepResult,

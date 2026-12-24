@@ -6,14 +6,13 @@ import type {
   DefaultTestStepResult,
   HistoryDataPoint,
   TestFixtureResult,
-  TestResult,
 } from "@allurereport/core-api";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import type { ResultFile } from "../src/resultFile.js";
 import {
   convertFixtureResult,
-  createRetryConverter,
+  convertRetry,
   generateAttachmentsFiles,
   categoryMatch,
   generateHistoryDataPoints,
@@ -114,36 +113,20 @@ describe("report writing", () => {
 });
 
 describe("report retry projection", () => {
-  it("redacts nested steps and retries without changing the store or reusing data across updates", () => {
-    const token = { name: "token", value: "secret", hidden: false, masked: true, excluded: false };
-    const hidden = { name: "internal", value: "private", hidden: true, masked: false, excluded: false };
-    const child: DefaultTestStepResult = {
-      type: "step",
-      name: "child",
-      status: "passed",
-      parameters: [token, hidden],
-      steps: [],
-    };
+  it("keeps the attempt link, timing and error details without embedding the full result", () => {
+    const error = { message: "Mismatch", trace: "stack", expected: "a", actual: "b" };
     const retry = {
       id: "retry",
-      name: "Login",
-      status: "failed",
-      parameters: [token, hidden],
-      steps: [{ ...child, name: "parent", steps: [child] }],
-    } as TestResult;
-    const original = structuredClone(retry);
-    const convert = createRetryConverter();
-    const result = convert(retry);
-    const parameters = [{ ...token, value: "<masked>" }];
+      status: "failed" as const,
+      stop: 42,
+      duration: 0,
+      error,
+      parameters: [{ name: "token", value: "secret", masked: true }],
+      steps: [],
+      retries: [],
+    };
 
-    expect(result.parameters).toEqual(parameters);
-    expect(result.steps).toEqual([{ ...child, name: "parent", parameters, steps: [{ ...child, parameters }] }]);
-    expect(convert({ ...retry, id: "other", retries: [retry] }).retries?.[0]).toBe(result);
-    expect(retry).toEqual(original);
-
-    token.masked = false;
-    expect(createRetryConverter()(retry).parameters).toEqual([token]);
-    expect(result.parameters).toEqual(parameters);
+    expect(convertRetry(retry)).toEqual({ id: "retry", status: "failed", stop: 42, duration: 0, error });
   });
 });
 

@@ -70,7 +70,7 @@ import {
 } from "@allurereport/plugin-api";
 import {
   convertFixtureResult,
-  createRetryConverter,
+  convertRetry,
   mapConcurrently,
   writeConcurrently,
 } from "@allurereport/plugin-api/internal/report";
@@ -174,7 +174,6 @@ export const generateTestResults = async (
     resolutionEvaluatedAt?: number;
   },
 ) => {
-  const convertRetry = createRetryConverter();
   let convertedTrs: ReportTestResult[] = [];
   const related = options.related ?? (await store.relatedByTestResultIds(trs.map(({ id }) => id)));
   const resolutionIssuesByTrId = related.resolutionIssuesByTrId;

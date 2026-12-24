@@ -3,7 +3,7 @@ import { hasErrorDiff } from "@allurereport/web-commons";
 import { ArrowButton, IconButton, Text, TreeItemIcon, allureIcons } from "@allurereport/web-components/core";
 import type { FunctionalComponent } from "preact";
 import { useState } from "preact/hooks";
-import type { ReportTestResult } from "types";
+import type { ReportRetry } from "types";
 
 import { TrError } from "@/components/TestResult/TrError";
 import { useI18n } from "@/stores/locale";
@@ -13,7 +13,7 @@ import { timestampToDate } from "@/utils/time";
 import * as styles from "@/components/TestResult/TrRetriesView/styles.scss";
 
 export type TrRetriesItemProps = {
-  testResultItem: ReportTestResult;
+  testResultItem: ReportRetry;
   attempt: number;
   totalAttempts: number;
 };
@@ -84,7 +84,7 @@ export const TrRetriesItem: FunctionalComponent<TrRetriesItemProps> = ({ testRes
   );
 };
 
-const getErrorPreview = (error: ReportTestResult["error"], diffPreview: string) => {
+const getErrorPreview = (error: ReportRetry["error"], diffPreview: string) => {
   const message = error?.message?.trim();
   if (message) return message;
 

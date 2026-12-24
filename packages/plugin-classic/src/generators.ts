@@ -36,11 +36,7 @@ import {
   createTreeByLabels,
   processTree,
 } from "@allurereport/plugin-api";
-import {
-  convertFixtureResult,
-  createRetryConverter,
-  writeConcurrently,
-} from "@allurereport/plugin-api/internal/report";
+import { convertFixtureResult, convertRetry, writeConcurrently } from "@allurereport/plugin-api/internal/report";
 import {
   copyReportStaticAssets,
   getReportStaticAsset,
@@ -145,7 +141,6 @@ export const generateTestResults = async (
 
   await generateTimeline(writer, allTr, { ...options.timeline, fixturesByTrId: related.fixturesByTrId });
 
-  const convertRetry = createRetryConverter();
   let convertedTrs: ReportTestResult[] = [];
 
   for (const tr of allTr) {
