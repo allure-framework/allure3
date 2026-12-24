@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { TrRetriesItem } from "@/components/TestResult/TrRetriesView/TrRetriesItem";
 
-import type { ReportTestResult } from "../../../types";
+import type { ReportRetry } from "../../../types";
 
 vi.mock("@allurereport/web-components/core", () => ({
   ArrowButton: () => <button data-testid="test-result-retries-item-arrow-button" type="button" />,
@@ -47,32 +47,11 @@ vi.mock("@/utils/time", () => ({
   timestampToDate: (value: number) => `date:${value}`,
 }));
 
-const makeRetry = (overrides: Partial<ReportTestResult> = {}): ReportTestResult =>
-  ({
-    id: "retry-id",
-    name: "retry",
-    status: "failed",
-    fullName: "retry.fullName",
-    flaky: false,
-    muted: false,
-    known: false,
-    isRetry: true,
-    labels: [],
-    groupedLabels: {},
-    parameters: [],
-    links: [],
-    steps: [],
-    error: undefined,
-    environment: "default",
-    setup: [],
-    teardown: [],
-    history: [],
-    retries: [],
-    breadcrumbs: [],
-    titlePath: [],
-    attachments: [],
-    ...overrides,
-  }) as ReportTestResult;
+const makeRetry = (overrides: Partial<ReportRetry> = {}): ReportRetry => ({
+  id: "retry-id",
+  status: "failed",
+  ...overrides,
+});
 
 beforeEach(() => {
   vi.clearAllMocks();

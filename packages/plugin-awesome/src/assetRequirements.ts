@@ -34,7 +34,7 @@ export const collectViewerAssetFeatures = (
     test.attachments?.forEach((item) => collectAttachment(item.link));
     test.setup.forEach(collectBody);
     test.teardown.forEach(collectBody);
-    test.retries?.forEach(collectBody);
+    test.retries?.forEach((retry) => collectError(retry.error));
     test.history.forEach((item) => collectError(item.error));
   }
   // The complete attachment inventory conservatively covers links outside the filtered test tree.

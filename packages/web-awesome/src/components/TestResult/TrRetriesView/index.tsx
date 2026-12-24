@@ -18,7 +18,7 @@ export const TrRetriesView: FunctionalComponent<{
       {retries.length ? (
         retries.map((item, key) => (
           <TrRetriesItem
-            testResultItem={item as unknown as ReportTestResult}
+            testResultItem={item}
             key={key}
             attempt={retries.length - key}
             totalAttempts={retries.length}

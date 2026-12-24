@@ -12,6 +12,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import type { ResultFile } from "../src/resultFile.js";
 import {
   convertFixtureResult,
+  convertRetry,
   generateAttachmentsFiles,
   categoryMatch,
   generateHistoryDataPoints,
@@ -108,6 +109,24 @@ describe("report writing", () => {
     } finally {
       release();
     }
+  });
+});
+
+describe("report retry projection", () => {
+  it("keeps the attempt link, timing and error details without embedding the full result", () => {
+    const error = { message: "Mismatch", trace: "stack", expected: "a", actual: "b" };
+    const retry = {
+      id: "retry",
+      status: "failed" as const,
+      stop: 42,
+      duration: 0,
+      error,
+      parameters: [{ name: "token", value: "secret", masked: true }],
+      steps: [],
+      retries: [],
+    };
+
+    expect(convertRetry(retry)).toEqual({ id: "retry", status: "failed", stop: 42, duration: 0, error });
   });
 });
 

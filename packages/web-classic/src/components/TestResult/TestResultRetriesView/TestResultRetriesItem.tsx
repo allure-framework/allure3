@@ -1,7 +1,8 @@
-import { type TestResult, formatDuration } from "@allurereport/core-api";
+import { formatDuration } from "@allurereport/core-api";
 import { IconButton, Text, allureIcons } from "@allurereport/web-components";
 import { type FunctionalComponent } from "preact";
 import { useState } from "preact/hooks";
+import type { ReportRetry } from "types";
 
 import { ArrowButton } from "@/components/ArrowButton";
 import { TestResultError } from "@/components/TestResult/TestResultError";
@@ -13,7 +14,7 @@ import { timestampToDate } from "@/utils/time";
 import * as styles from "@/components/TestResult/TestResultRetriesView/styles.scss";
 
 export type TrRetriesItemProps = {
-  testResultItem: TestResult;
+  testResultItem: ReportRetry;
   attempt: number;
   totalAttempts: number;
 };

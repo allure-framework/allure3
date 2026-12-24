@@ -106,16 +106,26 @@ export interface ReportCategory {
   flaky?: boolean;
 }
 
+/** Full details are available by id when the attempt is included in the report. */
+export type ReportRetry = Pick<TestResult, "id" | "status" | "stop" | "duration" | "error">;
+
 export type ReportTestResult = Omit<
   TestResult,
-  "runSelector" | "sourceMetadata" | "expectedResult" | "precondition" | "steps" | "categories" | "environment"
+  | "runSelector"
+  | "sourceMetadata"
+  | "expectedResult"
+  | "precondition"
+  | "steps"
+  | "categories"
+  | "environment"
+  | "retries"
 > & {
   isRetry: boolean;
   setup: ReportFixtureResult[];
   teardown: ReportFixtureResult[];
   steps: ReportTestStepResult[];
   history: HistoryTestResult[];
-  retries?: TestResult[];
+  retries?: ReportRetry[];
   retriesCount?: number;
   retriesStatusChange?: boolean;
   groupedLabels: Record<string, string[]>;

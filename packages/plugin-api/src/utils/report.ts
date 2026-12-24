@@ -10,7 +10,7 @@ import {
   redactParameters,
 } from "@allurereport/core-api";
 
-import type { ReportFixtureResult, ReportTestStepResult } from "../report.js";
+import type { ReportFixtureResult, ReportRetry, ReportTestStepResult } from "../report.js";
 import type { ResultFile } from "../resultFile.js";
 import type { AllureStore } from "../store.js";
 
@@ -55,6 +55,14 @@ export const convertTestStepResult = (tsr: TestStepResult): ReportTestStepResult
 
   return tsr;
 };
+
+export const convertRetry = ({ id, status, stop, duration, error }: ReportRetry): ReportRetry => ({
+  id,
+  status,
+  stop,
+  duration,
+  error,
+});
 
 const collectStepMessages = (steps: TestStepResult[] | undefined, messages = new Set<string>()) => {
   for (const step of steps ?? []) {
