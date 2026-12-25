@@ -39,7 +39,7 @@
     "@allurereport/web-commons": "workspace:*",
     "d3-shape": "^3.2.1",
     "handlebars": "^4.7.10",
-    "markdown-it": "^15.0.3"
+    "markdown-it": "^15.2.0"
   },
   "devDependencies": {
     "@allurereport/common-config": "workspace:*",
