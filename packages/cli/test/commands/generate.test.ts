@@ -221,6 +221,52 @@ describe("generate command", () => {
     expect(serve).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { exitCode: 0, expected: 0 },
+    { exitCode: 1, expected: 2 },
+  ])("should map only a failed gate to exit code 2 when opted in: $exitCode", async ({ exitCode, expected }) => {
+    (readConfig as Mock).mockResolvedValue({ open: false });
+    (generate as Mock).mockResolvedValue({ exitCode });
+
+    const code = await run(GenerateCommand, ["generate", "--distinct-quality-gate-exit-code", "foo"]);
+
+    expect(code).toBe(expected);
+    expect(generate).toHaveBeenCalledWith(expect.objectContaining({ resultsDir: ["foo"] }));
+    expect(serve).not.toHaveBeenCalled();
+  });
+
+  it("should not remap report generation errors when opted in", async () => {
+    (readConfig as Mock).mockResolvedValue({ open: false });
+    (generate as Mock).mockRejectedValue(new Error("Generate failed"));
+
+    const code = await run(GenerateCommand, ["generate", "--distinct-quality-gate-exit-code", "foo"]);
+
+    expect(code).toBe(1);
+    expect(serve).not.toHaveBeenCalled();
+  });
+
+  it("should not remap a serving error even when the quality gate failed", async () => {
+    (readConfig as Mock).mockResolvedValue({ output: "foo", open: true });
+    (generate as Mock).mockResolvedValue({ exitCode: 1 });
+    (serve as Mock).mockRejectedValue(new Error("Serve failed"));
+
+    const code = await run(GenerateCommand, ["generate", "--open", "--distinct-quality-gate-exit-code", "bar"]);
+
+    expect(code).toBe(1);
+    expect(serve).toHaveBeenCalled();
+  });
+
+  it("should serve the completed report before returning exit code 2", async () => {
+    (readConfig as Mock).mockResolvedValue({ output: "foo", open: true });
+    (generate as Mock).mockResolvedValue({ exitCode: 1 });
+    (serve as Mock).mockResolvedValue(undefined);
+
+    const code = await run(GenerateCommand, ["generate", "--open", "--distinct-quality-gate-exit-code", "bar"]);
+
+    expect(code).toBe(2);
+    expect(serve).toHaveBeenCalled();
+  });
+
   it("should call serve when open flag is true", async () => {
     (readConfig as Mock).mockResolvedValue({ output: "foo", open: true });
     (generate as Mock).mockResolvedValue({ exitCode: 0 });

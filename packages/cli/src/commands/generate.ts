@@ -14,7 +14,8 @@ export class GenerateCommand extends Command {
     description: "Generates the report in the specified directory.",
     details:
       "This command generates a report from the provided Allure Results directories. " +
-      "When a quality gate is configured, the command validates the loaded results and finishes writing the report or dump before returning its status.",
+      "When a quality gate is configured, the command validates the loaded results and finishes writing the report or dump before returning its status. " +
+      "Use --distinct-quality-gate-exit-code to distinguish a failed gate (2) from an unsuccessful generation (1).",
     examples: [
       [
         "generate ./allure-results --open --host 0.0.0.0",
@@ -69,6 +70,11 @@ export class GenerateCommand extends Command {
       "Path or pattern that matches one or more archives created by `allure run --dump ...`. " +
       "Allure loads the matched archives before generating the report. " +
       "This option can be specified multiple times.",
+  });
+
+  distinctQualityGateExitCode = Option.Boolean("--distinct-quality-gate-exit-code", {
+    description:
+      "Return exit code 2 instead of 1 when report or dump generation succeeds but a configured quality gate fails",
   });
 
   clean = Option.Boolean("--clean", {
@@ -143,6 +149,8 @@ export class GenerateCommand extends Command {
       });
     }
 
-    return result.exitCode;
+    // The generate helper returns a gate status only after successful finalization.
+    // Operational failures exit or throw before reaching this mapping.
+    return this.distinctQualityGateExitCode && result.exitCode === 1 ? 2 : result.exitCode;
   }
 }
