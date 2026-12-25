@@ -1,6 +1,7 @@
 import { type CiDescriptor, CiType } from "@allurereport/core-api";
 
 import { resolveRepositoryFromGitUrl } from "../helpers/gitProvider.js";
+import { pipelineInstance, pipelinePart, pipelineScope } from "../helpers/pipelineIdentity.js";
 import { getEnv, getReponameFromRepoUrl } from "../utils.js";
 
 const getRepository = () => {
@@ -65,6 +66,13 @@ export const jenkins: CiDescriptor = {
 
   get jobName(): string {
     return getEnv("JOB_BASE_NAME");
+  },
+
+  get pipelineIdentity() {
+    return {
+      uid: pipelineScope(this.type, pipelineInstance(getEnv("JENKINS_URL")), getEnv("JOB_NAME")),
+      runUid: pipelinePart(getEnv("BUILD_NUMBER")),
+    };
   },
 
   get jobRunUid(): string {

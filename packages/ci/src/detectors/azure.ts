@@ -1,6 +1,7 @@
 import { type CiDescriptor, CiType, GitProvider } from "@allurereport/core-api";
 
 import { resolveRepositoryFromGitUrl } from "../helpers/gitProvider.js";
+import { pipelineInstance, pipelinePart, pipelineScope } from "../helpers/pipelineIdentity.js";
 import { getEnv } from "../utils.js";
 
 const REF_PREFIX = "refs/";
@@ -110,6 +111,22 @@ export const azure: CiDescriptor = {
     }
 
     return getEnv("BUILD_DEFINITIONNAME");
+  },
+
+  get pipelineIdentity() {
+    const releaseDefinition = getEnv("RELEASE_DEFINITIONID");
+    const release = isClassicRelease() || !!releaseDefinition;
+
+    return {
+      uid: pipelineScope(
+        this.type,
+        pipelineInstance(getEnv("SYSTEM_COLLECTIONURI")),
+        getProjectID(),
+        release ? "release" : "build",
+        release ? releaseDefinition : getDefinitionID(),
+      ),
+      runUid: pipelinePart(release ? getEnv("RELEASE_RELEASEID") : getBuildID()),
+    };
   },
 
   get pipelineRunName() {

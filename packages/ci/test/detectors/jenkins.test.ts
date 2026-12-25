@@ -25,6 +25,54 @@ const mockEnv = (env: Record<string, string>) => {
 };
 
 describe("jenkins", () => {
+  describe("pipelineIdentity", () => {
+    const env = { JENKINS_URL: "https://ci.example.com/jenkins/", JOB_NAME: "team/repo", BUILD_NUMBER: "42" };
+
+    it("identifies siblings but separates executions", () => {
+      mockEnv({ ...env, STAGE_NAME: "parallel-linux" });
+      const first = jenkins.pipelineIdentity;
+      mockEnv({ ...env, STAGE_NAME: "parallel-windows" });
+      const sibling = jenkins.pipelineIdentity;
+      mockEnv({ ...env, BUILD_NUMBER: "43" });
+      const next = jenkins.pipelineIdentity;
+
+      expect(sibling).toEqual(first);
+      expect(first).toMatchObject({ uid: "jenkins:https%3A%2F%2Fci.example.com%2Fjenkins:team%2Frepo", runUid: "42" });
+      expect(next?.uid).toBe(first?.uid);
+      expect(next?.runUid).toBeDefined();
+      expect(next?.runUid).not.toBe(first?.runUid);
+    });
+
+    it("excludes credentials, query and fragment from the pipeline UID", () => {
+      mockEnv({ ...env, JENKINS_URL: "https://user:secret@ci.example.com/jenkins///?token=private#fragment" });
+      const uid = jenkins.pipelineIdentity?.uid;
+      mockEnv(env);
+
+      expect(uid).toBe("jenkins:https%3A%2F%2Fci.example.com%2Fjenkins:team%2Frepo");
+      expect(uid).toBe(jenkins.pipelineIdentity?.uid);
+    });
+
+    it.each([
+      ["JENKINS_URL", "https://other.example.com/jenkins"],
+      ["JOB_NAME", "other/repo"],
+    ])("isolates scopes by %s", (key, value) => {
+      mockEnv(env);
+      const first = jenkins.pipelineIdentity;
+      mockEnv({ ...env, [key]: value });
+      const other = jenkins.pipelineIdentity;
+
+      expect(other?.uid).toBeDefined();
+      expect(other?.uid).not.toBe(first?.uid);
+    });
+
+    it("does not guess a pipeline key from a job base name", () => {
+      mockEnv({ ...env, JOB_NAME: "", JOB_BASE_NAME: "repo" });
+      const identity = jenkins.pipelineIdentity;
+
+      expect(identity?.uid).toBeUndefined();
+    });
+  });
+
   describe("detected", () => {
     it("should be true when JENKINS_URL is set", () => {
       (getEnv as Mock).mockImplementation((key: string) => {
