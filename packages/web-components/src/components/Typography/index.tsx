@@ -1,5 +1,5 @@
 import { clsx } from "clsx";
-import type { FunctionalComponent, HTMLAttributes, JSX } from "preact";
+import { type FunctionalComponent, type HTMLAttributes, type JSX, createElement } from "preact";
 
 export type TextProps<Tag extends keyof JSX.IntrinsicElements = "span"> = (
   | {
@@ -21,7 +21,7 @@ export type TextProps<Tag extends keyof JSX.IntrinsicElements = "span"> = (
 
 export const Text = <Tag extends keyof JSX.IntrinsicElements = "span">({
   size = "m",
-  tag: ElementTag = "span" as any,
+  tag = "span" as Tag,
   type = "paragraph",
   bold = false,
   className,
@@ -29,20 +29,18 @@ export const Text = <Tag extends keyof JSX.IntrinsicElements = "span">({
   ...rest
 }: TextProps<Tag>) => {
   if (type === "paragraph") {
-    return (
-      // @ts-expect-error this is fine
-      <ElementTag {...rest} className={clsx(`paragraphs-text-${size}${bold ? "-bold" : ""}`, className)}>
-        {children}
-      </ElementTag>
+    return createElement<{ className: string }>(
+      tag,
+      { ...rest, className: clsx(`paragraphs-text-${size}${bold ? "-bold" : ""}`, className) },
+      children,
     );
   }
 
   if (type === "ui") {
-    return (
-      // @ts-expect-error this is fine
-      <ElementTag {...rest} className={clsx(`ui-text-${size}-ui${bold ? "-bold" : ""}`, className)}>
-        {children}
-      </ElementTag>
+    return createElement<{ className: string }>(
+      tag,
+      { ...rest, className: clsx(`ui-text-${size}-ui${bold ? "-bold" : ""}`, className) },
+      children,
     );
   }
 
@@ -62,7 +60,7 @@ export type CodeProps = {
 
 export const Code: FunctionalComponent<CodeProps> = ({
   size = "m",
-  tag: Tag = "span",
+  tag = "span",
   type = "paragraph",
   bold = false,
   className,
@@ -70,19 +68,18 @@ export const Code: FunctionalComponent<CodeProps> = ({
   ...rest
 }) => {
   if (type === "paragraph") {
-    return (
-      // @ts-expect-error this is fine
-      <Tag {...rest} className={clsx(`paragraphs-code-${size}${bold ? "-bold" : ""}`, className)}>
-        {children}
-      </Tag>
+    return createElement(
+      tag,
+      { ...rest, className: clsx(`paragraphs-code-${size}${bold ? "-bold" : ""}`, className) },
+      children,
     );
   }
 
   if (type === "ui") {
-    return (
-      <Tag {...rest} className={clsx(`ui-code-${size}-ui${bold ? "-bold" : ""}`, className)}>
-        {children}
-      </Tag>
+    return createElement(
+      tag,
+      { ...rest, className: clsx(`ui-code-${size}-ui${bold ? "-bold" : ""}`, className) },
+      children,
     );
   }
 
@@ -100,15 +97,10 @@ export type HeadingProps = {
 
 export const Heading: FunctionalComponent<HeadingProps> = ({
   size = "m",
-  tag: Tag = "span",
+  tag = "span",
   className,
   children,
   ...rest
 }) => {
-  return (
-    // @ts-expect-error this is fine
-    <Tag {...rest} className={clsx(`headings-head-${size}`, className)}>
-      {children}
-    </Tag>
-  );
+  return createElement(tag, { ...rest, className: clsx(`headings-head-${size}`, className) }, children);
 };
