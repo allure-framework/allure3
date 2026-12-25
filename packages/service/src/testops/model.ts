@@ -231,7 +231,6 @@ export type TestOpsClientParams = {
   baseUrl: string;
   projectId: string;
   accessToken: string;
-  limit?: number;
   uploadRateLimit?: UploadRateLimit | false;
 };
 
@@ -290,6 +289,8 @@ export type TestOpsLaunch = {
 };
 
 export type TestOpsLaunchStatus = "passed" | "cancelled" | "unknown" | "failed";
+
+export type UploadProgress = (percent: number, total: number) => void;
 
 export type TestOpsNamedEnv = {
   id: number;

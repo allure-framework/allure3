@@ -1,3 +1,6 @@
+import { Readable } from "node:stream";
+
+import { isLocalCiDescriptor } from "@allurereport/ci";
 import { createProgressLogger, type Logger } from "@allurereport/cli-commons";
 import type {
   AllureQualityGateResult,
@@ -8,7 +11,8 @@ import type {
   TestError,
   TestStatus,
 } from "@allurereport/core-api";
-import { uniqBy } from "lodash-es";
+import { chunk, uniqBy } from "lodash-es";
+import pLimit from "p-limit";
 import { bold } from "yoctocolors";
 
 import type { TestOpsClient } from "./client.js";
@@ -18,11 +22,19 @@ import type {
   AttachmentForUpload,
   AttachmentsResolver,
   FixtureResolver,
+  LaunchCategoryBulkItem,
+  LaunchCategoryBulkResult,
+  TestOpsNamedEnv,
   TestOpsSession,
   TestOpsUploadTestResult,
+  UploadProgress,
 } from "./model.js";
 import { UploadQueue } from "./uploadQueue.js";
+import { normalizeTestStepsResults } from "./utils/testResults.js";
+import { validateExecutableName, validateUploadLimit } from "./utils/validation.js";
 
+const CHUNK_SIZE = 100;
+const CATEGORY_BATCH_SIZE = 1000;
 const LAUNCH_PROGRESS_POLL_DELAY_MS = 500;
 const LAUNCH_PROGRESS_ATTEMPTS_LIMIT = 10;
 
@@ -34,6 +46,13 @@ export class TestOpsUploader {
   #uploadedGlobalAttachmentIds = new Set<string>();
   #uploadedGlobalErrors = new Set<TestError>();
   #skippedUploadCycle = false;
+  #namedEnvs = new Map<string, TestOpsNamedEnv>();
+  #started = false;
+  #pendingCloseLaunchId?: number;
+  #launchId?: number;
+  #launchUrl?: string;
+  #jobRunId?: number;
+  #baseSession?: TestOpsSession;
   #environmentSessions = new Map<string, TestOpsSession>();
   #uploadQueue = new UploadQueue();
 
@@ -41,7 +60,22 @@ export class TestOpsUploader {
     private readonly client: TestOpsClient,
     private readonly logger: Pick<Logger, "debug" | "error" | "info" | "verbose" | "warn">,
     private readonly reopenClosedLaunch: boolean,
-  ) {}
+    private readonly limit: number = 1,
+  ) {
+    validateUploadLimit(limit);
+  }
+
+  get started() {
+    return this.#started;
+  }
+
+  get launchId() {
+    return this.#launchId;
+  }
+
+  get launchUrl() {
+    return this.#launchUrl;
+  }
 
   hasUploadedTestResult(id: string): boolean {
     return this.#uploadedTestResultsIds.has(id);
@@ -75,20 +109,30 @@ export class TestOpsUploader {
 
     TestOpsUploader.#usedClients.add(this.client);
 
-    const { jobRunId, launchId, launchName, launchTags, gitContext } = options;
+    const { jobRunId, launchName, launchTags, gitContext } = options;
 
     try {
-      if (!jobRunId) {
-        if (launchId !== undefined) {
-          this.client.attachToLaunch(launchId);
-        } else {
-          const launchGitContext = gitContext?.();
-
-          await this.client.createLaunch(launchName, launchTags, launchGitContext);
-        }
+      let launchId = jobRunId === undefined ? options.launchId : undefined;
+      if (jobRunId === undefined && launchId === undefined) {
+        launchId = (await this.client.createLaunch(launchName, launchTags, gitContext?.())).id;
       }
 
-      await this.client.startUpload(ci, jobRunId);
+      let registeredJobRunId: number | undefined;
+      if (jobRunId !== undefined || !isLocalCiDescriptor(ci)) {
+        const job = await this.client.getExistingJob(ci);
+        const response = await this.client.registerJobRun(ci, { launchId, jobRunId, job });
+        if (jobRunId !== undefined) launchId = response?.launchId;
+        registeredJobRunId = response?.jobRunId ?? jobRunId;
+      }
+
+      if (typeof launchId !== "number") {
+        throw new Error("TestOps didn't return a launch id for the job run");
+      }
+
+      this.#launchUrl = this.client.launchUrlFor(launchId);
+      this.#launchId = launchId;
+      this.#jobRunId = registeredJobRunId;
+      this.#started = true;
       return true;
     } catch (error) {
       if (this.client.isTestOpsClientError(error)) {
@@ -104,18 +148,30 @@ export class TestOpsUploader {
     return false;
   }
 
+  async #createSession(environment: Record<string, unknown>) {
+    const binding = this.#jobRunId === undefined ? { launchId: this.#requireLaunchId() } : { jobRunId: this.#jobRunId };
+    const session = await this.client.createSession(binding, environment);
+    if (!Number.isFinite(session?.id)) {
+      throw new Error("TestOps didn't return a valid session id");
+    }
+
+    return session;
+  }
+
   async prepareUploadSession(
     environment: Record<string, unknown>,
     needsBaseSession: boolean,
   ): Promise<{ ready: true; session: TestOpsSession | undefined } | { ready: false }> {
-    let baseSession: TestOpsSession | undefined;
+    this.#baseSession = undefined;
 
     try {
-      if (needsBaseSession) {
-        baseSession = await this.client.createSession(environment, this.reopenClosedLaunch);
-      } else {
-        await this.client.ensureLaunchOpen(this.reopenClosedLaunch);
+      const launchId = this.#requireLaunchId();
+      const launch = await this.client.getLaunch(launchId);
+      if (launch.closed) {
+        if (!this.reopenClosedLaunch) throw new Error(`Launch ${launchId} is closed`);
+        await this.client.reopenLaunch(launchId);
       }
+      if (needsBaseSession) this.#baseSession = await this.#createSession(environment);
     } catch (error) {
       this.#skippedUploadCycle = true;
 
@@ -133,7 +189,7 @@ export class TestOpsUploader {
 
     this.#skippedUploadCycle = false;
 
-    return { ready: true, session: baseSession };
+    return { ready: true, session: this.#baseSession };
   }
 
   /**
@@ -147,7 +203,7 @@ export class TestOpsUploader {
       return cached;
     }
 
-    const session = await this.client.createSessionInOpenLaunch(environment);
+    const session = await this.#createSession(environment);
 
     this.#environmentSessions.set(environmentId, session);
 
@@ -159,7 +215,7 @@ export class TestOpsUploader {
       return;
     }
 
-    const launchId = this.client.launchId;
+    const launchId = this.#launchId;
 
     if (launchId === undefined) {
       return;
@@ -202,6 +258,89 @@ export class TestOpsUploader {
     }
   }
 
+  async createLaunchCategories(items: LaunchCategoryBulkItem[]): Promise<LaunchCategoryBulkResult[]> {
+    if (!items.length) return [];
+    const launchId = this.#requireLaunchId();
+    const batches = chunk(items, CATEGORY_BATCH_SIZE);
+    this.logger.verbose(
+      `Creating ${bold(items.length.toString())} launch categories in ${bold(batches.length.toString())} request(s)…`,
+    );
+    const created: LaunchCategoryBulkResult[] = [];
+    for (const batch of batches) {
+      created.push(...(await this.client.createLaunchCategoriesBulk(launchId, batch)));
+    }
+    return created;
+  }
+
+  #globalBinding() {
+    if (!this.#baseSession) return undefined;
+    return { launchId: this.#requireLaunchId(), jobRunId: this.#baseSession.jobRunId };
+  }
+
+  async #postGlobalBatch(
+    launchId: number,
+    jobRunId: number | undefined,
+    pending: GlobalAttachmentLink[],
+    resolve: (link: AttachmentLink) => Promise<AttachmentForUpload | undefined>,
+    onProgress: UploadProgress,
+  ) {
+    const files: AttachmentForUpload[] = [];
+    const resolvedIds: string[] = [];
+    const streams = new Map<Readable, () => void>();
+    // Earlier files can fail while the next resolver awaits I/O, before FormData owns them.
+    let streamError: Error | undefined;
+    const recordError = (error: Error) => {
+      streamError ??= error;
+    };
+
+    try {
+      for (const link of pending) {
+        const file = await resolve(link);
+        const content = file?.content;
+        if (content instanceof Readable) {
+          const stream = content;
+          const release = () => {
+            stream.off("error", recordError);
+            stream.off("close", release);
+            streams.delete(stream);
+          };
+          streams.set(stream, release);
+          stream.on("error", recordError);
+          stream.once("close", release);
+          stream.pause();
+          if (stream.errored) throw stream.errored;
+        }
+        if (streamError) throw streamError;
+        if (!file || !content) continue;
+        files.push({
+          originalFileName: link.name || file.originalFileName,
+          content,
+          contentType: file.contentType,
+          contentLength: file.contentLength,
+        });
+        resolvedIds.push(link.id);
+      }
+      if (!files.length) return;
+      // destroy(error) sets errored before Node emits the error event.
+      for (const stream of streams.keys()) {
+        if (stream.errored) throw stream.errored;
+      }
+      await this.client.postGlobalAttachments(launchId, jobRunId, files, pending.length, onProgress);
+      if (streamError) throw streamError;
+    } catch (error) {
+      for (const stream of streams.keys()) {
+        // Keep the guard through any queued error event, even if destroy() already ran.
+        stream.destroy();
+      }
+      throw error;
+    }
+
+    for (const release of streams.values()) {
+      release();
+    }
+    resolvedIds.forEach((id) => this.#uploadedGlobalAttachmentIds.add(id));
+  }
+
   async uploadGlobalAttachments(
     attachments: GlobalAttachmentLink[],
     attachmentsResolver: (attachment: AttachmentLink) => Promise<AttachmentForUpload | undefined>,
@@ -221,6 +360,7 @@ export class TestOpsUploader {
 
     try {
       progressLogger.log(true);
+      const binding = this.#globalBinding();
       const result = await this.#uploadQueue.run(
         "global-attachments",
         async () => {
@@ -228,17 +368,13 @@ export class TestOpsUploader {
           if (!pending.length) {
             return;
           }
-          await this.client.uploadGlobalAttachments({
-            attachments: pending,
-            attachmentsResolver,
-            onProgress: (percent) => {
-              if (!completed && percent >= 100) {
-                completed = true;
-                progressLogger.increment();
-              }
-            },
+          if (!binding) throw new Error("Prepare a base session before uploading globals");
+          await this.#postGlobalBatch(binding.launchId, binding.jobRunId, pending, attachmentsResolver, (percent) => {
+            if (!completed && percent >= 100) {
+              completed = true;
+              progressLogger.increment();
+            }
           });
-          pending.forEach(({ id }) => this.#uploadedGlobalAttachmentIds.add(id));
         },
         { ...this.#retryHooks("global attachments"), independentBatch: true },
       );
@@ -275,6 +411,7 @@ export class TestOpsUploader {
 
     try {
       progressLogger.log(true);
+      const binding = this.#globalBinding();
       const result = await this.#uploadQueue.run(
         "global-errors",
         async () => {
@@ -282,7 +419,8 @@ export class TestOpsUploader {
           if (!pending.length) {
             return;
           }
-          await this.client.uploadGlobalErrors(pending, (percent) => {
+          if (!binding) throw new Error("Prepare a base session before uploading globals");
+          await this.client.postGlobalErrors(binding.launchId, binding.jobRunId, pending, (percent) => {
             if (!completed && percent >= 100) {
               completed = true;
               progressLogger.increment();
@@ -337,42 +475,60 @@ export class TestOpsUploader {
       silent: !!options.silent,
     });
 
+    let uploadedCount = 0;
+    let active = true;
+    const limit = pLimit(this.limit);
+    const names = new Map(environments.map(({ id, name }) => [id, name]));
+
     try {
       progressLogger.log(true);
-
-      const { onRetry, onDeferred } = this.#retryHooks(label);
-
       const result = await this.#uploadQueue.run(
         options.queueName,
-        async () =>
-          this.client.uploadTestResults({
-            session: await options.session(),
-            attachmentsResolver: options.attachmentsResolver,
-            fixturesResolver: options.fixturesResolver,
-            environments,
-            trs: trsToUpload.filter((tr) => !this.hasUploadedTestResult(tr.id)),
-            onProgress: () => progressLogger.increment(),
-            onRetry,
-            onChunkUploaded: (uploadedChunkTrs) => {
-              uploadedChunkTrs.forEach((tr) => this.#uploadedTestResultsIds.add(tr.id));
-            },
-          }),
-        { onRetry, onDeferred },
+        async () => {
+          if (trsToUpload.every(({ id }) => this.hasUploadedTestResult(id))) return;
+
+          const session = await options.session();
+          const pending = trsToUpload.filter(({ id }) => !this.hasUploadedTestResult(id));
+          for (const batch of chunk(pending, CHUNK_SIZE)) {
+            const projected = batch.map((tr) => ({
+              ...tr,
+              ...(tr.steps ? { steps: normalizeTestStepsResults(tr.steps) } : {}),
+            }));
+            await this.#ensureNamedEnvs(
+              projected.flatMap(({ environment: id }) => (id ? [{ id, name: names.get(id) ?? id }] : [])),
+            );
+            const results = projected.map((tr) => {
+              const namedEnv = tr.environment && this.#namedEnvs.get(tr.environment);
+              return namedEnv ? { ...tr, namedEnv: { id: namedEnv.id } } : tr;
+            });
+            const ids = await this.client.postTestResultsChunk(session.id, results);
+            const acknowledged = [];
+            for (const tr of projected) {
+              const id = ids.get(tr.id);
+              if (id === undefined || this.hasUploadedTestResult(tr.id)) continue;
+              this.#uploadedTestResultsIds.add(tr.id);
+              acknowledged.push({ tr, id });
+            }
+            uploadedCount += acknowledged.length;
+            await Promise.all(
+              acknowledged.map(({ tr, id }) =>
+                limit(async () => {
+                  try {
+                    await this.#uploadDetails(tr, id, options.attachmentsResolver, options.fixturesResolver);
+                  } finally {
+                    if (active) progressLogger.increment();
+                  }
+                }),
+              ),
+            );
+          }
+        },
+        this.#retryHooks(label),
       );
 
-      if (result.deferred) {
-        return;
-      }
-
-      const uploadedTrs = result.value;
+      if (result.deferred) return;
 
       progressLogger.log(true);
-
-      uploadedTrs.forEach((tr) => {
-        this.#uploadedTestResultsIds.add(tr.id);
-      });
-
-      const uploadedCount = uploadedTrs.length;
 
       if (uploadedCount === 0) {
         this.logger.verbose("No test results were uploaded");
@@ -385,14 +541,81 @@ export class TestOpsUploader {
     } catch (error) {
       this.#logUploadFailure(label, error);
     } finally {
+      active = false;
       progressLogger.cancel?.();
+    }
+  }
+
+  #requireLaunchId(): number {
+    const launchId = this.#launchId;
+    if (launchId === undefined) throw new Error("Launch isn't created! Call startUpload first");
+    return launchId;
+  }
+
+  async #ensureNamedEnvs(environments: EnvironmentIdentity[]): Promise<void> {
+    const missing = new Map<string, EnvironmentIdentity>();
+    for (const environment of environments) {
+      if (!this.#namedEnvs.has(environment.id)) missing.set(environment.id, environment);
+    }
+    if (!missing.size) return;
+
+    const created = await this.client.createNamedEnvs(this.#requireLaunchId(), [...missing.values()]);
+    for (const { id, externalId } of created) {
+      const environment = missing.get(externalId);
+      if (environment) this.#namedEnvs.set(externalId, { id, externalId, name: environment.name });
+    }
+  }
+
+  #namedEnvByIdOrName(environment: string): TestOpsNamedEnv | undefined {
+    return this.#namedEnvs.get(environment) ?? [...this.#namedEnvs.values()].find(({ name }) => name === environment);
+  }
+
+  async #uploadDetails(
+    tr: TestOpsUploadTestResult,
+    id: number,
+    attachmentsResolver: AttachmentsResolver,
+    fixturesResolver: FixtureResolver,
+  ) {
+    try {
+      const attachments = await attachmentsResolver(tr);
+      for (const files of chunk(Array.isArray(attachments) ? attachments : [attachments], CHUNK_SIZE)) {
+        try {
+          await this.client.postAttachments(id, files);
+        } catch (error) {
+          this.#logResultUploadFailure("attachments", id, error);
+        }
+      }
+    } catch (error) {
+      this.#logResultUploadFailure("attachments", id, error);
+    }
+
+    try {
+      const fixtures = (await fixturesResolver(tr))
+        .filter((fixture) => validateExecutableName(fixture.name))
+        .map((fixture) => ({
+          ...fixture,
+          ...(fixture.steps ? { steps: normalizeTestStepsResults(fixture.steps) } : {}),
+        }));
+      if (fixtures.length) await this.client.postFixtures(id, fixtures);
+    } catch (error) {
+      this.#logResultUploadFailure("fixtures", id, error);
+    }
+  }
+
+  #logResultUploadFailure(label: string, testOpsResultId: number, error: unknown): void {
+    if (this.client.isTestOpsClientError(error)) {
+      this.logger.error(`Failed to upload ${label} for result ${testOpsResultId}: ${error.response?.data?.message}`);
+    } else if (error instanceof Error) {
+      this.logger.error(`Failed to upload ${label} for result ${testOpsResultId}: ${error.message}`);
+    } else {
+      this.logger.error(`Failed to upload ${label} for result ${testOpsResultId}`);
     }
   }
 
   async uploadQualityGateResults(results: AllureQualityGateResult[]) {
     const uniqueResults = uniqBy(
       results.filter(({ status }) => status === "failed"),
-      ({ key, environment }) => `${key}-${environment}`,
+      ({ key, environment }) => JSON.stringify([key, environment]),
     );
 
     if (uniqueResults.length === 0) {
@@ -413,13 +636,26 @@ export class TestOpsUploader {
 
       const result = await this.#uploadQueue.run(
         "quality-gate",
-        () =>
-          this.client.uploadQualityGateResults(uniqueResults, (percent) => {
+        () => {
+          const gates = uniqueResults.map((result) => {
+            const namedEnv = result.environment ? this.#namedEnvByIdOrName(result.environment) : undefined;
+            return {
+              key: result.key,
+              status: result.status,
+              source: result.source,
+              environment: result.environment,
+              tags: result.tags,
+              details: result.details,
+              namedEnvId: namedEnv?.id,
+            };
+          });
+          return this.client.postQualityGateResults(this.#requireLaunchId(), gates, (percent) => {
             if (!completed && percent >= 100) {
               completed = true;
               progressLogger.increment();
             }
-          }),
+          });
+        },
         this.#retryHooks("quality gate results"),
       );
 
@@ -440,6 +676,10 @@ export class TestOpsUploader {
   }
 
   async finishUpload(ci: CiDescriptor, status: TestStatus, autocloseLaunch: boolean) {
+    if (!this.#started) return this.resumePendingClosure();
+    this.#started = false;
+    const launchId = this.#requireLaunchId();
+
     const stillPending = await this.#uploadQueue.flush({
       onRetry: async (error, attempt) => {
         this.logger.debug(`Retrying deferred TestOps upload at finalization (attempt ${attempt}): ${error}`);
@@ -454,7 +694,7 @@ export class TestOpsUploader {
     }
 
     try {
-      await this.client.stopUpload(ci, status);
+      if (!isLocalCiDescriptor(ci)) await this.client.completeJobRun(ci, status);
     } catch (error) {
       if (this.client.isTestOpsClientError(error)) {
         this.logger.error(`Failed to stop TestOps upload: ${error.response.data.message}`);
@@ -466,14 +706,8 @@ export class TestOpsUploader {
       }
     }
 
-    const launchId = this.client.launchId;
-
-    if (typeof launchId !== "number") {
-      return;
-    }
-
     if (!autocloseLaunch) {
-      this.logger.info(`Upload finished. Allure TestOps Launch: ${this.client.launchUrl}`);
+      this.logger.info(`Upload finished. Allure TestOps Launch: ${this.#launchUrl}`);
       return;
     }
 
@@ -490,10 +724,25 @@ export class TestOpsUploader {
       return;
     }
 
+    this.#pendingCloseLaunchId = launchId;
+    await this.resumePendingClosure();
+  }
+
+  /** Resume interrupted progress polling without replaying uploads or completing CI again. */
+  async resumePendingClosure() {
+    const launchId = this.#pendingCloseLaunchId;
+    if (launchId === undefined) return;
+    this.#pendingCloseLaunchId = undefined;
+
     let launchIsReady = false;
 
     for (let attempt = 0; attempt < LAUNCH_PROGRESS_ATTEMPTS_LIMIT; attempt += 1) {
-      launchIsReady = await this.client.checkLaunchProgress();
+      try {
+        launchIsReady = await this.client.checkLaunchProgress(launchId);
+      } catch (error) {
+        this.#pendingCloseLaunchId = launchId;
+        throw error;
+      }
 
       if (launchIsReady) {
         break;
@@ -516,6 +765,6 @@ export class TestOpsUploader {
       }
     }
 
-    this.logger.info(`Upload finished. Allure TestOps Launch: ${this.client.launchUrl}`);
+    this.logger.info(`Upload finished. Allure TestOps Launch: ${this.#launchUrl}`);
   }
 }

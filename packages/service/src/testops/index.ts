@@ -9,11 +9,14 @@ export type {
 export type {
   AttachmentForUpload,
   AttachmentsResolver,
+  ExternalRunStartResponse,
   FixtureResolver,
+  LaunchCategoryBulkItem,
   LaunchCategoryBulkResult,
   TestOpsClientParams,
   TestOpsConfig,
   TestOpsFixtureResult,
+  TestOpsJob,
   TestOpsLaunch,
   TestOpsNamedEnv,
   TestOpsSession,
@@ -21,6 +24,7 @@ export type {
   TestOpsUploadTestResult,
   UploadCategory,
   UploadCategoryGrouping,
+  UploadProgress,
   UploadRateLimit,
 } from "./model.js";
 export { TestOpsUploader } from "./uploader.js";

@@ -4,26 +4,33 @@ import { vi } from "vite-plus/test";
 export const TestOpsClientMock = vi.fn(function () {});
 
 TestOpsClientMock.prototype = {
-  uploadTestResult: vi.fn(),
-  createLaunch: vi.fn(),
-  attachToLaunch: vi.fn(),
-  createSession: vi.fn(),
-  ensureLaunchOpen: vi.fn(),
-  createSessionInOpenLaunch: vi.fn(),
-  createNamedEnvs: vi.fn(),
-  uploadTestResults: vi.fn().mockImplementation(async ({ trs }) => trs),
-  uploadGlobalAttachments: vi.fn(),
-  uploadGlobalErrors: vi.fn(),
+  createLaunch: vi.fn().mockResolvedValue({ id: 123 }),
+  getLaunch: vi.fn().mockResolvedValue({ id: 123, closed: false }),
+  createSession: vi.fn().mockResolvedValue({ id: 1 }),
+  createNamedEnvs: vi
+    .fn()
+    .mockImplementation(async (_launchId: number, environments: { id: string }[]) =>
+      environments.map(({ id }, index) => ({ externalId: id, id: index + 1 })),
+    ),
+  postQualityGateResults: vi.fn(),
+  postTestResultsChunk: vi
+    .fn()
+    .mockImplementation(
+      async (_sessionId: number, trs: { id: string }[]) => new Map(trs.map(({ id }, i) => [id, i + 1])),
+    ),
+  postAttachments: vi.fn(),
+  postFixtures: vi.fn(),
+  postGlobalAttachments: vi.fn(),
+  postGlobalErrors: vi.fn(),
   isTestOpsClientError: vi.fn().mockReturnValue(false),
   checkLaunchProgress: vi.fn().mockResolvedValue(true),
-  launchUrl: undefined,
-  launchId: 123,
-  startUpload: vi.fn(),
-  stopUpload: vi.fn(),
+  launchUrlFor: vi.fn().mockReturnValue("http://allurereport.org/launch/123"),
+  getExistingJob: vi.fn(),
+  registerJobRun: vi.fn().mockResolvedValue({ launchId: 123, jobRunId: 7 }),
+  completeJobRun: vi.fn(),
   createLaunchCategoriesBulk: vi.fn().mockResolvedValue([]),
   closeLaunch: vi.fn(),
   reopenLaunch: vi.fn(),
-  getNamedEnvFor: vi.fn().mockReturnValue(undefined),
 };
 
 export const AllureStoreMock = vi.fn(function () {});
@@ -38,10 +45,10 @@ AllureStoreMock.prototype = {
   allGlobalErrors: vi.fn().mockResolvedValue([]),
   allGlobalAttachments: vi.fn().mockResolvedValue([]),
   globalExitCode: vi.fn().mockResolvedValue(undefined),
-  attachmentsByTrId: vi.fn(),
+  attachmentsByTrId: vi.fn().mockResolvedValue([]),
   attachmentById: vi.fn(),
   attachmentContentById: vi.fn(),
-  fixturesByTrId: vi.fn(),
+  fixturesByTrId: vi.fn().mockResolvedValue([]),
   metadataByKey: vi.fn(),
   testsStatistic: vi.fn(),
   retriesByTr: vi.fn().mockResolvedValue([]),
