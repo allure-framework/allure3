@@ -8,6 +8,7 @@ import CsvPlugin, { type CsvPluginOptions } from "@allurereport/plugin-csv";
 import { Command, Option } from "clipanion";
 import { red } from "yoctocolors";
 
+import { logGenerationResult } from "../utils/logs.js";
 import { resolveAndFindResultsDirs } from "../utils/resultsPatterns.js";
 
 export class CsvCommand extends Command {
@@ -61,7 +62,7 @@ export class CsvCommand extends Command {
 
   async execute() {
     const cwd = await realpath(this.cwd ?? process.cwd());
-    const before = new Date().getTime();
+    const startedAt = Date.now();
     const defaultCsvOptions = {
       separator: this.separator ?? ",",
       disableHeaders: this.disableHeaders ?? false,
@@ -99,8 +100,6 @@ export class CsvCommand extends Command {
 
     await allureReport.done();
 
-    const after = new Date().getTime();
-
-    console.log(`the report successfully generated (${after - before}ms)`);
+    logGenerationResult(config.dump, startedAt);
   }
 }

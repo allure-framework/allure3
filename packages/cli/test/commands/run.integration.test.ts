@@ -548,6 +548,47 @@ export default config;
     });
   }, 240_000);
 
+  it("reports the output of awesome when dump is configured", async () => {
+    const cwd = join(tempDir, "awesome-dump");
+    const config = join(cwd, "allurerc.json");
+    const results = join(cwd, "allure-results");
+    const args = [cliPath, "awesome", results, "-o", "report"];
+
+    await mkdir(results, { recursive: true });
+    await writeFile(join(results, "one-result.json"), await readFile(simpleResultFixture));
+
+    await step("generate the report without a dump", async () => {
+      await writeJson(config, {});
+      const result = await runCommand(process.execPath, args, { cwd });
+      await attachCommandOutput("report", result);
+      expect(await pathExists(join(cwd, "report", "index.html"))).toBe(true);
+      expect(result.stdout).toContain("the report successfully generated");
+      expect(result.stdout + result.stderr).not.toContain("Created a ZIP dump");
+    });
+
+    await step("write a dump while the previous report is still present", async () => {
+      await writeJson(config, { dump: "archive" });
+      const result = await runCommand(process.execPath, args, { cwd });
+      await attachCommandOutput("dump", result);
+      const archive = new AdmZip(join(cwd, "archive.zip"));
+      expect(archive.readAsText("test-results.json")).toContain("Passed test");
+      expect(result.stdout).toContain("Created a ZIP dump");
+      expect(result.stdout + result.stderr).not.toContain("report successfully generated");
+    });
+
+    await step("fail to write the dump when its parent is a file", async () => {
+      await writeJson(config, { dump: "archive.zip/blocked" });
+      const result = await runCommandWithExitCode(process.execPath, args, { cwd });
+      await attachCommandOutput("failed dump", result);
+      const output = result.stdout + result.stderr;
+      expect(result.exitCode).toBe(1);
+      expect(output).toMatch(/ENOTDIR|EEXIST|ENOENT/);
+      expect(output).toMatch(/archive\.zip[\\/]blocked/);
+      expect(output).not.toContain("Created a ZIP dump");
+      expect(output).not.toContain("report successfully generated");
+    });
+  }, 35_000);
+
   it("stores per-environment quality gates in dumps without revalidating the combined report", async () => {
     const fixtureDir = join(tempDir, "generate-quality-gate-dumps");
     const linuxResultsDir = join(fixtureDir, "linux-results");
