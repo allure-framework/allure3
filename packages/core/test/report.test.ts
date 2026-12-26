@@ -262,6 +262,12 @@ describe("report", () => {
       expect(hrefs).toStrictEqual({ p1: overviewHref, p2: overviewHref });
     });
 
+    it("should not link to an overview when two plugins share the only report ID", async () => {
+      const hrefs = await collectOverviewHrefs([withSummary(createPlugin("p1")), withSummary(createPlugin("p1"))]);
+
+      expect(hrefs).toStrictEqual({ p1: undefined });
+    });
+
     it("should not pass the overview link when only one plugin provides a summary", async () => {
       const hrefs = await collectOverviewHrefs([withSummary(createPlugin("p1")), createPlugin("p2")]);
 

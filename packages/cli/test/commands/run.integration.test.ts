@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
 import { formatProcessLogAttachmentName } from "@allurereport/plugin-agent";
+import type { PluginSummary } from "@allurereport/plugin-api";
 import AdmZip from "adm-zip";
 import { attachment, epic, feature, label, step, story } from "allure-js-commons";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vite-plus/test";
@@ -69,6 +70,17 @@ const pathExists = async (filePath: string) => {
   } catch {
     return false;
   }
+};
+
+const readOverview = async (output: string): Promise<PluginSummary[]> => {
+  const html = await readFile(join(output, "index.html"), "utf8");
+  const summaries = html.match(/window\.reportSummaries\s*=\s*(\[.*\])/);
+
+  if (!summaries) {
+    throw new Error("Missing report summaries in the overview");
+  }
+
+  return JSON.parse(summaries[1]);
 };
 
 const attachCommandOutput = async (name: string, output: { stdout: string; stderr: string }) => {
@@ -497,6 +509,161 @@ export default class BufferedPlugin {
         const registry = JSON.parse(await readFile(join(output, "test-results.json"), "utf8"));
         expect(Object.values(registry.byId)).toEqual([expect.objectContaining({ name: "one", status: "passed" })]);
       });
+    },
+    35_000,
+  );
+
+  it.each([true, false])(
+    "isolates a failing plugin with the same normalized ID as Awesome (optional first %s)",
+    async (first) => {
+      const cwd = join(tempDir, "shared-id-" + first);
+      const results = join(cwd, "results");
+      const config = join(cwd, "config.json");
+      const output = join(cwd, "out");
+      const plugin = join(cwd, "optional.mjs");
+      await mkdir(results, { recursive: true });
+      await writeFile(join(results, "simple-result.json"), await readFile(simpleResultFixture));
+      await writeFile(
+        plugin,
+        `
+        export default class {
+          async done() { throw new Error("optional plugin failed"); }
+          async info(context, store) {
+            return { plugin: "Optional", name: "Optional", status: "passed", stats: await store.testsStatistic(), duration: 1 };
+          }
+        }
+      `,
+      );
+      const optional = { "@company/awesome": { import: plugin, options: { publish: true } } };
+      await writeJson(config, {
+        plugins: first ? { ...optional, awesome: {}, classic: {} } : { awesome: {}, ...optional, classic: {} },
+      });
+
+      const result = await runCommandWithExitCode(
+        process.execPath,
+        [cliPath, "generate", results, "--config", config, "--output", output],
+        { cwd, timeout: 15_000 },
+      );
+      await attachCommandOutput("optional plugin failure", result);
+      expect(result.stderr).toContain("optional plugin failed");
+      expect(result.stderr).toContain("Expected reports were not published");
+      expect(result.stderr).toContain("- awesome");
+      expect(await pathExists(join(output, "awesome", "index.html"))).toBe(true);
+      expect(await readOverview(output)).toContainEqual(
+        expect.objectContaining({ plugin: "Awesome", href: "awesome/" }),
+      );
+      expect(result.exitCode).toBe(0);
+    },
+    20_000,
+  );
+
+  it.each([0, 7])(
+    "fails run on an Awesome write error and preserves a worker failure (worker exit %i)",
+    async (code) => {
+      const cwd = join(tempDir, "run-output-conflict-" + code);
+      const config = join(cwd, "config.json");
+      const runner = join(cwd, "runner.cjs");
+      await mkdir(cwd, { recursive: true });
+      await writeJson(config, { output: join(cwd, "out"), plugins: { awesome: {} } });
+      await writeFile(
+        runner,
+        `
+      const fs = require("node:fs");
+      fs.mkdirSync("allure-results", { recursive: true });
+      fs.copyFileSync(process.argv[2], "allure-results/simple-result.json");
+      fs.mkdirSync("out/awesome/data", { recursive: true });
+      fs.writeFileSync("out/awesome/data/test-results", "conflict");
+      process.exitCode = ${code};
+    `,
+      );
+      const result = await runCommandWithExitCode(
+        process.execPath,
+        [cliPath, "run", "--config", config, "--", process.execPath, runner, simpleResultFixture],
+        { cwd, timeout: 20_000 },
+      );
+      await attachCommandOutput("run with a report write error", result);
+      expect(result.stderr).toMatch(/EEXIST.*test-results/);
+      expect(result.exitCode).toBe(code === 0 ? 1 : code);
+      expect(await pathExists(join(cwd, "out/index.html"))).toBe(false);
+    },
+    25_000,
+  );
+
+  it.each([
+    { command: "awesome", classic: "off", conflict: "cards" },
+    { command: "generate", classic: "off", conflict: "cards" },
+    { command: "generate", classic: "before", conflict: "cards" },
+    { command: "generate", classic: "after", conflict: "cards" },
+    { command: "generate", classic: "after", conflict: "stale" },
+    { command: "generate", classic: "after", conflict: "site" },
+  ])(
+    "fails $command on an Awesome write error and keeps other reports (Classic $classic, conflict $conflict)",
+    async ({ command, classic, conflict }) => {
+      const cwd = await mkdtemp(join(tempDir, "output-conflict-"));
+      const results = join(cwd, "results");
+      const config = join(cwd, "config.json");
+      await mkdir(results, { recursive: true });
+      await writeFile(join(results, "simple-result.json"), await readFile(simpleResultFixture));
+      if (command === "generate") {
+        // Force another evaluation of the plugin, as in a nested installation.
+        const entry = pathToFileURL(join(repoRoot, "packages/plugin-awesome/dist/plugin.js"));
+        entry.search = "copy";
+        const plugin = join(cwd, "site.mjs");
+        await writeFile(plugin, `export { AwesomePlugin as default } from ${JSON.stringify(entry.href)};`);
+        await writeJson(config, {
+          plugins: {
+            ...(classic === "before" && { classic: {} }),
+            site: { import: plugin },
+            ...(classic === "after" && { classic: {} }),
+          },
+        });
+      } else {
+        await writeJson(config, {});
+      }
+
+      for (const blocked of [false, true]) {
+        await step(blocked ? `generate with a ${conflict} conflict` : "generate a working report", async () => {
+          const output = join(cwd, blocked ? "blocked" : "control");
+          if (blocked) {
+            const dir = join(output, command === "awesome" ? "awesome" : "site");
+            const file = conflict === "site" ? dir : join(dir, "data", "test-results");
+            await mkdir(dirname(file), { recursive: true });
+            await writeFile(file, "conflict");
+            if (conflict === "stale") {
+              await writeFile(join(dir, "index.html"), "previous report");
+            }
+          }
+
+          const result = await runCommandWithExitCode(
+            process.execPath,
+            [cliPath, command, results, "--config", config, "--output", output],
+            { cwd, timeout: 15_000 },
+          );
+          await attachCommandOutput(command, result);
+          expect(result.exitCode).toBe(blocked ? 1 : 0);
+          const site = classic === "off" ? output : join(output, "site");
+          if (blocked && conflict === "stale") {
+            expect(await readFile(join(site, "index.html"), "utf8")).toBe("previous report");
+          } else {
+            expect(await pathExists(join(site, "index.html"))).toBe(!blocked);
+          }
+          if (classic !== "off") {
+            const html = await readFile(join(output, "classic", "index.html"), "utf8");
+            expect(html).toContain('"overviewHref":"../index.html"');
+            const summaries = await readOverview(output);
+            expect(summaries.find(({ pluginId }) => pluginId === "classic")?.href).toBe("classic/");
+            const awesome = summaries.find(({ pluginId }) => pluginId === "site");
+            expect(awesome?.stats.total).toBe(1);
+            expect(awesome?.remoteHref ?? awesome?.href).toBe(blocked ? undefined : "site/");
+          }
+          if (blocked) {
+            expect(result.stderr).toMatch(conflict === "site" ? /(?:ENOTDIR|EEXIST).*site/ : /EEXIST.*test-results/);
+            expect(result.stdout).not.toContain("successfully generated");
+          } else if (command === "awesome") {
+            expect(result.stdout).toContain("successfully generated");
+          }
+        });
+      }
     },
     35_000,
   );

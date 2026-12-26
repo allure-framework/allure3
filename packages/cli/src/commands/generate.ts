@@ -131,8 +131,8 @@ export class GenerateCommand extends Command {
       clean: this.clean,
     });
 
-    if (!result) {
-      return;
+    if (!result || result.generationFailed) {
+      return result?.exitCode;
     }
 
     if (config.open) {

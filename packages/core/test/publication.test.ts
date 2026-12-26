@@ -106,7 +106,10 @@ describe("report publication", () => {
     );
     expect(AllureServiceClientMock.prototype.completeReport).toHaveBeenCalledTimes(1);
     if (stage === "done") {
-      expect((await summary(output, "failed")).published).toBe(false);
+      const failed = await summary(output, "failed");
+      expect(failed.published).toBe(false);
+      expect(failed.href).toBeUndefined();
+      expect((await summary(output, "healthy")).href).toBe("healthy/");
       expect(console.warn).toHaveBeenCalledWith("- failed");
     } else {
       await expect(summary(output, "failed")).rejects.toMatchObject({ code: "ENOENT" });

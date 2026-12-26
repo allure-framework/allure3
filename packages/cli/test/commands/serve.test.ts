@@ -442,6 +442,37 @@ describe("serve command", () => {
     );
   });
 
+  it.each([
+    { signal: "SIGINT", code: 130, expected: 0 },
+    { signal: "SIGTERM", code: 143, expected: 143 },
+    { signal: undefined, code: 0, expected: 1 },
+  ] as const)(
+    "cleans up failed generation and respects a pending signal ($signal)",
+    async ({ signal, code, expected }) => {
+      vi.mocked(existsSync).mockReturnValue(false);
+      vi.mocked(tmpdir).mockReturnValue("foo");
+      vi.mocked(mkdtemp).mockResolvedValue("temporary-report");
+      (readConfig as Mock).mockResolvedValue({ output: "baz" });
+      const dispose = vi.fn();
+      vi.mocked(notifySignals).mockReturnValueOnce({
+        signal: shutdown.signal,
+        info: () => signal && { signal, code, receivedAt: 0, deadline: 0 },
+        dispose,
+      });
+      vi.mocked(generate).mockImplementationOnce(async () => {
+        if (signal) {
+          shutdown.abort();
+        }
+        return { exitCode: 1, generationFailed: true };
+      });
+      const result = await run(ServeCommand, ["serve", "--cwd", "qux", "qut"]);
+      expect(serve).not.toHaveBeenCalled();
+      expect(rm).toHaveBeenCalledWith("temporary-report", { recursive: true, force: true });
+      expect(dispose).toHaveBeenCalledOnce();
+      expect(result).toBe(expected);
+    },
+  );
+
   it("should generate report when target directory does not exist", async () => {
     (existsSync as Mock).mockReturnValue(false);
     (tmpdir as Mock).mockReturnValue("foo");
