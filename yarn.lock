@@ -829,7 +829,7 @@ __metadata:
     d3-shape: "npm:^3.2.1"
     filesize: "npm:^10.1.6"
     highlight.js: "npm:^11.11.1"
-    i18next: "npm:^26.7.2"
+    i18next: "npm:^27.2.15"
     normalize-css: "npm:^2.3.1"
     npm-run-all2: "npm:^9.0.4"
     postcss: "npm:^8.5.35"
@@ -884,7 +884,7 @@ __metadata:
     fork-ts-checker-webpack-plugin: "npm:^9.2.4"
     globals: "npm:^17.13.0"
     html-webpack-plugin: "npm:^5.6.8"
-    i18next: "npm:^26.7.2"
+    i18next: "npm:^27.2.15"
     jsdom: "npm:^26.1.0"
     md5: "npm:^2.3.0"
     npm-run-all2: "npm:^9.0.4"
@@ -943,7 +943,7 @@ __metadata:
     fork-ts-checker-webpack-plugin: "npm:^9.2.4"
     globals: "npm:^17.13.0"
     html-webpack-plugin: "npm:^5.6.8"
-    i18next: "npm:^26.7.2"
+    i18next: "npm:^27.2.15"
     jsdom: "npm:^26.1.0"
     md5: "npm:^2.3.0"
     npm-run-all2: "npm:^9.0.4"
@@ -1146,7 +1146,7 @@ __metadata:
     fork-ts-checker-webpack-plugin: "npm:^9.2.4"
     globals: "npm:^17.13.0"
     html-webpack-plugin: "npm:^5.6.8"
-    i18next: "npm:^26.7.2"
+    i18next: "npm:^27.2.15"
     jsdom: "npm:^26.1.0"
     npm-run-all2: "npm:^9.0.4"
     postcss: "npm:^8.5.35"
@@ -1192,7 +1192,7 @@ __metadata:
     fork-ts-checker-webpack-plugin: "npm:^9.2.4"
     globals: "npm:^17.13.0"
     html-webpack-plugin: "npm:^5.6.8"
-    i18next: "npm:^26.7.2"
+    i18next: "npm:^27.2.15"
     npm-run-all2: "npm:^9.0.4"
     postcss: "npm:^8.5.35"
     preact: "npm:^10.29.8"
@@ -11296,15 +11296,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"i18next@npm:^26.7.2":
-  version: 26.7.2
-  resolution: "i18next@npm:26.7.2"
+"i18next@npm:^27.2.15":
+  version: 27.2.15
+  resolution: "i18next@npm:27.2.15"
   peerDependencies:
     typescript: ^5 || ^6 || ^7
   peerDependenciesMeta:
     typescript:
       optional: true
-  checksum: 10c0/671576c1a225e10994cff250dfc44585fcccc4486cda4162caadbefe5287052e56998fe80aa15e36e1c441215b601770702a820fd1dc5511255bc4ad514aa2cf
+  checksum: 10c0/07ec909db84b1d38efab0e8f7f744c0f128b2d74830dc03bb9670ac4985802451b1c65cefd9dd40b58ddfdb0e1e2fffe39e3049f279a84ac72a34b57a52c5397
   languageName: node
   linkType: hard
 
