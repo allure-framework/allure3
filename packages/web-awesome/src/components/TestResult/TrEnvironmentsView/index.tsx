@@ -6,7 +6,7 @@ import type { ReportTestResult } from "types";
 
 import { TrEnvironmentItem } from "@/components/TestResult/TrEnvironmentItem";
 import { useI18n } from "@/stores";
-import { environmentNameById, testEnvGroupId, testEnvGroupStore } from "@/stores/env";
+import { environmentNameById, environmentsStore, testEnvGroupId, testEnvGroupStore } from "@/stores/env";
 import { type TestResultLoadError, fetchTestResult, testResultStore } from "@/stores/testResults";
 
 import * as styles from "./styles.scss";
@@ -70,7 +70,10 @@ export const TrEnvironmentsView: FunctionalComponent<{
             return <div className={styles["test-result-empty"]}>{t("no-environments-results")}</div>;
           }
 
-          const envs = Object.entries(group.testResultsByEnv).sort(([a], [b]) => b.localeCompare(a));
+          // Follow the report's environment order, the same as the results tree.
+          const envOrder = new Map(environmentsStore.value.data.map(({ id }, index) => [id, index]));
+          const envPosition = (id: string) => envOrder.get(id) ?? envOrder.size;
+          const envs = Object.entries(group.testResultsByEnv).sort(([a], [b]) => envPosition(a) - envPosition(b));
 
           return (
             <ul>
