@@ -282,27 +282,89 @@ describe("gitlab", () => {
   describe("jobArtifactsUrlBase", () => {
     it.each([
       {
-        name: "GitLab.com defaults",
+        name: "a user or group project",
+        env: { CI_PAGES_URL: "https://myorg.gitlab.io/myrepo" },
+        expected: "https://myorg.gitlab.io/-/myrepo/-/jobs/678/artifacts",
+      },
+      {
+        name: "a user or group homepage",
+        env: { CI_PROJECT_PATH: "myorg/myorg.gitlab.io", CI_PAGES_URL: "https://myorg.gitlab.io" },
+        expected: "https://myorg.gitlab.io/-/myorg.gitlab.io/-/jobs/678/artifacts",
+      },
+      {
+        name: "a subgroup project",
+        env: { CI_PROJECT_PATH: "myorg/docs/myrepo", CI_PAGES_URL: "https://myorg.gitlab.io/docs/myrepo" },
+        expected: "https://myorg.gitlab.io/-/docs/myrepo/-/jobs/678/artifacts",
+      },
+      {
+        name: "a nested subgroup project",
+        env: { CI_PROJECT_PATH: "myorg/docs/api/myrepo", CI_PAGES_URL: "https://myorg.gitlab.io/docs/api/myrepo" },
+        expected: "https://myorg.gitlab.io/-/docs/api/myrepo/-/jobs/678/artifacts",
+      },
+      {
+        name: "a unique domain",
+        env: { CI_PROJECT_PATH: "myorg/docs/myrepo", CI_PAGES_URL: "https://myrepo-f85695.gitlab.io" },
+        expected: "https://myorg.gitlab.io/-/docs/myrepo/-/jobs/678/artifacts",
+      },
+      {
+        name: "a namespace with capitals",
+        env: { CI_PROJECT_PATH: "MyOrg/MyRepo", CI_PAGES_URL: "https://myorg.gitlab.io/MyRepo" },
+        expected: "https://myorg.gitlab.io/-/MyRepo/-/jobs/678/artifacts",
+      },
+      {
+        name: "a namespace with an underscore and a dot",
+        env: { CI_PROJECT_PATH: "my_org.x/myrepo", CI_PAGES_URL: "https://my_org.x.gitlab.io/myrepo" },
+        expected: "https://my_org.x.gitlab.io/-/myrepo/-/jobs/678/artifacts",
+      },
+      {
+        name: "HTTP Pages on an HTTPS instance",
+        env: {
+          CI_SERVER_URL: "https://gitlab.example.com",
+          CI_PAGES_DOMAIN: "pages.example.com",
+          CI_PAGES_URL: "http://myorg.pages.example.com/myrepo",
+        },
+        expected: "http://myorg.pages.example.com/-/myrepo/-/jobs/678/artifacts",
+      },
+      {
+        name: "HTTPS Pages on an HTTP instance",
+        env: {
+          CI_SERVER_URL: "http://gitlab.example.com",
+          CI_PAGES_DOMAIN: "pages.example.com",
+          CI_PAGES_URL: "https://myorg.pages.example.com/myrepo",
+        },
+        expected: "https://myorg.pages.example.com/-/myrepo/-/jobs/678/artifacts",
+      },
+      {
+        name: "Pages on a custom port",
+        env: {
+          CI_SERVER_URL: "https://gitlab.example.com",
+          CI_PAGES_DOMAIN: "pages.example.com",
+          CI_PAGES_URL: "http://myorg.pages.example.com:8090/myrepo",
+        },
+        expected: "http://myorg.pages.example.com:8090/-/myrepo/-/jobs/678/artifacts",
+      },
+      {
+        name: "Pages with the namespace in the path",
+        env: {
+          CI_SERVER_URL: "https://gitlab.example.com",
+          CI_PAGES_DOMAIN: "pages.example.com",
+          CI_PAGES_URL: "https://pages.example.com/myorg/docs/myrepo",
+          CI_PROJECT_PATH: "myorg/docs/myrepo",
+        },
+        expected: "https://pages.example.com/myorg/-/docs/myrepo/-/jobs/678/artifacts",
+      },
+      {
+        name: "GitLab.com without CI_PAGES_URL",
         env: {},
         expected: "https://myorg.gitlab.io/-/myrepo/-/jobs/678/artifacts",
       },
       {
-        name: "a custom Pages domain",
-        env: { CI_SERVER_URL: "https://gitlab.example.com/gitlab/", CI_PAGES_DOMAIN: "pages.example.com" },
-        expected: "https://myorg.pages.example.com/-/myrepo/-/jobs/678/artifacts",
-      },
-      {
-        name: "an HTTP self-managed instance",
-        env: { CI_SERVER_URL: "http://gitlab.example.com", CI_PAGES_DOMAIN: "pages.example.com" },
+        name: "an HTTP instance without CI_PAGES_URL",
+        env: { CI_SERVER_URL: "http://gitlab.example.com:8080/gitlab/", CI_PAGES_DOMAIN: "pages.example.com" },
         expected: "http://myorg.pages.example.com/-/myrepo/-/jobs/678/artifacts",
       },
     ])("should build the artifact preview base for $name", ({ env, expected }) => {
-      mockEnv({
-        CI_PROJECT_ROOT_NAMESPACE_SLUG: "myorg",
-        CI_PROJECT_NAME: "myrepo",
-        CI_JOB_ID: "678",
-        ...env,
-      });
+      mockEnv({ CI_PROJECT_PATH: "myorg/myrepo", CI_JOB_ID: "678", ...env });
 
       expect(gitlab.jobArtifactsUrlBase).toBe(expected);
     });
