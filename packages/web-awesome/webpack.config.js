@@ -22,7 +22,8 @@ export default (_env, argv) => {
    * @type {import("webpack").Configuration}
    */
   const config = {
-    entry: "./src/index.tsx",
+    // Preact's debug checks run on every render, so only development builds load them.
+    entry: devMode ? ["preact/debug", "./src/index.tsx"] : "./src/index.tsx",
     output: {
       path: join(baseDir, "dist/multi"),
       filename: devMode ? "app.js" : "app-[fullhash].js",
