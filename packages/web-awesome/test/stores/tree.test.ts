@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { fetchEnvStats, statsByEnvStore } from "../../src/stores";
 import { collapsedEnvironments, currentEnvironment, environmentsStore } from "../../src/stores/env";
-import { flatTree } from "../../src/stores/keyboard";
+import { flatTree, treeFocusId } from "../../src/stores/keyboard";
+import { collapseAllChildrenFromFocus, expandAllChildrenFromFocus } from "../../src/stores/keyboardActions";
 import { searchIndexesStore } from "../../src/stores/search";
 import {
   allTreesCollapsed,
@@ -96,6 +97,34 @@ beforeEach(() => {
   currentEnvironment.value = "";
 });
 
+describe("focused tree shortcuts", () => {
+  it("saves collapsed descendants together and keeps the focused environment open", ({ onTestFinished }) => {
+    setEnvironments(["env-a", "env-b"]);
+    treeFocusId.value = "env:env-a";
+    const write = vi.spyOn(Storage.prototype, "setItem");
+    onTestFinished(() => write.mockRestore());
+
+    collapseAllChildrenFromFocus();
+
+    expect(collapsedEnvironments.value).toEqual([]);
+    expect(collapsedTrees.value).toEqual(new Set(["env-a:env-a-failed", "env-a:env-a-nested"]));
+    expect(write.mock.calls.filter(([key]) => key.endsWith(":collapsedTrees"))).toHaveLength(1);
+  });
+
+  it("opens the focused environment before expanding only the descendants it reveals", () => {
+    setEnvironments(["env-a", "env-b"]);
+    collapsedEnvironments.value = ["env-a", "env-b"];
+    collapsedTrees.value = new Set(["env-a:env-a-failed", "env-a:env-a-nested"]);
+    treeFocusId.value = "env:env-a";
+
+    expandAllChildrenFromFocus();
+
+    expect(collapsedEnvironments.value).toEqual(["env-b"]);
+    expect(expandedTrees.value).toEqual(new Set(["env-a:env-a-passed"]));
+    expect(collapsedTrees.value).toEqual(new Set(["env-a:env-a-nested"]));
+  });
+});
+
 describe("subtree expansion", () => {
   const nodes = [
     { id: "root", isRoot: true, openedByDefault: true },
@@ -133,6 +162,19 @@ describe("subtree expansion", () => {
     expect(treeWrites()).toHaveLength(1);
   });
 
+  const limitTreeStorage = (limit: number) => {
+    const expandedKey = reportData.getReportStorageKey("expandedTrees");
+    const collapsedKey = reportData.getReportStorageKey("collapsedTrees");
+    const save = localStorage.setItem.bind(localStorage);
+    return vi.spyOn(Storage.prototype, "setItem").mockImplementation((key, value) => {
+      const otherKey = key === expandedKey ? collapsedKey : expandedKey;
+      if (value.length + (localStorage.getItem(otherKey)?.length ?? 0) > limit) {
+        throw new DOMException("Storage full", "QuotaExceededError");
+      }
+      save(key, value);
+    });
+  };
+
   it("keeps the last prefix saved before a later removal frees space", ({ onTestFinished }) => {
     const expandedKey = reportData.getReportStorageKey("expandedTrees");
     const collapsedKey = reportData.getReportStorageKey("collapsedTrees");
@@ -141,14 +183,7 @@ describe("subtree expansion", () => {
 
     expandedTrees.value = new Set(["fixture"]);
     collapsedTrees.value = new Set([scope("root"), scope("failed")]);
-    const save = localStorage.setItem.bind(localStorage);
-    const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation((key, value) => {
-      const otherKey = key === expandedKey ? collapsedKey : expandedKey;
-      if (value.length + (localStorage.getItem(otherKey)?.length ?? 0) > limit) {
-        throw new DOMException("Storage full", "QuotaExceededError");
-      }
-      save(key, value);
-    });
+    const write = limitTreeStorage(limit);
     onTestFinished(() => write.mockRestore());
 
     setSubtreeState(nodes, "all", scope);
@@ -157,6 +192,44 @@ describe("subtree expansion", () => {
     expect(localStorage.getItem(expandedKey)).toBe(storedPrefix);
     expect(localStorage.getItem(collapsedKey)).toBe("[]");
   });
+
+  it.for(["a failed save", "a change in another tab"])(
+    "preserves the save order when storage is out of sync after %s",
+    (reason, { onTestFinished }) => {
+      const expandedKey = reportData.getReportStorageKey("expandedTrees");
+      const collapsedKey = reportData.getReportStorageKey("collapsedTrees");
+      const unrelated = JSON.stringify(["B", "C"]);
+      const limit = unrelated.length + "[]".length;
+
+      if (reason === "a change in another tab") {
+        expandedTrees.value = new Set(["A", "B", "C"]);
+        localStorage.setItem(expandedKey, JSON.stringify(["A"]));
+      }
+
+      const write = limitTreeStorage(limit);
+      onTestFinished(() => write.mockRestore());
+      if (reason === "a failed save") {
+        collapsedTrees.value = new Set(["X"]);
+        expandedTrees.value = new Set(["A"]);
+        expandedTrees.value = new Set(["A", "B", "C"]);
+        collapsedTrees.value = new Set();
+      }
+      expect(localStorage.getItem(expandedKey)).toBe(JSON.stringify(["A"]));
+
+      setSubtreeState(
+        [
+          { id: "A", isRoot: false, openedByDefault: false },
+          { id: "D", isRoot: false, openedByDefault: true },
+        ],
+        "none",
+        (id) => id,
+      );
+
+      expect(localStorage.getItem(expandedKey)).toBe(unrelated);
+      expect(localStorage.getItem(collapsedKey)).toBe("[]");
+      expect(collapsedTrees.value).toEqual(new Set(["D"]));
+    },
+  );
 
   it("still opens every group when storage refuses a write", ({ onTestFinished }) => {
     expandedTrees.value = new Set(["fixture"]);

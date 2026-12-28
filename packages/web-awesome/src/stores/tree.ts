@@ -7,6 +7,7 @@ import {
   fetchReportJsonData,
   getReportStorageKey,
   loadFromLocalStorage,
+  readLocalStorage,
   type SubtreeNodeState,
   type SubtreeToggleState,
   writeLocalStorage,
@@ -151,7 +152,14 @@ export const setSubtreeState = (
   // Try the growing set before any removals free space. If it fails, preserve the original order of partial saves.
   const growing = state === "all" ? expanded : collapsed;
   if (growing) {
-    if (!saveTreeIds(state === "all" ? "expandedTrees" : "collapsedTrees", growing)) {
+    // After a failed save or an edit in another tab, even a shrinking set can exceed its stored size.
+    const shrinkingKey = state === "all" ? "collapsedTrees" : "expandedTrees";
+    const shrinking = state === "all" ? collapsedTrees : expandedTrees;
+    const outOfSync =
+      collapsed &&
+      expanded &&
+      readLocalStorage(getReportStorageKey(shrinkingKey)) !== JSON.stringify([...shrinking.peek()]);
+    if (outOfSync || !saveTreeIds(state === "all" ? "expandedTrees" : "collapsedTrees", growing)) {
       applySubtreeToggleState(nodes, state, { toScopedId, isOpened: isTreeOpened, setOpened: setTreeOpened });
       return;
     }
