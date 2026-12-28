@@ -1,5 +1,7 @@
-import type { AttachmentLink, TestCase, TestStepResult } from "@allurereport/core-api";
+import type { AttachmentLink, TestCase, TestFixtureResult, TestStepResult } from "@allurereport/core-api";
 import type { AllureStoreDump, ResultFile } from "@allurereport/plugin-api";
+
+import { isolateDumpAttachments } from "./restoreAttachments.js";
 
 const assertDumpObject = (value: unknown, name: string) => {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
@@ -85,6 +87,9 @@ export const prepareStoreDump = (
   dump: AllureStoreDump,
   files: Record<string, ResultFile>,
   existingAttachments: ReadonlyMap<string, AttachmentLink>,
+  tests: ReadonlyMap<string, AttachmentLink[]>,
+  fixtureLinks: ReadonlyMap<string, AttachmentLink[]>,
+  existingFixtures: ReadonlyMap<string, TestFixtureResult>,
 ) => {
   const { metadata = {} } = dump;
   assertDumpObject(metadata, "metadata");
@@ -131,8 +136,21 @@ export const prepareStoreDump = (
     assertDumpObject(attachment, "attachment");
   }
 
-  const contents = Object.entries(files).map(([id, content]) => {
-    const link = Object.hasOwn(dump.attachments, id) ? dump.attachments[id] : existingAttachments.get(id);
+  const testAttachments = restoredIndexEntries(dump.indexAttachmentByTestResult, "indexAttachmentByTestResult");
+  const fixtureAttachments = restoredIndexEntries(dump.indexAttachmentByFixture, "indexAttachmentByFixture");
+  const testFixtures = restoredIndexEntries(dump.indexFixturesByTestResult, "indexFixturesByTestResult");
+  const globals = readList(dump.globalAttachmentIds, "globalAttachmentIds");
+  const { dump: stateDump, files: bodies } = isolateDumpAttachments(
+    dump,
+    files,
+    existingAttachments,
+    tests,
+    fixtureLinks,
+    existingFixtures,
+  );
+
+  const contents = Object.entries(bodies).map(([id, content]) => {
+    const link = Object.hasOwn(stateDump.attachments, id) ? stateDump.attachments[id] : existingAttachments.get(id);
     if (!link) {
       return { id, content };
     }
@@ -146,18 +164,28 @@ export const prepareStoreDump = (
   });
 
   return {
+    stateDump,
     metadata,
     testCases,
-    testResults,
-    fixtures,
-    attachments,
+    testResults: stateDump.testResults === dump.testResults ? testResults : Object.values(stateDump.testResults),
+    fixtures: stateDump.fixtures === dump.fixtures ? fixtures : Object.entries(stateDump.fixtures),
+    attachments: stateDump.attachments === dump.attachments ? attachments : Object.entries(stateDump.attachments),
     contents,
     globalErrors,
     qualityGateResults,
-    globalAttachmentIds: readList(dump.globalAttachmentIds, "globalAttachmentIds"),
+    globalAttachmentIds: stateDump.globalAttachmentIds ?? globals,
     ingestOrder: readList(dump.testResultIdsIngestOrder ?? [], "testResultIdsIngestOrder"),
-    testAttachments: restoredIndexEntries(dump.indexAttachmentByTestResult, "indexAttachmentByTestResult"),
-    fixtureAttachments: restoredIndexEntries(dump.indexAttachmentByFixture, "indexAttachmentByFixture"),
-    testFixtures: restoredIndexEntries(dump.indexFixturesByTestResult, "indexFixturesByTestResult"),
+    testAttachments:
+      stateDump.indexAttachmentByTestResult === dump.indexAttachmentByTestResult
+        ? testAttachments
+        : Object.entries(stateDump.indexAttachmentByTestResult),
+    fixtureAttachments:
+      stateDump.indexAttachmentByFixture === dump.indexAttachmentByFixture
+        ? fixtureAttachments
+        : Object.entries(stateDump.indexAttachmentByFixture),
+    testFixtures:
+      stateDump.indexFixturesByTestResult === dump.indexFixturesByTestResult
+        ? testFixtures
+        : Object.entries(stateDump.indexFixturesByTestResult),
   };
 };

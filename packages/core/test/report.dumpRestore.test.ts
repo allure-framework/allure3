@@ -976,6 +976,140 @@ describe("AllureReport.restoreState (dump zip)", () => {
     await report.done();
   });
 
+  it("keeps each test and fixture attachment when separate dumps use the same source names", async () => {
+    const dir = await tempDir();
+    const names = ["alpha", "beta"];
+    const proof = { name: "proof", source: "proof-attachment.txt" };
+    const setup = { name: "setup", source: "setup-attachment.txt" };
+    for (const [name, body] of [
+      ["alpha", "alpha"],
+      ["beta", "beta"],
+      ["beta", "old"],
+    ] as const) {
+      const input = await tempDir();
+      await writeFile(join(input, proof.source), body);
+      await writeFile(join(input, setup.source), `setup ${body}`);
+      await writeFile(
+        join(input, "test-result.json"),
+        JSON.stringify({ uuid: name, name, status: "passed", steps: [{ name: "step", attachments: [proof] }] }),
+      );
+      const producer = new AllureReport(await resolveConfig({ dump: join(dir, body) }, { plugins: {} }));
+      await producer.start();
+      await producer.readDirectory(input);
+      await producer.store.visitTestFixtureResult(
+        {
+          uuid: "setup",
+          type: "before",
+          name,
+          testResults: [name],
+          steps: [{ type: "attachment", name: setup.name, originalFileName: setup.source }],
+        },
+        { readerId: "fixture-reader" },
+      );
+      await producer.done();
+    }
+
+    const unused = join(dir, "unused.zip");
+    const id = md5(setup.source);
+    const lost = md5(proof.source);
+    await writeDumpZip(unused, [], {
+      [AllureStoreDumpFiles.TestResults]: JSON.stringify({ lost: { id: "lost", name: "lost", steps: [] } }),
+      [AllureStoreDumpFiles.IndexAttachmentsByTestResults]: JSON.stringify({ lost: [lost] }),
+      [AllureStoreDumpFiles.Attachments]: JSON.stringify({
+        [id]: { id, originalFileName: setup.source, used: false },
+        [lost]: { id: lost, originalFileName: proof.source, used: false },
+      }),
+    });
+    const dump = join(dir, "merged");
+    const merged = new AllureReport(await resolveConfig({ dump }, { plugins: {} }));
+    await merged.restoreState([...names.map((name) => join(dir, `${name}.zip`)), unused]);
+    await merged.start();
+    const [alias] = merged.store.dumpState().indexAttachmentByTestResult[md5("beta")];
+    await merged.done();
+
+    const restored = new AllureReport(await resolveConfig({}, { plugins: {} }));
+    await restored.restoreState([join(dir, "old.zip"), `${dump}.zip`]);
+    await restored.start();
+    const { store } = restored;
+    const state = store.dumpState();
+    const missing = await store.attachmentsByTrId("lost");
+    expect(missing).toMatchObject([{ missed: true }]);
+    expect(await store.attachmentContentById(missing[0].id)).toBeUndefined();
+    for (const name of names) {
+      const testId = md5(name);
+      const [proofId] = state.indexAttachmentByTestResult[testId];
+      expect(state.indexAttachmentByTestResult[testId]).toHaveLength(1);
+      expect(state.indexFixturesByTestResult[testId]).toHaveLength(1);
+      const [fixtureId] = state.indexFixturesByTestResult[testId];
+      expect(state.indexAttachmentByFixture[fixtureId]).toHaveLength(1);
+      const [setupId] = state.indexAttachmentByFixture[fixtureId];
+      expect(state.testResults[testId].steps).toMatchObject([{ steps: [{ link: { id: proofId } }] }]);
+      expect(state.fixtures[fixtureId]).toMatchObject({
+        name,
+        testResultIds: [testId],
+        steps: [{ link: { id: setupId } }],
+      });
+      const proofFile = await store.attachmentContentById(proofId);
+      const setupFile = await store.attachmentContentById(setupId);
+      expect(await proofFile?.asUtf8String()).toBe(name);
+      expect(await setupFile?.asUtf8String()).toBe(`setup ${name}`);
+    }
+    await restoreWithCorruptAttachment(restored, `${dump}.zip`, alias);
+    const updated = await store.attachmentsByTrId(md5("beta"));
+    expect(updated).toMatchObject([{ missed: true }]);
+    expect(await store.attachmentContentById(updated[0].id)).toBeUndefined();
+    const [healthy] = await store.attachmentsByTrId(md5("alpha"));
+    const file = await store.attachmentContentById(healthy.id);
+    expect(await file?.asUtf8String()).toBe("alpha");
+    await restored.done();
+  });
+
+  it("keeps legacy owners independent when an older writer shared one attachment ID", async () => {
+    const { report, input, attachmentId: id } = await startRestoredReport();
+    const { attachments, testResults } = report.store.dumpState();
+    const old = testResults[md5("old")];
+    const other = { ...old, id: "other" };
+    const legacy = tempZipPath();
+    await writeDumpZip(legacy, [{ name: id, data: Buffer.from("shared") }], {
+      [AllureStoreDumpFiles.TestResults]: JSON.stringify({ other, [old.id]: old }),
+      [AllureStoreDumpFiles.Attachments]: JSON.stringify(attachments),
+      [AllureStoreDumpFiles.IndexAttachmentsByTestResults]: JSON.stringify({ other: [id], [old.id]: [id] }),
+    });
+    const body = async (store: AllureStore, owner: string) => {
+      const links = await store.attachmentsByTrId(owner);
+      expect(links).toHaveLength(1);
+      return (await store.attachmentContentById(links[0].id))?.asUtf8String();
+    };
+
+    await report.restoreState([legacy]);
+    expect(await body(report.store, old.id)).toBe("shared");
+    await report.done();
+
+    const fresh = new AllureReport(await resolveConfig({}, { plugins: {} }));
+    await fresh.restoreState([legacy, input]);
+    await fresh.start();
+    expect(await body(fresh.store, old.id)).toBe("restored");
+    expect(await body(fresh.store, other.id)).toBe("shared");
+    await fresh.done();
+  });
+
+  it("rejects an array of test results before remapping colliding attachments", async () => {
+    const { report, attachmentId, source } = await startRestoredReport();
+    const invalid = tempZipPath();
+    await writeDumpZip(invalid, [{ name: attachmentId, data: Buffer.from("other") }], {
+      [AllureStoreDumpFiles.TestResults]: JSON.stringify([{ id: "other", name: "other", steps: [] }]),
+      [AllureStoreDumpFiles.Attachments]: JSON.stringify({
+        [attachmentId]: { id: attachmentId, originalFileName: source, used: true },
+      }),
+      [AllureStoreDumpFiles.IndexAttachmentsByTestResults]: JSON.stringify({ other: [attachmentId] }),
+    });
+    const errors = vi.spyOn(nodeConsole, "error").mockImplementation(() => {});
+    await report.restoreState([invalid]);
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining("testResults must be an object"));
+    expect(await report.store.allTestResults()).toMatchObject([{ id: md5("old") }]);
+    await report.done();
+  });
+
   it("keeps fixtures with their own tests when readers reuse a fixture UUID", async () => {
     const config = await resolveConfig({}, { plugins: {} });
     const merged = new AllureReport(config);
