@@ -5,10 +5,7 @@ export type TestResultAttempt = {
   attempt: number;
 };
 
-/**
- * All attempts of a retried test, the final one first. `retries` holds every attempt except the given one,
- * so it goes back to its own place and the numbers are the same whichever attempt is open.
- */
+// `retries` holds every attempt except the given one, the latest first
 export const getAttempts = (testResult?: ReportTestResult): TestResultAttempt[] => {
   const attempts: ReportRetry[] = [...(testResult?.retries ?? [])];
 
@@ -23,6 +20,5 @@ export const getAttempts = (testResult?: ReportTestResult): TestResultAttempt[] 
   return attempts.map((item, index) => ({ testResult: item, attempt: total - index }));
 };
 
-/** Only the final attempt is listed in the tree and in the navigation. */
 export const getFinalTestResultId = (testResult?: ReportTestResult): string | undefined =>
   (testResult?.isRetry && testResult.retries?.[0]?.id) || testResult?.id;

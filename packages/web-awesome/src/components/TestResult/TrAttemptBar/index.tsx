@@ -36,7 +36,6 @@ const AttemptArrow: FunctionalComponent<{ type: "prev" | "next"; testResultId?: 
   );
 };
 
-/** Names the open attempt of a retried test and leads to the other ones. It has the same place on every attempt. */
 export const TrAttemptBar: FunctionalComponent<{ testResult?: ReportTestResult }> = ({ testResult }) => {
   const { t } = useI18n("ui");
   const { t: statuses } = useI18n("statuses");

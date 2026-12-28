@@ -19,7 +19,6 @@ export const testResultStore = signal<StoreSignalState<TrStoreState>>({
   data: undefined,
 });
 
-/** The open result as the tree and the navigation know it: for an earlier attempt it's the final one. */
 export const currentFinalTrId = computed(() => {
   const testResultId = currentTrId.value;
 
