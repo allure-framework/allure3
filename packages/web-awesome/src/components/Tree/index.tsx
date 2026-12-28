@@ -16,6 +16,7 @@ import {
   isTreeOpened,
   noTests,
   noTestsFound,
+  orderedEnvTrees,
   setSubtreeState,
   toggleTree,
   treeStore,
@@ -186,7 +187,7 @@ export const TreeList = () => {
         // render tree section for every environment
         return (
           <>
-            {Object.entries(filteredTree.value).map(([key, value]) => {
+            {orderedEnvTrees.value.map(([key, value]) => {
               const { total } = value.statistic;
 
               if (total === 0) {

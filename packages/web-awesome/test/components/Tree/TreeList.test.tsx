@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { TreeList } from "@/components/Tree";
 import { reportStatsStore, statsByEnvStore, waitForI18next } from "@/stores";
 import { collapsedEnvironments, currentEnvironment, environmentsStore } from "@/stores/env";
+import { flatTree } from "@/stores/keyboard";
 import { collapsedTrees, expandedTrees, treeStore } from "@/stores/tree";
 
 import type { ReportTree, ReportTreeLeaf } from "../../../types";
@@ -138,6 +139,35 @@ describe("TreeList timestamps", () => {
 });
 
 describe("TreeList environments", () => {
+  it.each([
+    {
+      name: "environment ids are numeric",
+      reportOrder: ["default", "20", "22"],
+      loadedOrder: ["default", "20", "22"],
+    },
+    {
+      name: "a selected environment was loaded first",
+      reportOrder: ["default", "dev", "staging", "prod"],
+      loadedOrder: ["prod", "default", "dev", "staging"],
+    },
+  ])("should list environments in the report's order when $name", ({ reportOrder, loadedOrder }) => {
+    setReport(reportOrder.map((id) => ({ id, leafCount: 1 })));
+    treeStore.value = {
+      loading: false,
+      error: undefined,
+      data: Object.fromEntries(loadedOrder.map((id) => [id, makeTree(id, 1)])),
+    };
+
+    render(<TreeList />);
+
+    const leafIds = reportOrder.map((id) => `${id}-leaf-0`);
+
+    expect(visibleLeafIds()).toEqual(leafIds);
+    expect(flatTree.value.filter(({ kind }) => kind === "leaf").map(({ testResultId }) => testResultId)).toEqual(
+      leafIds,
+    );
+  });
+
   it("paginates each environment on its own and drops a collapsed environment from the document", async () => {
     setReport([
       { id: "env-a", leafCount: 31 },

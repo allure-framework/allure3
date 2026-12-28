@@ -24,6 +24,7 @@ import {
   isTreeOpened,
   noTests,
   noTestsFound,
+  orderedEnvTrees,
   setTreeOpened,
 } from "@/stores/tree";
 
@@ -177,7 +178,7 @@ export const isHotkeyScopeActive = (scope: "global" | "tree" | "testResult"): bo
 };
 
 const buildEnvSections = () => {
-  return Object.entries(filteredTree.value)
+  return orderedEnvTrees.value
     .map(([envId, tree]) => {
       const stats = statsByEnvStore.value.data[envId];
 

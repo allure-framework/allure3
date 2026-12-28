@@ -319,6 +319,16 @@ export const filteredTree = computed(() => {
   }, createDictionary<RecursiveTree>());
 });
 
+/**
+ * Trees in the report's environment order. Object keys can't keep it: they follow the loading order, integers first.
+ */
+export const orderedEnvTrees = computed(() => {
+  const order = new Map(environmentsStore.value.data.map(({ id }, index) => [id, index]));
+  const position = (id: string) => order.get(id) ?? order.size;
+
+  return Object.entries(filteredTree.value).sort(([a], [b]) => position(a) - position(b));
+});
+
 export const noTestsFound = computed(
   () => !Object.values(filteredTree.value).some((tree) => !isRecursiveTreeEmpty(tree)),
 );
