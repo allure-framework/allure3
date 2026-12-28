@@ -30,6 +30,7 @@ describe("stores > treeFilters > utils", () => {
       [{ status: "failed" }, "status"],
       [{ flaky: true }, "flaky"],
       [{ retry: true }, "retry"],
+      [{ retriesStatusChange: true }, "retriesStatusChange"],
       [{ resolution: ["issue"] }, "resolution"],
       [{ transition: ["new"] }, "transition"],
       [{ tags: ["smoke"] }, "tags"],

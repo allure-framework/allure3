@@ -88,6 +88,21 @@ test.describe("retries", () => {
       await expect(treePage.leafLocator).toHaveCount(3);
     });
 
+    test("shows only tests whose status changed on retry", async ({ page }) => {
+      await page.goto(bootstrap.url);
+
+      await expect(treePage.leafLocator).toHaveCount(3);
+      await treePage.toggleRetriesStatusChangeFilter();
+      await expect(treePage.leafLocator).toHaveCount(1);
+      await expect(treePage.getLeafByTitle(firstTestWithRetries)).toBeVisible();
+
+      await page.reload();
+      await expect(treePage.leafLocator).toHaveCount(1);
+
+      await treePage.toggleRetriesStatusChangeFilter();
+      await expect(treePage.leafLocator).toHaveCount(3);
+    });
+
     test("should show retry count and status change icons in the tree for tests with retries", async ({ page }) => {
       await page.goto(bootstrap.url);
 

@@ -24,6 +24,7 @@ export const PARAMS = {
   STATUS: "status",
   FLAKY: "flaky",
   RETRY: "retry",
+  RETRIES_STATUS_CHANGE: "retriesStatusChange",
   RESOLUTION: "resolution",
   TRANSITION: "transition",
   TAGS: "tags",

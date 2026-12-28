@@ -84,6 +84,15 @@ export const setRetryFilter = (retry?: boolean) => {
   });
 };
 
+export const setRetriesStatusChangeFilter = (retriesStatusChange?: boolean) => {
+  preserveTreeScrollPosition(() => {
+    setParams({
+      key: PARAMS.RETRIES_STATUS_CHANGE,
+      value: retriesStatusChange ? "true" : undefined,
+    });
+  });
+};
+
 export const setResolutionFilter = (resolution: ResolutionFilterValue[]) => {
   preserveTreeScrollPosition(() => {
     setParams({
@@ -134,6 +143,7 @@ export const clearTreeFilterParams = () => {
     setParams(
       { key: PARAMS.QUERY, value: undefined },
       { key: PARAMS.RETRY, value: undefined },
+      { key: PARAMS.RETRIES_STATUS_CHANGE, value: undefined },
       { key: PARAMS.FLAKY, value: undefined },
       { key: PARAMS.RESOLUTION, value: [] },
       { key: PARAMS.TRANSITION, value: [] },
