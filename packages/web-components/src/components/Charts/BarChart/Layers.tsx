@@ -4,7 +4,7 @@ import { animated, useSpring } from "@react-spring/web";
 import toNumber from "lodash/toNumber.js";
 import { createContext, createElement } from "preact";
 import { createPortal } from "preact/compat";
-import { useCallback, useContext, useEffect, useId, useMemo } from "preact/hooks";
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo } from "preact/hooks";
 
 import { useTooltip } from "@/components/Charts/hooks/useTooltip";
 
@@ -109,7 +109,8 @@ export const BarChartItemHoverLayer = <T extends BarDatum>(
     activateBarTooltip(dismiss);
     void handleShowTooltip(target, value);
   };
-  useEffect(() => {
+  // Escape can arrive as soon as focus reveals the tooltip, before a passive effect runs.
+  useLayoutEffect(() => {
     if (!isVisible) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && dismissActiveBarTooltip === dismiss) {

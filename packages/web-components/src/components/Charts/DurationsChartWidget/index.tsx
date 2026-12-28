@@ -1,3 +1,5 @@
+import { formatDuration } from "@allurereport/core-api";
+import type { AxisTickProps } from "@nivo/axes";
 import type { BarDatum } from "@nivo/bar";
 import type { FunctionalComponent } from "preact";
 import { useMemo } from "preact/hooks";
@@ -10,6 +12,39 @@ import { BarChart } from "../BarChart/BarChart.js";
 import { formatNumber } from "../Legend/LegendItem/index.js";
 import type { LegendItemValue } from "../Legend/LegendItem/types.js";
 import type { Props } from "./types.js";
+
+const getTickValue = (bounds: number[]) => {
+  // Keep whole milliseconds and increase precision only when rounding would merge distinct boundaries.
+  const wholeDigits = Math.max(...bounds.map((ms) => Math.trunc(Math.abs(ms)).toString().length));
+  for (let digits = Math.max(8, wholeDigits + 1); digits < 17; digits++) {
+    const round = (ms: number) => Number(ms.toPrecision(digits));
+    if (new Set(bounds.map(round)).size === bounds.length) {
+      return round;
+    }
+  }
+
+  return (ms: number) => ms;
+};
+
+const DurationTick = ({ x, y, value, format, theme }: AxisTickProps<number | string>) => {
+  const label = String(format?.(value) ?? value);
+  const separator = label.indexOf(" - ");
+
+  return (
+    <text x={x} y={y + 15} textAnchor="middle" fontSize={theme.text.fontSize} fill={theme.text.fill}>
+      {separator < 0 ? (
+        label
+      ) : (
+        <>
+          {label.slice(0, separator + 2)}
+          <tspan x={x} dy="1.25em">
+            {label.slice(separator + 2)}
+          </tspan>
+        </>
+      )}
+    </text>
+  );
+};
 
 const COLORS = [
   "var(--color-chart-categorical-1)",
@@ -52,6 +87,13 @@ export const DurationsChartWidget: FunctionalComponent<Props> = (props) => {
 
   const colors = useMemo(() => getColorsForKeys(Object.keys(keys)), [keys]);
   const totalLabel = i18n("legend.total");
+  const bounds = [...new Set(data.flatMap(({ from, to }) => [from, to]))];
+  const durationInMilliseconds =
+    bounds.some((ms) => !Number.isInteger(ms)) || new Set(bounds.map(formatDuration)).size !== bounds.length;
+  const tickValue = getTickValue(bounds);
+  const minBottomTickSpacing = durationInMilliseconds
+    ? Math.max(112, ...bounds.map((ms) => tickValue(ms).toString().length * 8 + 32))
+    : 80;
 
   const legend: LegendItemValue<BarDatum>[] = useMemo(
     () =>
@@ -118,9 +160,19 @@ export const DurationsChartWidget: FunctionalComponent<Props> = (props) => {
             return value > 0;
           })
         }
-        formatIndexBy={(arg) => i18n("tooltips.durationRange", { from: arg.from ?? 0, to: arg.to })}
-        formatBottomTick={(_, item) => i18n("ticks.durationRange", { from: item.from ?? 0, to: item.to })}
-        bottomTickRotation={45}
+        formatIndexBy={(item) =>
+          // Nivo removes zero-valued fields from the data passed to the tooltip and accessible name.
+          i18n("tooltips.durationRange", { from: item.from ?? 0, to: item.to ?? 0, durationInMilliseconds })
+        }
+        formatBottomTick={(_, item) =>
+          i18n("ticks.durationRange", {
+            from: tickValue(item.from),
+            to: tickValue(item.to),
+            durationInMilliseconds,
+          })
+        }
+        minBottomTickSpacing={minBottomTickSpacing}
+        renderBottomTick={DurationTick}
         bottomTickSize={chartData.length > 4 ? 10 : 12}
         formatLegendValue={({ value }) => {
           // Don't show zero values in legend

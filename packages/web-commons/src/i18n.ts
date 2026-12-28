@@ -1,3 +1,5 @@
+import { formatDuration } from "@allurereport/core-api";
+
 export const AVAILABLE_LOCALES = [
   "en",
   "en-iso",
@@ -25,6 +27,9 @@ export const AVAILABLE_LOCALES = [
 ] as const;
 
 export const DEFAULT_LOCALE = "en";
+
+export const formatDurationValue = (value: number, _locale?: string, options?: { durationInMilliseconds?: boolean }) =>
+  options?.durationInMilliseconds ? `${value}ms` : formatDuration(value);
 
 export type LangLocale = (typeof AVAILABLE_LOCALES)[number];
 
