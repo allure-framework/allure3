@@ -78,8 +78,8 @@ import {
   resolveStoredEnvironmentIdentity,
   validateAllowedEnvironmentId,
 } from "../utils/environment.js";
-import { createFlakyDetector } from "../utils/flaky.js";
-import { getStatusTransition } from "../utils/new.js";
+import { createFlakyDetector, supportsFlakyDetection } from "../utils/flaky.js";
+import { getStatusTransition, hasSignificantStatus } from "../utils/new.js";
 import { testFixtureResultRawToState, testResultRawToState } from "./convert.js";
 import { appendRestoredIndex, prepareStoreDump } from "./restore.js";
 import { RetrySubstore } from "./retrySubstore.js";
@@ -148,6 +148,7 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
   readonly #testCases: Map<string, TestCase>;
   readonly #metadata: Map<string, any>;
   readonly #history: AllureHistory | undefined;
+  readonly #includePassedTests: boolean;
   readonly #detectFlaky: (tr: TestResult, history: (HistoryTestResult | undefined)[]) => boolean;
   readonly #resolutionsConfig: ResolutionsConfig | undefined;
   readonly #resolutionIssues: Map<string, ResolutionIssue> = new Map();
@@ -271,6 +272,7 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
     this.#metadata = new Map<string, any>();
     this.#fixtures = new Map<string, TestFixtureResult>();
     this.#history = history;
+    this.#includePassedTests = flakyDetection?.includePassedTests ?? false;
     this.#detectFlaky = createFlakyDetector(flakyDetection);
     this.#resolutionsConfig = resolutionsConfig;
     validateMetricsConfig(metricsConfig);
@@ -823,9 +825,27 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
     return this.#historyPoints.map((point) => lookup(point, result));
   }
 
-  #applyHistoryFlags(result: TestResult, history: (HistoryTestResult | undefined)[]): void {
+  #applyHistoryFlags(result: TestResult, lookup: ReturnType<typeof createHistoryTestResultLookup>): void {
+    const reported = result.sourceMetadata?.reportedFlaky === true;
+    if (reported || !supportsFlakyDetection(result.status, this.#includePassedTests)) {
+      let previous: HistoryTestResult | undefined;
+      for (const point of this.#historyPoints) {
+        const item = lookup(point, result);
+        if (item) {
+          previous = item;
+          if (hasSignificantStatus(item)) {
+            break;
+          }
+        }
+      }
+      result.flaky = reported;
+      result.transition = getStatusTransition(result, previous ? [previous] : []);
+      return;
+    }
+
+    const history = this.#historyFor(result, lookup);
     const current = { ...result, retries: this.#retriesByTr(result) };
-    result.flaky = result.sourceMetadata?.reportedFlaky === true || this.#detectFlaky(current, history);
+    result.flaky = this.#detectFlaky(current, history);
     const resolvedHistory = history.filter((entry): entry is HistoryTestResult => entry !== undefined);
     result.transition = getStatusTransition(result, resolvedHistory);
   }
@@ -843,7 +863,7 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
     const lookup = this.#getHistoryLookup();
 
     for (const result of testResults) {
-      this.#applyHistoryFlags(result, this.#historyFor(result, lookup));
+      this.#applyHistoryFlags(result, lookup);
     }
   }
 
@@ -1138,7 +1158,7 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
 
     if (this.#history) {
       const lookup = createHistoryTestResultLookup([testResult]);
-      this.#applyHistoryFlags(testResult, this.#historyFor(testResult, lookup));
+      this.#applyHistoryFlags(testResult, lookup);
     }
 
     this.#classifyResolution(testResult);
