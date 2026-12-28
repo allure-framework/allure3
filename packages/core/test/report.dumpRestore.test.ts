@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import { getGlobalLogLevel, setGlobalLogLevel } from "@allurereport/cli-commons";
-import { type TestResult, calculateParametersHash } from "@allurereport/core-api";
+import { ExpressionError, type TestResult, calculateParametersHash } from "@allurereport/core-api";
 import { type AllureStore, AllureStoreDumpFiles, type PluginContext, md5 } from "@allurereport/plugin-api";
 import { PathResultFile, type RawTestResult } from "@allurereport/reader-api";
 import { attachment, epic, feature, label, step, story } from "allure-js-commons";
@@ -18,7 +18,7 @@ import ZipReadStream from "node-stream-zip";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import ZipWriteStream from "zip-stream";
 
-import { resolveConfig } from "../src/index.js";
+import { type AllureConfig, resolveConfig } from "../src/index.js";
 import { AllureReport } from "../src/report.js";
 import { RealtimeUpdateScheduler } from "../src/utils/realtimeUpdateScheduler.js";
 
@@ -454,6 +454,146 @@ describe("AllureReport.restoreState (dump zip)", () => {
     }
   });
 
+  const writeResultDump = async (dir: string, result: RawTestResult & { name: string }, config: AllureConfig) => {
+    const dump = join(dir, result.name);
+    await step(`write a dump for ${result.name}`, async () => {
+      const file = `${dump}-result.json`;
+      await writeFile(file, JSON.stringify({ uuid: result.name, ...result }));
+      const producer = new AllureReport(await resolveConfig({ ...config, dump }, { plugins: {} }));
+      await producer.start();
+      await producer.readFile(file);
+      await producer.done();
+    });
+    return `${dump}.zip`;
+  };
+
+  it.each([{ order: ["qa"] }, { order: ["other", "qa"] }, { order: ["qa", "other"] }])(
+    "keeps the gate independent of a rejected dump in $order",
+    async ({ order }) => {
+      const dir = await tempDir();
+      const output = join(dir, "report");
+      const errors = vi.spyOn(nodeConsole, "error").mockImplementation(() => {});
+
+      const dumps: string[] = [];
+      for (const environment of order) {
+        const status = environment === "qa" ? "failed" : "passed";
+        dumps.push(await writeResultDump(dir, { name: environment, status }, { environment }));
+      }
+
+      const report = new AllureReport(
+        await resolveConfig(
+          {
+            output,
+            allowedEnvironments: ["qa"],
+            resolutions: {
+              knownIssuesPath: join(dir, "known-issues.json"),
+              rules: [{ resolution: "muted", environment: ["qa"], comment: "Known failure" }],
+            },
+            qualityGate: { rules: [{ maxFailures: 0 }, { minTestsCount: 1 }] },
+          },
+          { cwd: dir, plugins: {} },
+        ),
+      );
+
+      await report.restoreState(dumps);
+      await report.start();
+      const trs = await report.store.allTestResults();
+      const { results } = await report.validate({ trs });
+      await report.done();
+
+      if (order.includes("other")) {
+        expect(errors).toHaveBeenCalledWith(
+          expect.stringContaining('environment id "other" is not listed in allowedEnvironments'),
+        );
+      }
+      await expect(readArtifactsManifest(output)).resolves.toEqual([expect.objectContaining({ name: "qa.zip" })]);
+      expect(results).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ key: "maxFailures", status: "passed" }),
+          expect.objectContaining({ key: "minTestsCount", status: "failed" }),
+        ]),
+      );
+      expect(trs).toMatchObject([
+        { name: "qa", status: "failed", resolution: "muted", resolutionComment: "Known failure" },
+      ]);
+    },
+  );
+
+  it("propagates a matcher error before rejecting a stored quality gate environment", async () => {
+    const dir = await tempDir();
+    const dump = join(dir, "producer");
+    const producer = new AllureReport(
+      await resolveConfig(
+        { dump, environment: "qa", environments: { qa: { name: "QA West", matcher: () => true } } },
+        { cwd: dir, plugins: {} },
+      ),
+    );
+    await writeFile(join(dir, "test-result.json"), JSON.stringify({ uuid: "test", name: "test", status: "passed" }));
+    await writeFile(
+      join(dir, "check-quality-gate.json"),
+      JSON.stringify({ key: "check", status: "passed", source: { type: "manual" } }),
+    );
+    await producer.start();
+    await producer.readDirectory(dir);
+    await producer.done();
+    expect(await producer.store.qualityGateResults()).toMatchObject([{ environment: "QA West" }]);
+
+    const report = new AllureReport(
+      await resolveConfig(
+        {
+          allowedEnvironments: ["qa"],
+          environments: { qa: { matcher: "${{ labels[0].value == 'chrome' }}" } },
+          dynamicEnvironments: { label: "host" },
+        },
+        { cwd: dir, plugins: {} },
+      ),
+    );
+    const before = structuredClone(report.store.dumpState());
+    const restoration = report.restoreState([`${dump}.zip`]);
+
+    await expect(restoration).rejects.toThrow(ExpressionError);
+    await expect(restoration).rejects.toThrow('Invalid expression at environments["qa"].matcher');
+    expect(report.store.dumpState()).toEqual(before);
+  });
+
+  it("skips a conflicting dynamic environment without affecting the gate or the next dump", async () => {
+    const dir = await tempDir();
+    const output = join(dir, "report");
+    const errors = vi.spyOn(nodeConsole, "error").mockImplementation(() => {});
+    const dynamicEnvironments = { label: "host" };
+    const dump = (name: string, host: string, status: "passed" | "failed") =>
+      writeResultDump(dir, { name, status, labels: [{ name: "host", value: host }] }, { dynamicEnvironments });
+    const first = await dump("first", "ci.01", "passed");
+    const conflict = await dump("conflict", "ci_01", "failed");
+    const last = await dump("last", "ci.01", "passed");
+    const report = new AllureReport(
+      await resolveConfig(
+        {
+          output,
+          dynamicEnvironments,
+          qualityGate: { rules: [{ maxFailures: 0 }, { minTestsCount: 3 }] },
+        },
+        { cwd: dir, plugins: {} },
+      ),
+    );
+
+    await report.restoreState([first, conflict, last]);
+    await report.start();
+    const trs = await report.store.allTestResults({ includeRetries: false });
+    const { results } = await report.validate({ trs });
+    await report.done();
+
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('both normalized to the environment id "ci_01"'));
+    expect((await readArtifactsManifest(output)).map(({ name }) => name)).toEqual(["first.zip", "last.zip"]);
+    expect(trs.map(({ name }) => name)).toEqual(["first", "last"]);
+    expect(results).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: "maxFailures", status: "passed" }),
+        expect.objectContaining({ key: "minTestsCount", status: "failed" }),
+      ]),
+    );
+  });
+
   it("omits missing and failed dump restore attempts from the local artifacts manifest", async () => {
     const dir = await tempDir();
     const missingZipPath = join(dir, "missing.zip");
@@ -538,6 +678,39 @@ describe("AllureReport.restoreState (dump zip)", () => {
         path: manifestPath(dir, outerZipPath),
       },
     ]);
+  });
+
+  it("excludes a skipped dump from minTestsCount and restores the next dump", async () => {
+    const dir = await tempDir();
+    const output = join(dir, "report");
+    const invalid = join(dir, "invalid.zip");
+    const valid = join(dir, "valid.zip");
+    const results = (id: string) => JSON.stringify({ [id]: { id, name: id, status: "passed" } });
+    await writeDumpZip(invalid, [], {
+      [AllureStoreDumpFiles.TestResults]: results("skipped"),
+      [AllureStoreDumpFiles.Metadata]: "null",
+    });
+    await writeDumpZip(valid, [], {
+      [AllureStoreDumpFiles.TestResults]: results("accepted"),
+      [AllureStoreDumpFiles.TestResultIngestOrder]: undefined,
+    });
+    const errors = vi.spyOn(nodeConsole, "error").mockImplementation(() => {});
+    const config = await resolveConfig(
+      { output, qualityGate: { rules: [{ minTestsCount: 2 }] } },
+      { cwd: dir, plugins: {} },
+    );
+    const report = new AllureReport(config);
+
+    await report.restoreState([invalid, valid]);
+    await report.start();
+    const trs = await report.store.allTestResults({ includeRetries: false });
+    const gate = await report.validate({ trs });
+    await report.done();
+
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining(`Failed to restore state from "${invalid}"`));
+    expect(trs.map(({ id }) => id)).toEqual(["accepted"]);
+    expect(gate.results).toMatchObject([{ key: "minTestsCount", status: "failed", details: { actual: 1 } }]);
+    expect((await readArtifactsManifest(output)).map(({ name }) => name)).toEqual(["valid.zip"]);
   });
 
   it("reads and closes the same archive when the dump is replaced just before opening", async () => {

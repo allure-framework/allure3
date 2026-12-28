@@ -3595,9 +3595,11 @@ describe("environments", () => {
       });
       await source.visitTestResult(raw("restored test", "alpha"), { readerId });
 
+      const before = structuredClone(target.dumpState());
       const restoration = target.restoreState(source.dumpState());
 
       await expect(restoration).rejects.toThrow(failure.message);
+      expect(target.dumpState()).toEqual(before);
     });
 
     it("should keep dynamic environments and their names after dump and restore", async () => {
@@ -3673,12 +3675,73 @@ describe("environments", () => {
       const target = new DefaultAllureStore({ dynamicEnvironments: hostResolver });
 
       await first.visitTestResult(raw("a", "a.b"), { readerId });
+      await second.visitTestResult(raw("new host", "c.d"), { readerId });
       await second.visitTestResult(raw("b", "a b"), { readerId });
       await target.restoreState(first.dumpState());
+      const before = structuredClone(target.dumpState());
 
       await expect(target.restoreState(second.dumpState())).rejects.toThrow(
         /both normalized to the environment id "a_b"/,
       );
+      expect(target.dumpState()).toEqual(before);
+
+      await target.visitTestResult(raw("later", "c_d"), { readerId });
+      expect(await target.allTestResults()).toContainEqual(
+        expect.objectContaining({ name: "later", environment: "c_d" }),
+      );
+    });
+
+    it.each([
+      { existing: ["replaced"], error: ExpressionError },
+      { existing: ["replaced", "conflict"], error: ExpressionError },
+      { existing: ["conflict", "replaced"], error: /both normalized to the environment id "ci_01"/ },
+    ])("checks dynamic environment errors in Store order for $existing", async ({ existing, error }) => {
+      const target = new DefaultAllureStore({
+        dynamicEnvironments: ({ labels }) => {
+          const host = hostResolver({ labels });
+
+          if (!host) {
+            throw new ExpressionError("Missing host");
+          }
+
+          return host;
+        },
+      });
+      const source = new DefaultAllureStore({ environment: "ci_01" });
+
+      for (const uuid of existing) {
+        await target.visitTestResult({ ...raw(uuid, "ci.01"), uuid }, { readerId });
+      }
+      await source.visitTestResult({ ...raw("conflict", "ci_01"), uuid: "conflict" }, { readerId });
+      await source.visitTestResult({ ...raw("replaced"), uuid: "replaced" }, { readerId });
+      const before = structuredClone(target.dumpState());
+
+      await expect(target.restoreState(source.dumpState())).rejects.toThrow(error);
+      expect(target.dumpState()).toEqual(before);
+    });
+
+    it("preserves a failed result when a conflicting dump reuses its UUID", async () => {
+      const target = new DefaultAllureStore({ dynamicEnvironments: hostResolver, allowedEnvironments: ["ci_01"] });
+      const source = new DefaultAllureStore({ dynamicEnvironments: hostResolver });
+      await target.visitTestResult({ ...raw("original", "ci.01"), uuid: "shared", status: "failed" }, { readerId });
+      await source.visitTestResult({ ...raw("replacement", "ci_01"), uuid: "shared", status: "passed" }, { readerId });
+
+      await expect(target.restoreState(source.dumpState())).rejects.toThrow(
+        /both normalized to the environment id "ci_01"/,
+      );
+      expect(await target.allTestResults()).toMatchObject([{ name: "original", status: "failed" }]);
+    });
+
+    it("rejects colliding dynamic values within a single dump before adding either result", async () => {
+      const source = new DefaultAllureStore({ environment: "ci_01" });
+      const target = new DefaultAllureStore({ dynamicEnvironments: hostResolver });
+      await source.visitTestResult(raw("first", "ci.01"), { readerId });
+      await source.visitTestResult(raw("second", "ci_01"), { readerId });
+
+      await expect(target.restoreState(source.dumpState())).rejects.toThrow(
+        /both normalized to the environment id "ci_01"/,
+      );
+      expect(await target.allTestResults()).toEqual([]);
     });
 
     it("should accept the same value restored from several dumps", async () => {
@@ -4543,6 +4606,93 @@ describe("variables", () => {
 });
 
 describe("dump state", () => {
+  const incoming = { id: "incoming", name: "incoming", fullName: "suite.incoming", status: "passed" };
+  const withResult = (fields: object) => ({ testResults: { incoming: { ...incoming, ...fields } } });
+
+  it.each([
+    ["parameters", withResult({ parameters: {} })],
+    ["ingest order", { testResultIdsIngestOrder: {} }],
+    ["test attachments", { indexAttachmentByTestResult: { incoming: {} } }],
+    ["fixture attachments", { indexAttachmentByFixture: { fixture: {} } }],
+    ["fixture index", { indexFixturesByTestResult: { incoming: {} } }],
+    ["metadata", { metadata: null }],
+    ["attachment", { attachments: { file: null } }],
+    ["environments", { environments: [null] }],
+    ["test case ID", { testCases: { incoming: { fullName: incoming.fullName, allureId: 123 } } }],
+    ["inline test case ID", withResult({ testCase: { allureId: 123 } })],
+    ["inline test case", withResult({ testCase: "case" })],
+    ["external ID", withResult({ testCase: { externalId: ["case"] } })],
+    ["test result", { testResults: { incoming: "test" } }],
+    ["global attachment IDs", { globalAttachmentIds: {} }],
+    ["global errors", { globalErrors: null }],
+    ["global error entry", { globalErrors: [null] }],
+    ["fixtures", { fixtures: null }],
+    ["fixture entry", { fixtures: { setup: null } }],
+    ["fixture steps", { fixtures: { setup: { steps: {} } } }],
+    ["nested steps", withResult({ steps: [{ type: "step", steps: [null] }] })],
+    ["attachment step", withResult({ steps: [{ type: "attachment" }] })],
+  ] as const)("preserves accepted results and their issue links after a dump with malformed %s", async (_, fields) => {
+    const store = new DefaultAllureStore({
+      resolutionsConfig: {
+        links: { jira: { urlTemplate: "https://example.org/%s" } },
+        rules: [{ resolution: "issue", issue: { id: "SHOP-1", type: "jira" }, testCaseId: [md5("existing")] }],
+      },
+    });
+    await store.visitTestResult({ name: "existing", testId: "existing", status: "failed" }, { readerId });
+    const [existing] = await store.allTestResults();
+    const before = structuredClone(store.dumpState());
+    const dump = { ...new DefaultAllureStore().dumpState(), testResults: { incoming }, ...fields };
+
+    await expect(store.restoreState(dump as unknown as AllureStoreDump)).rejects.toThrow(TypeError);
+
+    expect(store.dumpState()).toEqual(before);
+    await expect(store.resolutionIssueByTestResultId(existing.id)).resolves.toMatchObject({ id: "SHOP-1" });
+    await expect(store.testResultsByResolutionIssueId("SHOP-1")).resolves.toEqual([existing]);
+  });
+
+  it("keeps the original attachment and results when reading a restored file fails", async () => {
+    const store = new DefaultAllureStore();
+    const file = new BufferResultFile(Buffer.from("original"), "note.txt");
+    const attachment: RawTestAttachment = { type: "attachment", originalFileName: file.getOriginalFileName() };
+    const id = md5(file.getOriginalFileName());
+    await store.visitAttachmentFile(file);
+    await store.visitTestResult({ name: "first", steps: [attachment] }, { readerId });
+    const before = structuredClone(store.dumpState());
+
+    const source = new DefaultAllureStore();
+    await source.visitTestResult({ name: "second", steps: [attachment] }, { readerId });
+    const replacement = new BufferResultFile(Buffer.from("replacement"), "note.txt");
+    vi.spyOn(replacement, "getContentLength").mockImplementation(() => {
+      throw new Error("cannot stat restored file");
+    });
+
+    await expect(store.restoreState(source.dumpState(), { [id]: replacement })).rejects.toThrow(
+      "cannot stat restored file",
+    );
+    expect(store.dumpState()).toEqual(before);
+    await expect(store.attachmentContentById(id)).resolves.toBe(file);
+  });
+
+  it("appends large restored indexes in order and skips unknown references", async () => {
+    const store = new DefaultAllureStore();
+    const attachment = (originalFileName: string): RawTestAttachment => ({ type: "attachment", originalFileName });
+    await store.visitTestResult({ uuid: "same", steps: [attachment("first")] }, { readerId });
+    const source = new DefaultAllureStore();
+    await source.visitTestResult({ uuid: "same", steps: [attachment("second"), attachment("last")] }, { readerId });
+    const dump = source.dumpState();
+    const id = md5("same");
+    const [second, last] = dump.indexAttachmentByTestResult[id];
+    dump.indexAttachmentByTestResult[id] = [...Array<string>(150_000).fill(second), "unknown", last];
+
+    await store.restoreState(dump);
+
+    const links = await store.attachmentsByTrId(id);
+    expect(links).toHaveLength(150_002);
+    expect(links[0].id).toBe(md5("first"));
+    expect(links.slice(1, -1).every((link) => link.id === second)).toBe(true);
+    expect(links.at(-1)?.id).toBe(last);
+  });
+
   it("should allow to dump store state", async () => {
     const store = new DefaultAllureStore();
     const tr1: RawTestResult = {
@@ -5391,6 +5541,54 @@ describe("dump state", () => {
     );
   });
 
+  it("keeps results from a rejected dump out of the store when metrics are malformed", async () => {
+    const store = new DefaultAllureStore();
+    await store.visitTestResult({ name: "existing", status: "failed", muted: true }, { readerId });
+    const before = structuredClone(store.dumpState());
+    const incoming = new DefaultAllureStore();
+
+    await incoming.visitTestResult({ name: "incoming", status: "passed" }, { readerId });
+    const dump = { ...incoming.dumpState(), metrics: JSON.parse("{}") };
+
+    await expect(store.restoreState(dump)).rejects.toThrow(/metrics must be an array/);
+    expect(store.dumpState()).toEqual(before);
+  });
+
+  it("restores the store's own dump without revisiting appended metrics", async () => {
+    const store = new DefaultAllureStore();
+    const sample = { id: "one", key: "latency", value: 7, start: 0, stop: 1 };
+    await store.visitMetrics([sample]);
+    const dump = store.dumpState();
+    const metrics = dump.metrics!;
+
+    // Stop a runaway self-append before it exhausts the test process.
+    const append = metrics.push.bind(metrics);
+    vi.spyOn(metrics, "push").mockImplementation((...incoming) => {
+      expect(metrics.length + incoming.length).toBeLessThanOrEqual(2);
+      return append(...incoming);
+    });
+
+    await store.restoreState(dump);
+    expect(await store.allMetrics()).toEqual([sample, sample]);
+  });
+
+  it("restores a large metrics array without losing samples", async () => {
+    const store = new DefaultAllureStore();
+    const metrics = Array.from({ length: 150_000 }, (_, value) => ({
+      id: String(value),
+      key: "latency",
+      value,
+      start: 0,
+      stop: 1,
+    }));
+
+    await store.restoreState({ ...new DefaultAllureStore().dumpState(), metrics });
+
+    const restored = await store.allMetrics();
+    expect(restored).toHaveLength(metrics.length);
+    expect(restored.every((sample, i) => sample.id === String(i) && sample.value === i)).toBe(true);
+  });
+
   it("should dump and restore qualityGateResults", async () => {
     const mockRealtimeSubscriber = {
       onQualityGateResults: vi.fn(),
@@ -5569,6 +5767,48 @@ describe("dump state", () => {
     expect(results).toContainEqual(initialResult);
     expect(results).toContainEqual(dumpResult);
   });
+
+  it.each(["environments", "testResults", "globalAttachments", "globalErrors", "qualityGateResults"])(
+    "preserves Store contents after a rejected dump with a forbidden environment in %s",
+    async (field) => {
+      const store = new DefaultAllureStore({
+        allowedEnvironments: ["qa"],
+        resolutionsConfig: {
+          links: { jira: { urlTemplate: "https://example.org/%s" } },
+          rules: [{ resolution: "issue", issue: { id: "SHOP-1", type: "jira" }, testCaseId: [md5("existing")] }],
+        },
+      });
+      await store.visitTestResult({ name: "existing", testId: "existing", status: "failed" }, { readerId });
+      const [existing] = await store.allTestResults();
+      const before = structuredClone(store.dumpState());
+
+      const incoming = new DefaultAllureStore({ environment: field === "testResults" ? "other" : "qa" });
+      await incoming.visitTestResult({ name: "incoming", status: "passed" }, { readerId });
+      await incoming.visitGlobals({
+        attachments: [
+          {
+            type: "attachment",
+            originalFileName: "log.txt",
+            environment: field === "globalAttachments" ? "other" : "qa",
+          },
+        ],
+        errors: [{ message: "error", environment: field === "globalErrors" ? "other" : "qa" }],
+      });
+      const dump = incoming.dumpState();
+      dump.environments = [field === "environments" ? "other" : "qa"];
+      dump.qualityGateResults = [
+        qualityGateResult("passed", "first", {}, "qa"),
+        qualityGateResult("failed", "second", {}, field === "qualityGateResults" ? "other" : "qa"),
+      ];
+
+      await expect(store.restoreState(dump)).rejects.toThrow(
+        new RegExp(`restored ${field}.*not listed in allowedEnvironments`),
+      );
+      expect(store.dumpState()).toEqual(before);
+      await expect(store.resolutionIssueByTestResultId(existing.id)).resolves.toMatchObject({ id: "SHOP-1" });
+      await expect(store.testResultsByResolutionIssueId("SHOP-1")).resolves.toEqual([existing]);
+    },
+  );
 
   it("should reject restored test results assigned to environments outside allowedEnvironments", async () => {
     const store = new DefaultAllureStore({
