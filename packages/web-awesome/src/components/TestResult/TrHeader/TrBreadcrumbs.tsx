@@ -243,7 +243,7 @@ export const TrBreadcrumbs = ({ testResult }: TrBreadcrumbs) => {
       {hiddenBreadcrumbs.length > 0 && moreMenu}
       {trailingBreadcrumbs.map((breadcrumb) => renderGroup(breadcrumb))}
       {fallbackBreadcrumbs.map((item, key) => (
-        <div className={styles["test-result-breadcrumb"]} key={key}>
+        <div className={clsx(styles["test-result-breadcrumb"], styles["test-result-breadcrumb-text"])} key={key}>
           {breadcrumbArrow}
           <BreadcrumbTitle text={Array.isArray(item) ? item.join("") : item} />
         </div>
