@@ -425,6 +425,88 @@ describe("generateCharts", () => {
     expect(chromeChart.data.find(({ id }) => id === "chrome-run")?.failed).toBe(1);
   });
 
+  describe("duration histogram", () => {
+    const histogram = async (inputs: Partial<TestResult>[], groupBy: "none" | "layer" = "none") => {
+      const store = createStore({
+        testResults: inputs.map((input, i) => createTestResult({ id: String(i), status: "passed", ...input })),
+        historyDataPoints: [],
+      });
+      const charts = await generateCharts(
+        [{ type: ChartType.Durations, groupBy }],
+        store,
+        "Sample report",
+        () => "chart",
+      );
+      const chart = charts.general.chart as DurationsChartData;
+      const [key] = Object.keys(chart.keys);
+
+      return { chart, key };
+    };
+
+    it("counts fractional durations between whole milliseconds", async () => {
+      const { chart, key } = await histogram([
+        { start: 1000, stop: 1001 },
+        { start: 1000, stop: 1001.5 },
+      ]);
+
+      expect(chart.data).toEqual([{ from: 1, to: 1.5, [key]: 2 }]);
+    });
+
+    it("keeps the exact decimal bounds of single-value buckets", async () => {
+      const { chart, key } = await histogram([
+        { start: 0, stop: 0.1 },
+        { start: 0, stop: 1.1 },
+      ]);
+
+      expect(chart.data).toEqual([
+        { from: 0.1, to: 0.1, [key]: 1 },
+        { from: 1.1, to: 1.1, [key]: 1 },
+      ]);
+    });
+
+    it("counts a duration on a decimal boundary in the bucket starting there", async () => {
+      const { chart, key } = await histogram([{ duration: 0.1 }, { duration: 4.1 }, { duration: 5 }]);
+
+      expect(chart.data).toEqual([
+        { from: 0.1, to: 1.1, [key]: 1 },
+        { from: 4.1, to: 5, [key]: 2 },
+      ]);
+    });
+
+    it("uses only labeled tests for the range and counts by layer", async () => {
+      const labels = [{ name: "layer", value: "api" }];
+      const { chart, key } = await histogram(
+        [{ labels, duration: 11 }, { duration: 100 }, { labels, duration: 1 }, { labels, duration: 3 }],
+        "layer",
+      );
+
+      expect(chart.keys).toEqual({ [key]: "api" });
+      expect(chart.data).toEqual([
+        { from: 1, to: 3, [key]: 2 },
+        { from: 10, to: 11, [key]: 1 },
+      ]);
+    });
+
+    it("treats a non-finite duration like a missing duration", async () => {
+      const { chart, key } = await histogram([
+        { duration: Number.NaN },
+        { duration: 1 },
+        { duration: Infinity, start: 1, stop: 2 },
+      ]);
+
+      expect(chart.data).toEqual([
+        { from: 0, to: 0, [key]: 1 },
+        { from: 1, to: 1, [key]: 2 },
+      ]);
+    });
+
+    it("keeps both results when the span of finite durations overflows", async () => {
+      const { chart, key } = await histogram([{ duration: -1e308 }, { duration: 1e308 }]);
+
+      expect(chart.data).toEqual([{ from: -1e308, to: 1e308, [key]: 2 }]);
+    });
+  });
+
   it("should include retry attempts in duration buckets", async () => {
     const retryHash = "same-retry";
     const retry = createTestResult({
