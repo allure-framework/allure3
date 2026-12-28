@@ -1884,9 +1884,17 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
     return storeDump;
   }
 
-  async restoreState(stateDump: AllureStoreDump, attachmentsContents: Record<string, ResultFile> = {}) {
+  async restoreState(dump: AllureStoreDump, files: Record<string, ResultFile> = {}) {
+    const restored = prepareStoreDump(
+      dump,
+      files,
+      this.#attachments,
+      this.indexAttachmentByTestResult,
+      this.indexAttachmentByFixture,
+      this.#fixtures,
+    );
+    const { stateDump } = restored;
     const { attachments } = stateDump;
-    const restored = prepareStoreDump(stateDump, attachmentsContents, this.#attachments);
     const normalizedEnvironments = stateDump.environments
       .map((value, index) =>
         this.#resolveRestoredEnvironment(
@@ -2065,7 +2073,22 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
     updateMapWithRecord(this.#metadata, restored.metadata);
     appendRestoredIndex(this.indexAttachmentByTestResult, restored.testAttachments, this.#attachments);
     appendRestoredIndex(this.indexAttachmentByFixture, restored.fixtureAttachments, this.#attachments);
-    appendRestoredIndex(this.indexFixturesByTestResult, restored.testFixtures, this.#fixtures);
+    for (const [trId, fixtureIds] of restored.testFixtures) {
+      const incoming = fixtureIds.map((id) => this.#fixtures.get(id)).filter((fixture) => fixture !== undefined);
+      if (!incoming.length) {
+        continue;
+      }
+      const previous = this.indexFixturesByTestResult.get(trId);
+      if (!previous) {
+        this.indexFixturesByTestResult.set(trId, incoming);
+        continue;
+      }
+      const updated = new Set(fixtureIds);
+      this.indexFixturesByTestResult.set(trId, [
+        ...previous.filter((fixture) => !updated.has(fixture.id)),
+        ...incoming,
+      ]);
+    }
     this.#rebuildIdentityIndexes();
     this.#rebuildEnvironmentIndexes();
     this.#rebuildRetrySubstore();
