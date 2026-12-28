@@ -245,7 +245,7 @@ Explicit configuration takes precedence over the environment variables in the ta
 | `endpoint` | TestOps instance URL. Required for uploads. | `ALLURE_ENDPOINT` |
 | `accessToken` | TestOps API access token. Required for uploads. | `ALLURE_TOKEN` |
 | `projectId` | Destination project ID as a string. Required for uploads. | `ALLURE_PROJECT_ID` |
-| `launchName` | Name for a new launch, as a string or name expression. Defaults to `Allure Report`. | `ALLURE_LAUNCH_NAME` |
+| `launchName` | Name for a new launch, as a string or name expression. In CI, defaults to the PR/MR title, then the pipeline name, then `<ci> run <id>` (pipeline ID or job run ID). Local runs and runs without usable metadata default to `Allure Report`. | `ALLURE_LAUNCH_NAME` |
 | `launchTags` | Array of tag names for a new launch. Defaults to an empty array. | `ALLURE_LAUNCH_TAGS` (comma-separated) |
 | `launchId` | Positive integer ID of an existing launch to use when running outside a TestOps job run. | `ALLURE_LAUNCH_ID` |
 | `filter` | Select test results with a boolean CEL expression or a JavaScript predicate. Defaults to all results. | |

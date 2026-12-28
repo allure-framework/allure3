@@ -98,8 +98,12 @@ export const gitlab: GitlabCiDescriptor = {
     };
   },
 
+  get pipelineName() {
+    return getEnv("CI_PIPELINE_NAME");
+  },
+
   get pipelineRunName() {
-    return getEnv("CI_PIPELINE_NAME") || getEnv("CI_PIPELINE_ID");
+    return this.pipelineName || getEnv("CI_PIPELINE_ID");
   },
 
   get pipelineRunUrl() {

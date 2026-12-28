@@ -1,5 +1,7 @@
 import { env } from "node:process";
 
+import { type CiDescriptor, CiType } from "@allurereport/core-api";
+
 import { parseEnvBool } from "../gitFlow/options.js";
 import type { TestOpsPluginOptions, TestOpsUploaderOptions } from "../model.js";
 
@@ -13,7 +15,26 @@ export const toPositiveInteger = (value: string | number | undefined): number | 
   return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
 };
 
-export const resolvePluginOptions = (options: TestOpsPluginOptions): Omit<TestOpsUploaderOptions, "filter"> => {
+const defaultLaunchName = (ci?: CiDescriptor): string => {
+  if (!ci?.detected || ci.type === CiType.Local) {
+    return "Allure Report";
+  }
+
+  const title = (ci.pullRequestTitle ?? ci.pullRequestName)?.trim();
+  const name = title || ci.pipelineName?.trim();
+  if (name) {
+    return name;
+  }
+
+  const id = ci.pipelineIdentity?.runUid?.trim() || ci.jobRunUid?.trim();
+
+  return id && id !== "_" ? `${ci.type} run ${id}` : "Allure Report";
+};
+
+export const resolvePluginOptions = (
+  options: TestOpsPluginOptions,
+  ci?: CiDescriptor,
+): Omit<TestOpsUploaderOptions, "filter"> => {
   const { ALLURE_TOKEN, ALLURE_ENDPOINT, ALLURE_PROJECT_ID, ALLURE_LAUNCH_TAGS, ALLURE_LAUNCH_NAME, ALLURE_LAUNCH_ID } =
     env;
   const {
@@ -35,7 +56,7 @@ export const resolvePluginOptions = (options: TestOpsPluginOptions): Omit<TestOp
   const resolvedLaunchId = toPositiveInteger(launchId);
 
   return {
-    launchName: launchName || "Allure Report",
+    launchName: launchName || defaultLaunchName(ci),
     launchTags: tags,
     accessToken: accessToken || "",
     endpoint: endpoint || "",

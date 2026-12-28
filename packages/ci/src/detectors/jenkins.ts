@@ -68,6 +68,10 @@ export const jenkins: CiDescriptor = {
     return getEnv("JOB_BASE_NAME");
   },
 
+  get pipelineName() {
+    return getEnv("JOB_NAME");
+  },
+
   get pipelineIdentity() {
     return {
       uid: pipelineScope(this.type, pipelineInstance(getEnv("JENKINS_URL")), getEnv("JOB_NAME")),

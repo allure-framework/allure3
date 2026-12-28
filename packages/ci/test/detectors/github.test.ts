@@ -422,6 +422,14 @@ describe("github", () => {
     });
   });
 
+  it.each(["123/merge", "main"])("reads the PR title alongside %s", (ref) => {
+    const env: Record<string, string> = { GITHUB_REF_NAME: ref, GITHUB_EVENT_PATH: "/tmp/event.json" };
+    (getEnv as Mock).mockImplementation((key: string) => env[key] ?? "");
+    (readFileSync as Mock).mockReturnValue(JSON.stringify({ pull_request: { number: 123, title: "Fix login" } }));
+
+    expect(github.pullRequestTitle).toBe("Fix login");
+  });
+
   describe("pullRequestName", () => {
     it("should return the pull request name when ref name has /merge suffix", () => {
       (getEnv as Mock).mockImplementation((key: string) => {

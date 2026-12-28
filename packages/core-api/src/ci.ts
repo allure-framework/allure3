@@ -30,8 +30,11 @@ export interface CiDescriptor {
   };
   /** Pipeline or workflow containing the CI jobs, preferred over individual job links. */
   pipelineRunName?: string;
+  /** Human-readable pipeline definition name, without run ID or repository fallbacks. */
+  pipelineName?: string;
   pipelineRunUrl?: string;
   pullRequestName: string;
+  pullRequestTitle?: string;
   pullRequestUrl: string;
   provider?: GitProvider;
   repository?: GitRepositoryRef;

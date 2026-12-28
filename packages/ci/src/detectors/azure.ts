@@ -129,8 +129,12 @@ export const azure: CiDescriptor = {
     };
   },
 
+  get pipelineName() {
+    return this.jobName;
+  },
+
   get pipelineRunName() {
-    return this.jobName || this.jobRunName || this.jobRunUid;
+    return this.pipelineName || this.jobRunName || this.jobRunUid;
   },
 
   get pipelineRunUrl() {

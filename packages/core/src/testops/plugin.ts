@@ -291,7 +291,7 @@ export class TestOpsPlugin implements Plugin {
       uploadRateLimit,
       reopenClosedLaunch = false,
       launchId,
-    } = resolvePluginOptions(this.options);
+    } = resolvePluginOptions(this.options, ci);
 
     if (!accessToken) {
       this.#logger.warn(

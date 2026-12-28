@@ -206,6 +206,36 @@ describe("testops plugin", () => {
       client.getLaunch.mockReset();
     });
 
+    it.each([
+      { metadata: { pullRequestName: "Fix login", pipelineName: "Validate" }, expected: "Fix login" },
+      {
+        metadata: { pullRequestName: "Pull request #7", pullRequestTitle: "", pipelineName: "Validate" },
+        expected: "Validate",
+      },
+      { metadata: { pipelineRunName: "0007" }, expected: "github run 0007" },
+      { metadata: { pipelineIdentity: undefined }, expected: "github run job-run" },
+    ])("names standalone launches from CI: $expected", async ({ metadata, expected }) => {
+      vi.stubEnv("ALLURE_LAUNCH_NAME", undefined);
+      vi.mocked(detect).mockReturnValue({ ...ci, ...metadata });
+
+      await run({ shareLaunchPerPipeline: false, launchName: undefined });
+
+      expect(client.createLaunch.mock.calls[0][0]).toBe(expected);
+    });
+
+    it.each([
+      { launchName: undefined, envName: undefined, expected: "Fix login" },
+      { launchName: undefined, envName: "Nightly", expected: "Nightly" },
+      { launchName: "Release", envName: "Nightly", expected: "Release" },
+    ])("names shared launches $expected", async ({ launchName, envName, expected }) => {
+      vi.stubEnv("ALLURE_LAUNCH_NAME", envName);
+      vi.mocked(detect).mockReturnValue({ ...ci, pullRequestName: "Pull request #7", pullRequestTitle: "Fix login" });
+
+      await run({ launchName });
+
+      expect(client.registerJobRun.mock.calls[0][1].launch.name).toBe(expected);
+    });
+
     it.each([undefined, false, "true"])(
       "creates a launch per invocation unless explicitly opted in (%s)",
       async (value) => {
@@ -539,7 +569,7 @@ describe("testops plugin", () => {
       await plugin.start({} as PluginContext, store);
 
       expect(env.ALLURE_PROJECT_ID).toBe("changed");
-      expect(resolvePluginOptions).toHaveBeenCalledWith(options);
+      expect(resolvePluginOptions).toHaveBeenCalledWith(options, expect.objectContaining({ type: "github" }));
       expect(TestOpsClientMock).toHaveBeenCalledWith({
         baseUrl: fixtures.endpoint,
         accessToken: fixtures.accessToken,

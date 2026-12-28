@@ -220,8 +220,12 @@ export const amazon: CiDescriptor = {
     };
   },
 
-  get pipelineRunName() {
+  get pipelineName() {
     return getPipelineName();
+  },
+
+  get pipelineRunName() {
+    return this.pipelineName;
   },
 
   get pipelineRunUrl() {

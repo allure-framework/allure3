@@ -6,6 +6,7 @@ import {
   resolveGithubCommitSha,
   resolveGithubPullRequestContext,
   resolveGithubPullRequestNumber,
+  resolveGithubPullRequestTitle,
 } from "../helpers/github.js";
 import { stripRefsHeads } from "../helpers/gitProvider.js";
 import { pipelineInstance, pipelinePart, pipelineScope } from "../helpers/pipelineIdentity.js";
@@ -95,8 +96,12 @@ export const github: CiDescriptor = {
     };
   },
 
+  get pipelineName() {
+    return getWorkflow();
+  },
+
   get pipelineRunName() {
-    return getWorkflow() || getRunID();
+    return this.pipelineName || getRunID();
   },
 
   get pipelineRunUrl() {
@@ -134,6 +139,10 @@ export const github: CiDescriptor = {
     const pathname = join(repo, "pull", pullRequestNumber);
 
     return new URL(pathname, serverUrl).toString();
+  },
+
+  get pullRequestTitle() {
+    return resolveGithubPullRequestTitle();
   },
 
   get pullRequestName(): string {
