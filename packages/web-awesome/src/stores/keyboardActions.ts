@@ -1,6 +1,5 @@
 import type { HotkeyScope, MoveDirection } from "@allurereport/web-commons";
 import {
-  applySubtreeToggleState,
   collectExpandableSubtreeNodes,
   getExpandableDescendants,
   hasExpandableTreeChildren,
@@ -51,7 +50,7 @@ import {
 } from "@/stores/testResultOverviewNav";
 import { testResultNavStore } from "@/stores/testResults";
 import { getTestResultTabForTestResultId, navigateToTestResultTabById, TEST_RESULT_TAB } from "@/stores/testResultTabs";
-import { filteredTree, isTreeOpened, setTreeOpened, toggleTree } from "@/stores/tree";
+import { filteredTree, isTreeOpened, setSubtreeState, setTreeOpened, toggleTree } from "@/stores/tree";
 
 const isTestResultRoute = computed(
   () => testResultRoute.value.matches || Boolean(rootTabRoute.value.params.testResultId),
@@ -359,11 +358,7 @@ export const setFocusedSubtreeToggleState = (state: SubtreeToggleState) => {
   const toScopedId = (nodeId: string) => (focusIdPrefix ? `${focusIdPrefix}${nodeId}` : nodeId);
   const expandableSubtreeNodes = collectExpandableSubtreeNodes(groupTree);
 
-  applySubtreeToggleState(expandableSubtreeNodes, state, {
-    toScopedId,
-    isOpened: (scopedId, openedByDefault) => isTreeOpened(scopedId, openedByDefault),
-    setOpened: (scopedId, shouldOpen, openedByDefault) => setTreeOpened(scopedId, shouldOpen, openedByDefault),
-  });
+  setSubtreeState(expandableSubtreeNodes, state, toScopedId);
 };
 
 export const collapseFocusedSubtree = () => setFocusedSubtreeToggleState("none");
@@ -427,11 +422,7 @@ export const cycleFocusedSubtreeToggle = () => {
     getRememberedSubtreeToggle(focusId),
   );
 
-  applySubtreeToggleState(expandableSubtreeNodes, nextState, {
-    toScopedId,
-    isOpened: (scopedId, openedByDefault) => isTreeOpened(scopedId, openedByDefault),
-    setOpened: (scopedId, shouldOpen, openedByDefault) => setTreeOpened(scopedId, shouldOpen, openedByDefault),
-  });
+  setSubtreeState(expandableSubtreeNodes, nextState, toScopedId);
   rememberSubtreeToggle(focusId, nextLastToggle);
 };
 
