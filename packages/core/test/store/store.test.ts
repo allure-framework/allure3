@@ -4033,6 +4033,35 @@ describe("environments", () => {
     });
   });
 
+  it("should link each environment to its latest attempt whatever order the results come in", async () => {
+    const store = new DefaultAllureStore({
+      dynamicEnvironments: createDynamicEnvironmentResolver({ label: "browser" }),
+    });
+    const attempt = (uuid: string, browser: string, start: number): RawTestResult => ({
+      uuid,
+      name: "login",
+      fullName: "suite.login",
+      start,
+      labels: [{ name: "browser", value: browser }],
+    });
+
+    await store.visitTestResult(attempt("chrome", "chrome", 1500), { readerId });
+    await store.visitTestResult(attempt("latest", "firefox", 2000), { readerId });
+    await store.visitTestResult(attempt("old", "firefox", 1000), { readerId });
+
+    const [group] = await store.allTestEnvGroups();
+
+    expect({ ...group.testResultsByEnv }).toEqual({ chrome: md5("chrome"), firefox: md5("latest") });
+
+    const testResults = await store.allTestResults({
+      includeRetries: true,
+      filter: ({ id }) => id !== md5("latest"),
+    });
+    const [filteredGroup] = await store.allTestEnvGroups(testResults);
+
+    expect({ ...filteredGroup.testResultsByEnv }).toEqual({ chrome: md5("chrome"), firefox: md5("old") });
+  });
+
   it("should keep parameter variants in separate environment-neutral groups", async () => {
     const store = new DefaultAllureStore({
       environmentsConfig: {

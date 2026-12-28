@@ -1779,7 +1779,13 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
       }
 
       const env = this.#environmentIdByTestResult(tr) ?? DEFAULT_ENVIRONMENT;
-      group.testResultsByEnv[env] = tr.id;
+      const linkedId = group.testResultsByEnv[env];
+      const linked = linkedId ? this.#testResults.get(linkedId) : undefined;
+
+      // Not `isRetry`: a filter can leave only earlier attempts, and one of them still has to be linked.
+      if (!linked || this.#retrySubstore.compareAttempts(tr, linked) <= 0) {
+        group.testResultsByEnv[env] = tr.id;
+      }
     }
 
     return Array.from(groups.values());
