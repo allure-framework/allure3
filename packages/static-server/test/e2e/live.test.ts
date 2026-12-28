@@ -40,10 +40,17 @@ test.afterEach(async () => {
   await server.stop();
 });
 
+// The load event doesn't cover the page's own fetch, which would otherwise pick up a sample written afterwards.
+const openSample = async (page: Page) => {
+  const firstSample = page.waitForResponse(`${url}/sample.json`);
+  await page.goto(url);
+  await firstSample;
+};
+
 test("doesn't reload the page when a file changes and live reload is disabled", async ({ page }) => {
   server = await serve({ port, servePath, live: false });
 
-  await page.goto(url);
+  await openSample(page);
 
   const prevContent = await page.$("#content").then((el) => el?.textContent());
 
@@ -60,7 +67,7 @@ test("doesn't reload the page when a file changes and live reload is disabled", 
 test("reloads the page when a file changes", async ({ page }) => {
   server = await serve({ port, servePath, live: true });
 
-  await page.goto(url);
+  await openSample(page);
   await page.waitForURL(url);
 
   const prevContent = await page.$("#content").then((el) => el?.textContent());
@@ -78,7 +85,7 @@ test("reloads the page when a file changes", async ({ page }) => {
 test("lets the page handle live reload without a full reload", async ({ page }) => {
   server = await serve({ port, servePath, live: true });
 
-  await page.goto(url);
+  await openSample(page);
   await page.evaluate(() => {
     Object.assign(window, { allureReportOptions: { reportUuid: "same" } });
     (window as Window & { __allureLiveReload?: () => void }).__allureLiveReload = () => {
@@ -97,7 +104,7 @@ test("lets the page handle live reload without a full reload", async ({ page }) 
 test("reloads the page manually even when live reload is disabled", async ({ page }) => {
   server = await serve({ port, servePath, live: false });
 
-  await page.goto(url);
+  await openSample(page);
 
   const prevContent = await page.$("#content").then((el) => el?.textContent());
 
@@ -374,7 +381,7 @@ test("identifies the updated report on both direct and missed updates", async ({
 test("catches up with the reloads missed while the page was hidden", async ({ page }) => {
   server = await serve({ port, servePath, live: false });
 
-  await page.goto(url);
+  await openSample(page);
   await setHidden(page, true);
   await writeFile(sampleFilePath, JSON.stringify(fixtures.json), "utf8");
   await server.reload();
@@ -396,7 +403,7 @@ test("catches up with the reloads missed by the page that was loaded hidden", as
   await page.addInitScript(() => {
     Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
   });
-  await page.goto(url);
+  await openSample(page);
   await writeFile(sampleFilePath, JSON.stringify(fixtures.json), "utf8");
   await server.reload();
   await page.waitForTimeout(200);
