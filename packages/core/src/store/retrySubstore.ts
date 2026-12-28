@@ -36,7 +36,8 @@ export class RetrySubstore {
     return this.#testResultIngestIndexById.get(testResultId) ?? -1;
   }
 
-  #compareResults(first: TestResult, second: TestResult): -1 | 0 | 1 {
+  // Sorts attempts from latest to earliest.
+  compareAttempts(first: TestResult, second: TestResult): -1 | 0 | 1 {
     const firstHasStart = typeof first.start === "number";
     const secondHasStart = typeof second.start === "number";
 
@@ -80,7 +81,7 @@ export class RetrySubstore {
       results.push(testResult);
     }
 
-    results.sort((first, second) => this.#compareResults(first, second));
+    results.sort((first, second) => this.compareAttempts(first, second));
 
     results.forEach((attempt, index) => {
       attempt.isRetry = index !== 0;
