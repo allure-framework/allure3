@@ -1929,6 +1929,65 @@ assert.equal(errors, 2);
     });
   });
 
+  it("keeps the final failure in the quality gate when a later restore adds an unrelated test", async () => {
+    const dir = await tempDir();
+    const first = await writeResultDump(dir, { name: "first", fullName: "checkout", status: "passed" }, {});
+    const last = await writeResultDump(dir, { name: "last", fullName: "checkout", status: "failed" }, {});
+    const extra = await writeResultDump(dir, { name: "unrelated", status: "passed" }, {});
+    const report = new AllureReport(
+      await resolveConfig({ qualityGate: { rules: [{ maxFailures: 0 }] } }, { cwd: dir, plugins: {} }),
+    );
+
+    await report.restoreState([first, last]);
+    await report.restoreState([extra]);
+    await report.start();
+    const trs = await report.store.allTestResults({ includeRetries: false });
+    const gate = await report.validate({ trs });
+    await report.done();
+
+    expect(trs.map((tr) => tr.name).sort()).toEqual(["last", "unrelated"]);
+    const primary = trs.find((tr) => tr.name === "last")!;
+    await expect(report.store.retriesByTr(primary)).resolves.toMatchObject([{ name: "first" }]);
+    expect(gate.results).toMatchObject([{ key: "maxFailures", status: "failed", details: { actual: 1 } }]);
+  });
+
+  it("preserves tied attempts in a new dump after an empty restore", async () => {
+    const dir = await tempDir();
+    const attempt = { fullName: "checkout", start: 100, stop: 110 };
+    const first = await writeResultDump(dir, { ...attempt, name: "first", status: "failed" }, {});
+    const last = await writeResultDump(dir, { ...attempt, name: "last", status: "passed" }, {});
+    const dump = join(dir, "merged");
+    const report = new AllureReport(await resolveConfig({ dump }, { plugins: {} }));
+    await report.restoreState([first, last]);
+    await report.restoreState([]);
+    await report.start();
+    await report.done();
+
+    const reader = new AllureReport(await resolveConfig({}, { plugins: {} }));
+    await withDumpTempDir(() => reader.restoreState([`${dump}.zip`]));
+    await expect(reader.store.allTestResults({ includeRetries: false })).resolves.toMatchObject([
+      { name: "last", status: "passed" },
+    ]);
+  });
+
+  it("updates a repeated result ID without making it the latest attempt", async () => {
+    const dir = await tempDir();
+    const first = await writeResultDump(dir, { name: "first", fullName: "checkout", status: "failed" }, {});
+    const last = await writeResultDump(dir, { name: "last", fullName: "checkout", status: "passed" }, {});
+    const update = await writeResultDump(
+      dir,
+      { name: "updated", uuid: "first", fullName: "checkout", status: "broken" },
+      {},
+    );
+    const report = new AllureReport(await resolveConfig({}, { plugins: {} }));
+
+    await withDumpTempDir(() => Promise.all([report.restoreState([first, last]), report.restoreState([update])]));
+
+    const primary = await report.store.allTestResults({ includeRetries: false });
+    expect(primary).toMatchObject([{ name: "last" }]);
+    await expect(report.store.retriesByTr(primary[0])).resolves.toMatchObject([{ name: "updated", status: "broken" }]);
+  });
+
   it("writes and restores metrics from a dump", async () => {
     const dumpPath = join(tmpdir(), `allure-metrics-dump-${randomBytes(8).toString("hex")}`);
     const zipPath = `${dumpPath}.zip`;
