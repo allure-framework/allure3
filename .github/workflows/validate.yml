@@ -286,6 +286,17 @@ jobs:
         uses: ./.github/actions/build
         with:
           yarn-hardened-mode: "0"
+      - name: Stop TestOps job run
+        if: ${{ !cancelled() }}
+        env: *test-env
+        run: |
+          case "${{ needs.test-packages.result }}:${{ needs.test-e2e.result }}" in
+            *failure*) status=failure ;;
+            *cancelled*) status=cancelled ;;
+            success:success) status=success ;;
+            *) status=skipped ;;
+          esac
+          yarn allure testops stop-run --config=./allurerc.mjs --status "$status" --close-launch
       - name: Download Allure dumps
         id: dumps
         if: ${{ !cancelled() }}
