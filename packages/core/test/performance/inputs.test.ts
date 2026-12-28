@@ -8,6 +8,7 @@ import { parse } from "yaml";
 import {
   clearProbeContext,
   describeProbeInputs,
+  finishProbe,
   inspectProbeInputs,
   readProbeProfile,
   readProbeRestores,
@@ -215,3 +216,49 @@ test("keeps a partial context write out of the published JSON path", async () =>
     vi.resetModules();
   }
 });
+
+const createStop = () =>
+  Object.assign(vi.fn().mockResolvedValue(undefined), { discard: vi.fn().mockResolvedValue(undefined) });
+
+test("rejects an unsupported profile even with a valid ZIP list", () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  expect(readProbeProfile("unknown", '["linux.zip"]')).toBeNull();
+});
+
+test("publishes a fresh measurement only after the missing dump is restored", async () => {
+  const profile = readProbeProfile("validate-flat-v1", '["linux.zip","mac.zip"]');
+  const paths = ["linux.zip", "mac.zip"].map((name) => join(cwd, name));
+  await Promise.all(paths.map((path) => writeFile(path, "zip")));
+  const files = await inspectProbeInputs(paths, cwd);
+  const restored = new Map([["linux.zip", "linux.zip"]]);
+
+  for (const complete of [false, true]) {
+    if (complete) {
+      restored.set("mac.zip", "mac.zip");
+    }
+    const { context } = describeProbeInputs(files, restored, profile, null);
+    const stop = createStop();
+
+    await finishProbe(stop, { succeeded: true, checkCoverage: true, coverage: context.coverage });
+
+    expect(stop).toHaveBeenCalledTimes(complete ? 1 : 0);
+    expect(stop.discard).toHaveBeenCalledTimes(complete ? 0 : 1);
+  }
+});
+
+test.each([
+  { succeeded: false, checkCoverage: true, coverage: "complete", publish: false },
+  { succeeded: false, checkCoverage: false, coverage: "unknown", publish: false },
+  { succeeded: true, checkCoverage: true, coverage: "unknown", publish: false },
+  { succeeded: true, checkCoverage: false, coverage: "unknown", publish: true },
+] as const)(
+  "finishes with success=$succeeded, checkCoverage=$checkCoverage and coverage=$coverage",
+  async ({ publish, ...outcome }) => {
+    const stop = createStop();
+
+    await finishProbe(stop, outcome);
+
+    expect(stop).toHaveBeenCalledTimes(publish ? 1 : 0);
+    expect(stop.discard).toHaveBeenCalledTimes(publish ? 0 : 1);
+  },
+);

@@ -1,20 +1,23 @@
 import { appendFile, link, mkdtemp, open, readFile, realpath, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
+import type { PerformanceInstrumentation } from "allure-node-performance";
+
 import { ARTIFACTS_MANIFEST_FILENAME, normalizeArtifactPath } from "../../src/utils/artifacts.js";
 
+export type ProbeCoverage = "complete" | "partial" | "unknown";
 type ProbeProfile = { name: string; expected: string[] };
 type ProbeInput = { name: string; path: string; bytes: number | null; duplicatePath: boolean };
 type ProbeVolume = { attempts: number; visible: number; environments: number };
 
 export const readProbeProfile = (name?: string, expectedJson?: string): ProbeProfile | null => {
-  if (!name && !expectedJson) {
+  if (name === undefined && expectedJson === undefined) {
     return null;
   }
   try {
     const expected: unknown = JSON.parse(expectedJson ?? "null");
     if (
-      name &&
+      name === "validate-flat-v1" &&
       Array.isArray(expected) &&
       expected.length > 0 &&
       expected.every((value) => typeof value === "string" && /^[a-zA-Z0-9._-]+\.zip$/.test(value)) &&
@@ -23,7 +26,7 @@ export const readProbeProfile = (name?: string, expectedJson?: string): ProbePro
       return { name, expected };
     }
   } catch {
-    // Invalid profile configuration is diagnostic only.
+    // Report malformed JSON the same way as an invalid roster.
   }
   console.warn("Performance probe input profile or expected ZIP list is invalid");
   return null;
@@ -101,7 +104,7 @@ export const describeProbeInputs = (
   const unexpected = profile && [...names.keys()].filter((name) => !profile.expected.includes(name));
   const duplicates = [...names].filter(([, count]) => count > 1).map(([name]) => name);
   const aliases = files.filter(({ duplicatePath }) => duplicatePath).map(({ name }) => name);
-  const coverage =
+  const coverage: ProbeCoverage =
     !profile || !restored || !missing || !unexpected
       ? "unknown"
       : missing.length || unexpected.length || duplicates.length || aliases.length || restored.length !== inputs.length
@@ -188,3 +191,8 @@ export const writeProbeInputs = async (
     await appendFile(summaryPath, summary).catch(() => console.warn("Could not write performance probe job summary"));
   }
 };
+
+export const finishProbe = (
+  stop: PerformanceInstrumentation,
+  { succeeded, checkCoverage, coverage }: { succeeded: boolean; checkCoverage: boolean; coverage: ProbeCoverage },
+) => (succeeded && (!checkCoverage || coverage === "complete") ? stop() : stop.discard());

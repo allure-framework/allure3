@@ -7,8 +7,6 @@ export default mergeConfig(
   }),
   {
     test: {
-      setupFiles: ["./test/setup/performance.ts"],
-      sequence: { setupFiles: "list" },
       testTimeout: 1_200_000,
     },
   },
