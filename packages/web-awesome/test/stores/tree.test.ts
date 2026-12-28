@@ -231,6 +231,29 @@ describe("subtree expansion", () => {
     },
   );
 
+  it.for([
+    { order: ["A", "D", "B"], saved: [] },
+    { order: ["D", "A", "B"], saved: ["D"] },
+  ])("preserves partial saves when closing groups in order $order", ({ order, saved }, { onTestFinished }) => {
+    const expandedKey = reportData.getReportStorageKey("expandedTrees");
+    const collapsedKey = reportData.getReportStorageKey("collapsedTrees");
+    expandedTrees.value = new Set(["A", "B", "C"]);
+    localStorage.setItem(expandedKey, JSON.stringify(["A"]));
+    // D fits alongside A, but not alongside B and C after removing A.
+    const write = limitTreeStorage(JSON.stringify(["B", "C"]).length + "[]".length);
+    onTestFinished(() => write.mockRestore());
+
+    setSubtreeState(
+      order.map((id) => ({ id, isRoot: false, openedByDefault: id === "D" })),
+      "none",
+      (id) => id,
+    );
+
+    expect(localStorage.getItem(expandedKey)).toBe(JSON.stringify(["C"]));
+    expect(localStorage.getItem(collapsedKey)).toBe(JSON.stringify(saved));
+    expect(collapsedTrees.value).toEqual(new Set(["D"]));
+  });
+
   it("still opens every group when storage refuses a write", ({ onTestFinished }) => {
     expandedTrees.value = new Set(["fixture"]);
     const key = reportData.getReportStorageKey("expandedTrees");

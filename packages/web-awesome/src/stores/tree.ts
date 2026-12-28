@@ -61,7 +61,7 @@ export const collapsedTrees = signal(
 export const expandedTrees = signal(new Set(loadFromLocalStorage<string[]>(getReportStorageKey("expandedTrees"), [])));
 
 const savedSubtreeSets = new WeakSet<Set<string>>();
-const saveTreeIds = (key: "expandedTrees" | "collapsedTrees", ids: Set<string>) =>
+const saveTreeIds = (key: "expandedTrees" | "collapsedTrees", ids: Iterable<string>) =>
   writeLocalStorage(getReportStorageKey(key), JSON.stringify([...ids]));
 
 effect(() => {
@@ -131,6 +131,7 @@ export const setSubtreeState = (
 
   let collapsed: Set<string> | undefined;
   let expanded: Set<string> | undefined;
+  let firstRemoval: { id: string; prefixSize: number } | undefined;
 
   applySubtreeToggleState(nodes, state, {
     toScopedId,
@@ -142,6 +143,7 @@ export const setSubtreeState = (
         : (expanded ??= new Set(expandedTrees.peek()));
 
       if (shouldOpen === openedByDefault) {
+        firstRemoval ??= { id, prefixSize: (openedByDefault ? expanded : collapsed)?.size ?? 0 };
         overrides.delete(id);
       } else {
         overrides.add(id);
@@ -149,17 +151,26 @@ export const setSubtreeState = (
     },
   });
 
-  // Try the growing set before any removals free space. If it fails, preserve the original order of partial saves.
   const growing = state === "all" ? expanded : collapsed;
   if (growing) {
-    // After a failed save or an edit in another tab, even a shrinking set can exceed its stored size.
+    const growingKey = state === "all" ? "expandedTrees" : "collapsedTrees";
     const shrinkingKey = state === "all" ? "collapsedTrees" : "expandedTrees";
-    const shrinking = state === "all" ? collapsedTrees : expandedTrees;
-    const outOfSync =
-      collapsed &&
-      expanded &&
-      readLocalStorage(getReportStorageKey(shrinkingKey)) !== JSON.stringify([...shrinking.peek()]);
-    if (outOfSync || !saveTreeIds(state === "all" ? "expandedTrees" : "collapsedTrees", growing)) {
+    const previous = state === "all" ? collapsedTrees.peek() : expandedTrees.peek();
+
+    // After a failed save or a change in another tab, the first removal can take more space
+    // than the stored set. Save through that removal in order. Every later removal frees space.
+    let saved = true;
+    if (firstRemoval && readLocalStorage(getReportStorageKey(shrinkingKey)) !== JSON.stringify([...previous])) {
+      const { id, prefixSize } = firstRemoval;
+      saved =
+        (!prefixSize || saveTreeIds(growingKey, [...growing].slice(0, prefixSize))) &&
+        saveTreeIds(
+          shrinkingKey,
+          [...previous].filter((item) => item !== id),
+        );
+    }
+
+    if (!saved || !saveTreeIds(growingKey, growing)) {
       applySubtreeToggleState(nodes, state, { toScopedId, isOpened: isTreeOpened, setOpened: setTreeOpened });
       return;
     }
