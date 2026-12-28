@@ -149,6 +149,23 @@ describe("components > TestResult > TrNavigation", () => {
     expect(screen.queryByTestId("test-result-copy-fullname")).not.toBeInTheDocument();
   });
 
+  it("keeps the position of the final result on an earlier attempt", () => {
+    setHash("retry");
+    testResultNavStore.value = { loading: false, error: undefined, data: ["tr-1", "final", "tr-3"] };
+
+    render(
+      <TrNavigation
+        testResult={{ ...testResult, id: "retry", isRetry: true, retries: [{ id: "final", status: "passed" }] }}
+      />,
+    );
+
+    expect(screen.getByTestId("test-result-nav-current")).toHaveTextContent("2/3");
+
+    fireEvent.click(screen.getByTestId("test-result-nav-next"));
+
+    expect(window.location.hash).toBe("#tr-3");
+  });
+
   it("opens overview when navigating to a result without the current resolution categories tab", () => {
     setHash("tr-1/resolutionCategories");
     testResultNavStore.value = { loading: false, error: undefined, data: ["tr-1", "tr-2"] };

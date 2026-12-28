@@ -9,7 +9,7 @@ import { collapsedEnvironments, currentEnvironment, environmentNameById, environ
 import { flatTree, getFlatTreeNode, setTreeFocusId, treeFocusId, treeScrollPaneToTopPending } from "@/stores/keyboard";
 import { useI18n } from "@/stores/locale";
 import { navigateToTestResult } from "@/stores/router";
-import { currentTrId } from "@/stores/testResult";
+import { currentFinalTrId } from "@/stores/testResults";
 import {
   collapsedTrees,
   filteredTree,
@@ -38,7 +38,7 @@ export const TreeList = () => {
   const { t: tControls } = useI18n("controls");
   const { t: tEnvironments } = useI18n("environments");
   const { t: tooltip } = useI18n("transitions");
-  const trId = currentTrId.value;
+  const trId = currentFinalTrId.value;
   const focusedId = treeFocusId.value;
 
   const currentTreeStatus = treeStatus.value;
