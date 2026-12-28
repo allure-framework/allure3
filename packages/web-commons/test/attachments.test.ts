@@ -53,6 +53,7 @@ describe("blobAttachment", () => {
 
   it("preserves the bytes and MIME type of a large embedded trace", async () => {
     const trace = Buffer.alloc(1024 * 1024, 0xff);
+    const fetch = vi.spyOn(globalThis, "fetch");
 
     trace.set([0x50, 0x4b, 0x03, 0x04]);
     Object.assign(globalThis, {
@@ -74,6 +75,7 @@ describe("blobAttachment", () => {
     expect(blob.type).toBe("application/zip");
     expect(blob.size).toBe(trace.length);
     expect(Buffer.from(await blob.arrayBuffer()).equals(trace)).toBe(true);
+    expect(fetch).toHaveBeenCalledExactlyOnceWith("data:application/zip;base64,");
   });
 
   it.each(["application/vnd.allure.playwright-trace", " Application/Vnd.Allure.Playwright-Trace ; version=1"])(
