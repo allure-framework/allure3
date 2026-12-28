@@ -8,7 +8,10 @@
   width: 100%;
   gap: 4px;
   align-items: center;
-  cursor: pointer;
+
+  &[data-expandable] {
+    cursor: pointer;
+  }
 
   a {
     color: inherit;
@@ -16,6 +19,11 @@
     text-decoration: none;
     display: contents;
   }
+}
+
+// Takes the width of the arrow button, so rows with and without error details line up.
+.test-result-retries-item-arrow-placeholder {
+  flex: 0 0 24px;
 }
 
 .test-result-retries-item-wrap {
@@ -39,7 +47,7 @@
 
 .test-result-retries-item-error-preview {
   flex: 1 1 auto;
-  color: var(--on-text-secondary);
+  color: var(--color-text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -47,6 +55,7 @@
 }
 
 .test-result-retries-item-info {
+  grid-column: 4;
   display: flex;
   gap: 4px;
   align-items: center;

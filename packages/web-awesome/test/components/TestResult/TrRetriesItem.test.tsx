@@ -82,6 +82,13 @@ describe("components > TestResult > TrRetriesItem", () => {
     expect(screen.getByTestId("test-result-error")).toHaveTextContent("Expected true to be false");
   });
 
+  it("should keep the place of the arrow when there are no error details", () => {
+    render(<TrRetriesItem attempt={1} totalAttempts={2} testResultItem={makeRetry({ status: "passed" })} />);
+
+    expect(screen.queryByTestId("test-result-retries-item-arrow-button")).not.toBeInTheDocument();
+    expect(screen.getByTestId("test-result-retries-item-arrow-placeholder")).toBeInTheDocument();
+  });
+
   it("should use first meaningful trace line when message is missing", () => {
     render(
       <TrRetriesItem

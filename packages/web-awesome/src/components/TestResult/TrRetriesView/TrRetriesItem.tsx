@@ -35,12 +35,21 @@ export const TrRetriesItem: FunctionalComponent<TrRetriesItemProps> = ({ testRes
 
   return (
     <div data-testid="test-result-retries-item">
-      <div className={styles["test-result-retries-item-header"]} onClick={() => setIsOpen(!isOpened)}>
-        {hasErrorDetails && (
+      <div
+        className={styles["test-result-retries-item-header"]}
+        data-expandable={hasErrorDetails || undefined}
+        onClick={() => setIsOpen(!isOpened)}
+      >
+        {hasErrorDetails ? (
           <ArrowButton
             data-testid="test-result-retries-item-arrow-button"
             isOpened={isOpened}
             icon={allureIcons.lineArrowsChevronDown}
+          />
+        ) : (
+          <span
+            data-testid="test-result-retries-item-arrow-placeholder"
+            className={styles["test-result-retries-item-arrow-placeholder"]}
           />
         )}
         <div className={styles["test-result-retries-item-wrap"]}>
