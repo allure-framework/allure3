@@ -43,6 +43,40 @@ export const Ungrouped: Story = {
   },
 };
 
+export const SubMillisecondRanges: Story = {
+  args: {
+    groupBy: "none",
+    keys: { total: "Total" },
+    data: [
+      { from: 0, to: 0.25, total: 18 },
+      { from: 0.25, to: 0.5, total: 64 },
+      { from: 0.5, to: 0.75, total: 41 },
+      { from: 0.75, to: 1, total: 12 },
+    ],
+  },
+};
+
+export const FractionalBoundariesByLayer: Story = {
+  args: {
+    groupBy: "layer",
+    keys: { unit: "Unit", api: "API", e2e: "E2E" },
+    data: [
+      { from: 0, to: 0.4, unit: 96, api: 4, e2e: 0 },
+      { from: 0.4, to: 1.2, unit: 52, api: 31, e2e: 1 },
+      { from: 1.2, to: 5.5, unit: 9, api: 47, e2e: 14 },
+      { from: 5.5, to: 40.25, unit: 0, api: 6, e2e: 27 },
+    ],
+  },
+};
+
+export const SingleSample: Story = {
+  args: {
+    groupBy: "none",
+    keys: { total: "Total" },
+    data: [{ from: 0.4, to: 0.4, total: 1 }],
+  },
+};
+
 export const Empty: Story = {
   args: { groupBy: "none", keys: { total: "Total" }, data: [] },
 };
