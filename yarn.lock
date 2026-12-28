@@ -8005,7 +8005,6 @@ __metadata:
     allure-vitest: "npm:^3.16.0"
     clipanion: "npm:^4.0.0-rc.4"
     glob: "npm:^15.0.0"
-    lodash.omit: "npm:^4.18.0"
     prompts: "npm:^2.4.2"
     rimraf: "npm:^6.1.3"
     typanion: "npm:^3.14.0"
@@ -12293,13 +12292,6 @@ __metadata:
   version: 4.1.2
   resolution: "lodash.memoize@npm:4.1.2"
   checksum: 10c0/c8713e51eccc650422716a14cece1809cfe34bc5ab5e242b7f8b4e2241c2483697b971a604252807689b9dd69bfe3a98852e19a5b89d506b000b4187a1285df8
-  languageName: node
-  linkType: hard
-
-"lodash.omit@npm:^4.18.0":
-  version: 4.18.0
-  resolution: "lodash.omit@npm:4.18.0"
-  checksum: 10c0/5b250068694494087e1e25f921d3e101a450935dc90a9e48fd9a25e3b1b8d4dd98c13fe0009c93ff355f4720ccaff26e6533697629f7c63c568fe4ae674413d4
   languageName: node
   linkType: hard
 
