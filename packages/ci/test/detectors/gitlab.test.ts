@@ -280,29 +280,114 @@ describe("gitlab", () => {
   });
 
   describe("jobArtifactsUrlBase", () => {
+    // https://docs.gitlab.com/user/project/pages/getting_started_part_one/#gitlab-pages-default-domain-names
+    describe.each(["http", "https"])("GitLab Pages documentation examples over %s", (protocol) => {
+      it.each([
+        {
+          type: "user pages",
+          project: "username/username.example.io",
+          website: "username.example.io",
+          uniqueWebsite: "username-example-io-123456.example.io",
+          expected: "username.example.io/-/username.example.io",
+        },
+        {
+          type: "group pages",
+          project: "acmecorp/acmecorp.example.io",
+          website: "acmecorp.example.io",
+          uniqueWebsite: "acmecorp-example-io-123456.example.io",
+          expected: "acmecorp.example.io/-/acmecorp.example.io",
+        },
+        {
+          type: "project pages owned by a user",
+          project: "username/my-website",
+          website: "username.example.io/my-website",
+          uniqueWebsite: "my-website-123456.example.io",
+          expected: "username.example.io/-/my-website",
+        },
+        {
+          type: "project pages owned by a group",
+          project: "acmecorp/webshop",
+          website: "acmecorp.example.io/webshop",
+          uniqueWebsite: "webshop-123456.example.io",
+          expected: "acmecorp.example.io/-/webshop",
+        },
+        {
+          type: "project pages owned by a subgroup",
+          project: "acmecorp/documentation/product-manual",
+          website: "acmecorp.example.io/documentation/product-manual",
+          uniqueWebsite: "product-manual-123456.example.io",
+          expected: "acmecorp.example.io/-/documentation/product-manual",
+        },
+      ])("should build the artifact preview base for $type", ({ project, website, uniqueWebsite, expected }) => {
+        // artifacts are served from the namespace domain, even when the site has a unique domain
+        for (const pagesUrl of [website, uniqueWebsite]) {
+          mockEnv({
+            CI_SERVER_URL: "https://gitlab.example.com",
+            CI_PAGES_DOMAIN: "example.io",
+            CI_PAGES_URL: `${protocol}://${pagesUrl}`,
+            CI_PROJECT_PATH: project,
+            CI_JOB_ID: "678",
+          });
+
+          expect(gitlab.jobArtifactsUrlBase, pagesUrl).toBe(`${protocol}://${expected}/-/jobs/678/artifacts`);
+        }
+      });
+    });
+
     it.each([
       {
-        name: "GitLab.com defaults",
+        name: "a nested subgroup project",
+        env: {
+          CI_PROJECT_PATH: "engineering/docs/api/workflows",
+          CI_PAGES_URL: "https://engineering.gitlab.io/docs/api/workflows",
+        },
+        expected: "https://engineering.gitlab.io/-/docs/api/workflows/-/jobs/678/artifacts",
+      },
+      {
+        name: "a namespace with capitals",
+        env: { CI_PROJECT_PATH: "AcmeCorp/WebShop", CI_PAGES_URL: "https://acmecorp.gitlab.io/WebShop" },
+        expected: "https://acmecorp.gitlab.io/-/WebShop/-/jobs/678/artifacts",
+      },
+      {
+        name: "a namespace with an underscore and a dot",
+        env: { CI_PROJECT_PATH: "acme_corp.x/webshop", CI_PAGES_URL: "https://acme_corp.x.gitlab.io/webshop" },
+        expected: "https://acme_corp.x.gitlab.io/-/webshop/-/jobs/678/artifacts",
+      },
+      {
+        name: "HTTPS Pages on an HTTP instance",
+        env: {
+          CI_SERVER_URL: "http://gitlab.example.com",
+          CI_PAGES_DOMAIN: "example.io",
+          CI_PAGES_URL: "https://acmecorp.example.io/webshop",
+        },
+        expected: "https://acmecorp.example.io/-/webshop/-/jobs/678/artifacts",
+      },
+      {
+        name: "Pages on a custom port",
+        env: { CI_PAGES_DOMAIN: "example.io", CI_PAGES_URL: "http://acmecorp.example.io:8090/webshop" },
+        expected: "http://acmecorp.example.io:8090/-/webshop/-/jobs/678/artifacts",
+      },
+      {
+        name: "Pages with the namespace in the path",
+        env: {
+          CI_PROJECT_PATH: "acmecorp/documentation/product-manual",
+          CI_PAGES_DOMAIN: "example.io",
+          CI_PAGES_URL: "https://example.io/acmecorp/documentation/product-manual",
+        },
+        expected: "https://example.io/acmecorp/-/documentation/product-manual/-/jobs/678/artifacts",
+      },
+      {
+        name: "GitLab.com without CI_PAGES_URL",
         env: {},
-        expected: "https://myorg.gitlab.io/-/myrepo/-/jobs/678/artifacts",
+        expected: "https://acmecorp.gitlab.io/-/webshop/-/jobs/678/artifacts",
       },
       {
-        name: "a custom Pages domain",
-        env: { CI_SERVER_URL: "https://gitlab.example.com/gitlab/", CI_PAGES_DOMAIN: "pages.example.com" },
-        expected: "https://myorg.pages.example.com/-/myrepo/-/jobs/678/artifacts",
-      },
-      {
-        name: "an HTTP self-managed instance",
-        env: { CI_SERVER_URL: "http://gitlab.example.com", CI_PAGES_DOMAIN: "pages.example.com" },
-        expected: "http://myorg.pages.example.com/-/myrepo/-/jobs/678/artifacts",
+        name: "an HTTP instance without CI_PAGES_URL",
+        env: { CI_SERVER_URL: "http://gitlab.example.com:8080/gitlab/", CI_PAGES_DOMAIN: "example.io" },
+        expected: "http://acmecorp.example.io/-/webshop/-/jobs/678/artifacts",
       },
     ])("should build the artifact preview base for $name", ({ env, expected }) => {
-      mockEnv({
-        CI_PROJECT_ROOT_NAMESPACE_SLUG: "myorg",
-        CI_PROJECT_NAME: "myrepo",
-        CI_JOB_ID: "678",
-        ...env,
-      });
+      mockEnv({ CI_PROJECT_PATH: "acmecorp/webshop", CI_JOB_ID: "678", ...env });
 
       expect(gitlab.jobArtifactsUrlBase).toBe(expected);
     });
