@@ -214,8 +214,8 @@ test.describe("retries", () => {
         const retryAt0 = testResultPage.getRetry(0);
         const retryAt1 = testResultPage.getRetry(1);
 
-        await expect(retryAt0.textLocator).toHaveText(/^Retry 2 of 2 – \d+\/\d+\/\d+ at \d+:\d+:\d+$/);
-        await expect(retryAt1.textLocator).toHaveText(/^Retry 1 of 2 – \d+\/\d+\/\d+ at \d+:\d+:\d+$/);
+        await expect(retryAt0.textLocator).toHaveText(/^Attempt 3 – \d+\/\d+\/\d+ at \d+:\d+:\d+$/);
+        await expect(retryAt1.textLocator).toHaveText(/^Attempt 2 – \d+\/\d+\/\d+ at \d+:\d+:\d+$/);
       });
 
       test("retry titles of tests with no timestampts have prefixes", async () => {
@@ -225,9 +225,35 @@ test.describe("retries", () => {
         const retryAt0 = testResultPage.getRetry(0);
         const retryAt1 = testResultPage.getRetry(1);
 
-        await expect(retryAt0.textLocator).toHaveText("Retry 2 of 2");
-        await expect(retryAt1.textLocator).toHaveText("Retry 1 of 2");
+        await expect(retryAt0.textLocator).toHaveText("Attempt 3");
+        await expect(retryAt1.textLocator).toHaveText("Attempt 2");
       });
+    });
+
+    test("an earlier attempt leads to the other attempts and back to the final result", async ({ page }) => {
+      const attempt = page.getByTestId("test-result-attempt");
+
+      await treePage.clickLeafByTitle("With timestamps");
+      const position = await testResultPage.navCurrentLocator.textContent();
+      await expect(attempt).toHaveText("Attempt 3 of 3 · final");
+
+      await testResultPage.tabById("retries").click();
+      await testResultPage.getRetry(2).openRetry();
+      await expect(attempt).toHaveText("Attempt 1 of 3");
+      await expect(testResultPage.navCurrentLocator).toHaveText(position!);
+
+      await page.reload();
+      await expect(attempt).toHaveText("Attempt 1 of 3");
+
+      await page.getByTestId("test-result-attempt-next").click();
+      await expect(attempt).toHaveText("Attempt 2 of 3");
+
+      await page.getByTestId("test-result-attempt-final").click();
+      await expect(attempt).toHaveText("Attempt 3 of 3 · final");
+      await expect(testResultPage.navCurrentLocator).toHaveText(position!);
+
+      await page.getByTestId("test-result-attempt-prev").click();
+      await expect(attempt).toHaveText("Attempt 2 of 3");
     });
   });
 });

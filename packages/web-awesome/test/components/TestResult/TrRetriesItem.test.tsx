@@ -14,10 +14,12 @@ vi.mock("@allurereport/web-components/core", () => ({
   Text: (props: { "children": ComponentChildren; "data-testid"?: string }) => (
     <span data-testid={props["data-testid"]}>{props.children}</span>
   ),
+  Tag: (props: { children: ComponentChildren }) => <span>{props.children}</span>,
+  TooltipWrapper: (props: { children: ComponentChildren }) => <>{props.children}</>,
   TreeItemIcon: () => <span data-testid="retry-status" />,
   allureIcons: {
     lineArrowsChevronDown: "chevron",
-    lineGeneralLinkExternal: "external",
+    lineArrowsArrowLeft: "arrow",
   },
 }));
 
@@ -34,8 +36,7 @@ vi.mock("@/stores/locale", () => ({
           t: (key: string) => (key === "comparison" ? "Comparison" : key),
         }
       : {
-          t: (_key: string, params: { attempt: number; total: number }) =>
-            `Attempt ${params.attempt} of ${params.total}`,
+          t: (key: string, params?: { attempt: number }) => (params ? `Attempt ${params.attempt}` : key),
         },
 }));
 
@@ -62,7 +63,6 @@ describe("components > TestResult > TrRetriesItem", () => {
     render(
       <TrRetriesItem
         attempt={1}
-        totalAttempts={2}
         testResultItem={makeRetry({
           stop: 1000,
           duration: 500,
@@ -83,7 +83,7 @@ describe("components > TestResult > TrRetriesItem", () => {
   });
 
   it("should keep the place of the arrow when there are no error details", () => {
-    render(<TrRetriesItem attempt={1} totalAttempts={2} testResultItem={makeRetry({ status: "passed" })} />);
+    render(<TrRetriesItem attempt={1} testResultItem={makeRetry({ status: "passed" })} />);
 
     expect(screen.queryByTestId("test-result-retries-item-arrow-button")).not.toBeInTheDocument();
     expect(screen.getByTestId("test-result-retries-item-arrow-placeholder")).toBeInTheDocument();
@@ -93,7 +93,6 @@ describe("components > TestResult > TrRetriesItem", () => {
     render(
       <TrRetriesItem
         attempt={1}
-        totalAttempts={2}
         testResultItem={makeRetry({
           error: {
             trace: "\n\nAssertionError: timeout\n    at test.ts:1",
@@ -109,7 +108,6 @@ describe("components > TestResult > TrRetriesItem", () => {
     render(
       <TrRetriesItem
         attempt={1}
-        totalAttempts={2}
         testResultItem={makeRetry({
           error: {
             message: "   ",
@@ -129,7 +127,6 @@ describe("components > TestResult > TrRetriesItem", () => {
     render(
       <TrRetriesItem
         attempt={1}
-        totalAttempts={2}
         testResultItem={makeRetry({
           error: {
             actual: "actual value",

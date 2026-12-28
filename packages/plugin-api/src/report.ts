@@ -127,6 +127,8 @@ export type ReportTestResult = Omit<
   history: HistoryTestResult[];
   retries?: ReportRetry[];
   retriesCount?: number;
+  /** Position among all attempts of a retried test, starting from 1. The final attempt has the highest one. */
+  attempt?: number;
   retriesStatusChange?: boolean;
   groupedLabels: Record<string, string[]>;
   attachments?: AttachmentTestStepResult[];

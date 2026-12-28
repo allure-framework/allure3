@@ -161,6 +161,29 @@ const createBreadcrumbs = (convertedTr: ReportTestResult) => {
   }, [] as string[][]);
 };
 
+// Every list of retries holds the other attempts, the latest first, so only the list of the final one has all the positions.
+const getAttemptNumber = async (
+  tr: TestResult,
+  retriesByTrId: TestResultRelatedData["retriesByTrId"],
+  store: AllureStore,
+) => {
+  const retries = retriesByTrId.get(tr.id) ?? [];
+
+  if (!retries.length) {
+    return undefined;
+  }
+
+  if (!tr.isRetry) {
+    return retries.length + 1;
+  }
+
+  const finalId = retries[0].id;
+  // a filter can leave the final attempt out of the report
+  const earlierAttempts = retriesByTrId.get(finalId) ?? (await store.retriesByTrId(finalId));
+
+  return earlierAttempts.length - earlierAttempts.findIndex(({ id }) => id === tr.id);
+};
+
 export const generateTestResults = async (
   _writer: AwesomeDataWriter,
   store: AllureStore,
@@ -195,6 +218,7 @@ export const generateTestResults = async (
     }));
     convertedTr.retries = related.retriesByTrId.get(tr.id)?.map(convertRetry) ?? [];
     convertedTr.retriesCount = convertedTr.retries.length;
+    convertedTr.attempt = await getAttemptNumber(tr, related.retriesByTrId, store);
     convertedTr.retry = convertedTr.retriesCount > 0;
     convertedTr.retriesStatusChange = hasRetriesStatusChange(tr, convertedTr.retries);
     convertedTr.isRetry = tr.isRetry;

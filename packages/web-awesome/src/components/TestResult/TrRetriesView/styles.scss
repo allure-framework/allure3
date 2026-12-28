@@ -41,8 +41,14 @@
   }
 }
 
-.test-result-retries-item-text {
-  flex: 0 0 auto;
+[aria-current] > .test-result-retries-item-header > .test-result-retries-item-wrap {
+  background: var(--color-row-bg-selected);
+}
+
+.test-result-retries-item-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .test-result-retries-item-error-preview {
@@ -73,8 +79,23 @@
   padding-left: 24px;
 }
 
+// Takes the place of the open button.
+.test-result-retries-item-link-placeholder {
+  width: 24px;
+  height: 24px;
+}
+
 .test-result-retries-item-link {
   color: var(--color-icon-secondary);
+
+  // There is only the left arrow in the icon set.
+  svg {
+    transform: scaleX(-1);
+  }
+}
+
+:global([dir="rtl"]) .test-result-retries-item-link svg {
+  transform: none;
 }
 
 .test-result-retries-item-status {

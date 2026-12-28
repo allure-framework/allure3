@@ -1,7 +1,8 @@
 import { ReportFetchError, errorMessageFromUnknown, fetchReportJsonData } from "@allurereport/web-commons";
-import { signal } from "@preact/signals";
+import { computed, signal } from "@preact/signals";
 
 import { type ReportTestResult } from "../../types";
+import { getFinalTestResultId } from "../utils/attempts";
 import { currentEnvironment } from "./env";
 import { currentTrId } from "./testResult";
 import { type StoreSignalState } from "./types";
@@ -16,6 +17,13 @@ export const testResultStore = signal<StoreSignalState<TrStoreState>>({
   loading: true,
   error: undefined,
   data: undefined,
+});
+
+/** The open result as the tree and the navigation know it: for an earlier attempt it's the final one. */
+export const currentFinalTrId = computed(() => {
+  const testResultId = currentTrId.value;
+
+  return testResultId && (getFinalTestResultId(testResultStore.value.data?.[testResultId]) ?? testResultId);
 });
 
 export const testResultNavStore = signal<StoreSignalState<TrNavStoreState>>({

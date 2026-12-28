@@ -18,6 +18,7 @@ import { isSplitMode } from "@/stores/layout";
 import { useI18n } from "@/stores/locale";
 import { categoriesRoute, navigateToCategoriesRoot, navigateToResultsRoot } from "@/stores/router";
 import { getTreeBreadcrumbs } from "@/stores/tree";
+import { getFinalTestResultId } from "@/utils/attempts";
 
 import * as styles from "@/components/TestResult/TrHeader/styles.scss";
 
@@ -131,7 +132,8 @@ export const TrBreadcrumbs = ({ testResult }: TrBreadcrumbs) => {
   };
 
   useEffect(() => clearCloseTimer, []);
-  const { breadcrumbs, name, id } = testResult || {};
+  const { breadcrumbs, name } = testResult || {};
+  const id = getFinalTestResultId(testResult);
   const inCategories = categoriesRoute.value.matches;
   const resultBreadcrumbs = inCategories ? [] : getTreeBreadcrumbs(id);
   const treeBreadcrumbs = inCategories ? getCategoriesBreadcrumbs(id) : resultBreadcrumbs;

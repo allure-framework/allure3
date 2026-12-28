@@ -4,6 +4,7 @@ import clsx from "clsx";
 import type { FunctionalComponent } from "preact";
 import type { ReportTestResult } from "types";
 
+import { TrAttemptBar } from "@/components/TestResult/TrAttemptBar";
 import { TrFlaky } from "@/components/TestResult/TrInfo/TrFlaky";
 import { TrRetriesStatusChange } from "@/components/TestResult/TrInfo/TrRetriesStatusChange";
 import { TrNavigation } from "@/components/TestResult/TrNavigation";
@@ -26,6 +27,7 @@ export const TrInfo: FunctionalComponent<TrInfoProps> = ({ testResult }) => {
   const {
     name,
     status,
+    isRetry,
     flaky,
     retriesStatusChange,
     resolution,
@@ -56,7 +58,7 @@ export const TrInfo: FunctionalComponent<TrInfoProps> = ({ testResult }) => {
         <div className={styles["test-result-info-data"]}>
           {!!status && <TrStatus status={status} />}
           {!!history?.length && <TrPrevStatuses history={history} />}
-          {retriesStatusChange && <TrRetriesStatusChange />}
+          {retriesStatusChange && !isRetry && <TrRetriesStatusChange />}
           <TrSeverity severity={severity} />
           {flaky && <TrFlaky />}
           {categoryName && (
@@ -70,6 +72,7 @@ export const TrInfo: FunctionalComponent<TrInfoProps> = ({ testResult }) => {
             </Text>
           </TooltipWrapper>
         </div>
+        <TrAttemptBar testResult={testResult} />
         <div className={styles["test-result-tabs"]}>
           <TrTabsList>
             <TrTab id="overview">{t("overview")}</TrTab>
