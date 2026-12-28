@@ -184,7 +184,7 @@ __metadata:
     "@vitest/runner": "npm:^4.1.12"
     "@vitest/snapshot": "npm:^5.1.1"
     allure-js-commons: "npm:^3.16.0"
-    allure-node-performance: "npm:^3.16.0"
+    allure-node-performance: "npm:^3.17.0"
     allure-vitest: "npm:^3.16.0"
     axios: "npm:^1.22.0"
     glob: "npm:^15.0.0"
@@ -7908,12 +7908,26 @@ __metadata:
   languageName: node
   linkType: hard
 
-"allure-node-performance@npm:^3.16.0":
-  version: 3.16.0
-  resolution: "allure-node-performance@npm:3.16.0"
+"allure-js-commons@npm:3.17.0":
+  version: 3.17.0
+  resolution: "allure-js-commons@npm:3.17.0"
   dependencies:
-    allure-js-commons: "npm:3.16.0"
-  checksum: 10c0/ce35cc3b1f902c899cf66b9bcdd69f223c70a656298f16a05ed27b4e87fbab7893162a917eff68606f48cc8368bb010189ea2fe26b19cdf0319dc3596fc4550a
+    md5: "npm:^2.3.0"
+  peerDependencies:
+    allure-playwright: 3.17.0
+  peerDependenciesMeta:
+    allure-playwright:
+      optional: true
+  checksum: 10c0/fc04ac5b221d323c15f78c0b2f65543acf1eecc0420fd2ec6f13d7e377efa65f9b4ea4b91110219ac88d5d6742a71fd82d6555a0dddb481dfd928f8945f5b8a4
+  languageName: node
+  linkType: hard
+
+"allure-node-performance@npm:^3.17.0":
+  version: 3.17.0
+  resolution: "allure-node-performance@npm:3.17.0"
+  dependencies:
+    allure-js-commons: "npm:3.17.0"
+  checksum: 10c0/d275c9473d3255359b73a588579c65796a2b0d1881c27859c87509e6803eab8479bdf47c763393ca1b848fd44c6cb2a87b60105cc2d2698d6e4cd620d080c5d7
   languageName: node
   linkType: hard
 
