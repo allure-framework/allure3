@@ -20,6 +20,7 @@ export class TestOpsStopRunCommand extends Command {
   static paths = [["testops", "stop-run"]];
 
   static usage = Command.Usage({
+    category: "TestOps",
     description: "Stops one existing TestOps job run",
     details:
       "Run after all workers have finished. Select a run by --job-run-id, ALLURE_JOB_RUN_ID or the CI pipeline identity, in that order. Closing a launch can interrupt other runs in it.",

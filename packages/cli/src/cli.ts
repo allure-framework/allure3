@@ -23,6 +23,7 @@ import {
   GitlabGenerateCommand,
   HistoryCommand,
   JiraClearCommand,
+  LegacyTestOpsPlanCommand,
   LogCommand,
   MigrateCommand,
   OpenCommand,
@@ -78,6 +79,7 @@ cli.register(QualityGateCommand);
 cli.register(RunCommand);
 cli.register(ServeCommand);
 cli.register(SlackCommand);
+cli.register(LegacyTestOpsPlanCommand);
 cli.register(TestOpsPlanCommand);
 cli.register(TestOpsStopRunCommand);
 cli.register(TestPlanCommand);
