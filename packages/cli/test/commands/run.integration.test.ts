@@ -1,10 +1,9 @@
-import { type ExecFileException, type ExecFileOptionsWithStringEncoding, execFile, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { copyFile, cp, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { promisify } from "node:util";
 
 import { formatProcessLogAttachmentName } from "@allurereport/plugin-agent";
 import AdmZip from "adm-zip";
@@ -12,57 +11,25 @@ import { attachment, epic, feature, label, step, story } from "allure-js-commons
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vite-plus/test";
 
 import { stopProcessTree, terminationOf } from "../../src/utils/process.js";
+import {
+  childEnvironment,
+  cliPath,
+  repoRoot,
+  runCommand,
+  runCommandWithExitCode,
+  type RunCommandOptions,
+  writeJson,
+} from "./fixtures/cli.js";
+import { runWorker } from "./fixtures/testopsWorker.js";
 import { startTestOpsWorkflow } from "./fixtures/testopsWorkflow.js";
 
-const execFileAsync = promisify(execFile);
 const commandsDir = dirname(fileURLToPath(import.meta.url));
-const repoRoot = resolve(commandsDir, "../../../..");
 const yarnRcPath = join(repoRoot, ".yarnrc.yml");
 const requiredPackageEntryPoints = {
   "@allurereport/plugin-log": join(repoRoot, "packages", "plugin-log", "dist", "index.js"),
   "allure": join(repoRoot, "packages", "cli", "dist", "cli.js"),
 };
-const cliPath = join(repoRoot, "packages", "cli", "cli.js");
 const simpleResultFixture = join(repoRoot, "packages", "reader", "test", "resources", "allure2data", "simple.json");
-const maxBuffer = 10 * 1024 * 1024;
-
-type RunCommandOptions = ExecFileOptionsWithStringEncoding;
-
-const childEnvironment = (overrides?: NodeJS.ProcessEnv): NodeJS.ProcessEnv => ({
-  ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.toUpperCase().startsWith("ALLURE_"))),
-  ...overrides,
-});
-
-const runCommand = async (command: string, args: string[], options: RunCommandOptions = {}) => {
-  const { env: customEnv, ...restOptions } = options;
-
-  return await execFileAsync(command, args, {
-    cwd: repoRoot,
-    env: childEnvironment(customEnv),
-    maxBuffer,
-    ...restOptions,
-    encoding: "utf8",
-  });
-};
-
-const runCommandWithExitCode = async (command: string, args: string[], options: RunCommandOptions = {}) => {
-  try {
-    const result = await runCommand(command, args, options);
-
-    return {
-      ...result,
-      exitCode: 0,
-    };
-  } catch (error) {
-    const { code, killed, signal, stdout, stderr } = error as ExecFileException;
-    if (killed || signal || typeof code !== "number") {
-      throw error;
-    }
-
-    return { stdout: stdout?.toString() ?? "", stderr: stderr?.toString() ?? "", exitCode: code };
-  }
-};
-
 const pathExists = async (filePath: string) => {
   try {
     await stat(filePath);
@@ -78,10 +45,6 @@ const attachCommandOutput = async (name: string, output: { stdout: string; stder
   if (output.stderr) {
     await attachment(`${name} stderr`, output.stderr, "text/plain");
   }
-};
-
-const writeJson = async (filePath: string, value: unknown) => {
-  await writeFile(filePath, `${JSON.stringify(value, null, 2)}\n`, "utf-8");
 };
 
 const writeJsonl = async (filePath: string, lines: unknown[]) => {
@@ -181,105 +144,19 @@ describe("run command integration", () => {
   });
 
   describe("workflow workers", () => {
-    const runWorker = async (
-      endpoint: string,
-      provider: "github" | "circle",
-      job: string,
-      { next = false, standalone = false, dump = false } = {},
-    ) => {
-      const cwd = await mkdtemp(join(tempDir, `${provider}-${job}-`));
-      const config = join(cwd, "allurerc.json");
-      const runner = join(cwd, "runner.mjs");
-      const sha = "a".repeat(40);
-      const number = job === "early" ? "10" : job === "slow" ? "11" : "12";
-      const ci =
-        provider === "github"
-          ? {
-              GITHUB_ACTIONS: "true",
-              GITHUB_SERVER_URL: "https://github.com",
-              GITHUB_REPOSITORY: "owner/repo",
-              GITHUB_WORKFLOW: "Validate",
-              GITHUB_RUN_ID: next ? "12346" : "12345",
-              GITHUB_RUN_NUMBER: "37",
-              GITHUB_JOB: job,
-              GITHUB_SHA: sha,
-            }
-          : {
-              CIRCLECI: "true",
-              CIRCLE_WORKFLOW_ID: next ? "wf-8" : "wf-7",
-              CIRCLE_WORKFLOW_JOB_ID: job,
-              CIRCLE_BUILD_NUM: number,
-              CIRCLE_BUILD_URL: `https://circleci.com/gh/owner/repo/${number}`,
-              CIRCLE_SHA1: sha,
-            };
-      await writeJson(config, {
-        plugins: { log: {} },
-        testops: standalone ? {} : { shareLaunchPerPipeline: true },
-      });
-      await writeFile(
-        runner,
-        `
-        import { randomUUID } from "node:crypto";
-        import { mkdir, writeFile } from "node:fs/promises";
-        await mkdir("allure-results", { recursive: true });
-        const name = ${JSON.stringify(job)};
-        const failed = name === "early";
-        await writeFile("allure-results/" + name + "-result.json", JSON.stringify({
-          uuid: randomUUID(), name, fullName: "suite." + name, status: failed ? "failed" : "passed", start: 1, stop: 2,
-        }));
-        process.exitCode = failed ? 7 : 0;
-      `,
-      );
-      const result = await runCommandWithExitCode(
-        process.execPath,
-        [
-          cliPath,
-          "run",
-          "--config",
-          config,
-          "--results-dir",
-          join(cwd, "allure-results"),
-          ...(dump ? ["--dump=shard"] : []),
-          "--",
-          process.execPath,
-          runner,
-        ],
-        {
-          cwd,
-          timeout: 30_000,
-          env: {
-            CODEBUILD_BUILD_ARN: undefined,
-            SYSTEM_DEFINITIONID: undefined,
-            BITBUCKET_PIPELINE_UUID: undefined,
-            CIRCLECI: undefined,
-            DRONE_SYSTEM_HOST: undefined,
-            GITHUB_ACTIONS: undefined,
-            GITHUB_EVENT_PATH: undefined,
-            GITLAB_CI: undefined,
-            JENKINS_URL: undefined,
-            ...ci,
-            ALLURE_ENDPOINT: endpoint,
-            ALLURE_TOKEN: "test-token",
-            ALLURE_PROJECT_ID: "42",
-          },
-        },
-      );
-      return { exitCode: result.exitCode, zipPath: join(cwd, "shard.zip") };
-    };
-
     it.each(["github", "circle"] as const)(
       "share a launch without aggregation (%s)",
       async (provider) => {
         const server = await startTestOpsWorkflow("shared");
         try {
           const earlyWorkers = await Promise.all([
-            runWorker(server.endpoint, provider, "early"),
-            runWorker(server.endpoint, provider, "slow"),
+            runWorker(tempDir, server.endpoint, provider, "early"),
+            runWorker(tempDir, server.endpoint, provider, "slow"),
           ]);
-          const late = await runWorker(server.endpoint, provider, "late");
+          const late = await runWorker(tempDir, server.endpoint, provider, "late");
           const exits = [...earlyWorkers, late].map(({ exitCode }) => exitCode);
           const firstRun = [...server.results];
-          const fresh = await runWorker(server.endpoint, provider, "late", { next: true });
+          const fresh = await runWorker(tempDir, server.endpoint, provider, "late", { next: true });
           const nextRunTargets = server.results.slice(firstRun.length).map(({ target }) => target);
           const firstRunTargets = firstRun.map(({ target }) => target);
           const firstRunSessionIds = firstRun.map(({ sessionId }) => sessionId);
@@ -310,8 +187,8 @@ describe("run command integration", () => {
     it("stay independent by default", async () => {
       const server = await startTestOpsWorkflow("standalone");
       try {
-        const first = await runWorker(server.endpoint, "github", "slow", { standalone: true });
-        const second = await runWorker(server.endpoint, "github", "late", { standalone: true });
+        const first = await runWorker(tempDir, server.endpoint, "github", "slow", { standalone: true });
+        const second = await runWorker(tempDir, server.endpoint, "github", "late", { standalone: true });
         const { directCreates, stops, explicitCloses } = server.calls;
 
         expect(server.unexpected).toEqual([]);
@@ -326,7 +203,7 @@ describe("run command integration", () => {
     it("preserve a failed command and dump on refused admission", async () => {
       const server = await startTestOpsWorkflow("refused");
       try {
-        const result = await runWorker(server.endpoint, "github", "early", { dump: true });
+        const result = await runWorker(tempDir, server.endpoint, "github", "early", { dump: true });
         const { startAttempts, directCreates } = server.calls;
 
         expect(server.unexpected).toEqual([]);

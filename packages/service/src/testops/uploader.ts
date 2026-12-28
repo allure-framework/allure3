@@ -37,6 +37,7 @@ import { UploadQueue } from "./uploadQueue.js";
 import { externalParameters } from "./utils/jobParameters.js";
 import { normalizeTestStepsResults } from "./utils/testResults.js";
 import { validateExecutableName, validateUploadLimit } from "./utils/validation.js";
+import { isPositiveId, validateWorkflowBinding } from "./utils/workflowBinding.js";
 
 const CHUNK_SIZE = 100;
 const CATEGORY_BATCH_SIZE = 1000;
@@ -52,8 +53,6 @@ type Workflow = {
   launchPinned?: boolean;
   recovery?: Promise<void> | "spent";
 };
-
-const isPositiveId = (id: number | undefined): id is number => id !== undefined && Number.isSafeInteger(id) && id > 0;
 
 /** Manages one TestOps launch with a dedicated client. */
 export class TestOpsUploader {
@@ -213,25 +212,11 @@ export class TestOpsUploader {
     response: ExternalRunStartResponse | undefined,
     expected = this.#workflow?.binding,
   ): WorkflowBinding {
-    const { projectId, jobId, jobRunId, launchId } = response ?? {};
     const workflow = this.#workflow;
-    if (
-      !workflow ||
-      !isPositiveId(projectId) ||
-      !isPositiveId(jobId) ||
-      !isPositiveId(jobRunId) ||
-      !isPositiveId(launchId) ||
-      projectId !== Number(this.client.projectId) ||
-      (workflow.jobId !== undefined && jobId !== workflow.jobId) ||
-      (expected &&
-        (expected.projectId !== projectId ||
-          expected.jobId !== jobId ||
-          expected.jobRunId !== jobRunId ||
-          expected.launchId !== launchId))
-    ) {
+    if (!workflow || (workflow.jobId !== undefined && response?.jobId !== workflow.jobId)) {
       throw new Error("Invalid TestOps workflow binding");
     }
-    return { projectId, jobId, jobRunId, launchId };
+    return validateWorkflowBinding(response, Number(this.client.projectId), expected);
   }
 
   #validateWorkflowLaunch(launch: TestOpsLaunch) {

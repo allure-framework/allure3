@@ -1,6 +1,6 @@
 import type { Readable } from "node:stream";
 
-import type { TestFixtureResult, TestResult } from "@allurereport/core-api";
+import type { CiDescriptor, TestFixtureResult, TestResult } from "@allurereport/core-api";
 
 import type { LaunchGitContextDto } from "./gitContext.js";
 
@@ -268,6 +268,21 @@ export type WorkflowLaunch = {
   tags: string[];
   autoclose: boolean;
   gitContext?: LaunchGitContextDto;
+};
+
+export type RunKey = Pick<CiDescriptor, "jobUid" | "jobRunUid">;
+
+export type TestOpsRunDetails = {
+  id: number;
+  externalId?: string | null;
+  job?: { id: number };
+  launchId: number;
+};
+
+export type TestOpsJobDetails = {
+  id: number;
+  projectId: number;
+  externalId?: string | null;
 };
 
 export type ExternalRunStartResponse = {

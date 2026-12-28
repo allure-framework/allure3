@@ -13,6 +13,8 @@ export type {
   FixtureResolver,
   LaunchCategoryBulkItem,
   LaunchCategoryBulkResult,
+  RunKey,
+  TestOpsLaunchStatus,
   TestOpsClientParams,
   TestOpsConfig,
   TestOpsFixtureResult,
@@ -27,6 +29,7 @@ export type {
   UploadProgress,
   UploadRateLimit,
 } from "./model.js";
+export { StopRunError, stopTestOpsRun, type StopRunTarget, type StopRunResult } from "./stopRun.js";
 export { TestOpsUploader } from "./uploader.js";
 export { getAttachmentIdsFromTestStepsResults, uploadFilenameForLink } from "./utils/attachments.js";
 export { calculateLegacyHistoryId } from "./utils/legacyHistory.js";

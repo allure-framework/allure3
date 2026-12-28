@@ -69,6 +69,11 @@ const CONFIG_FILENAMES = [
   "allurerc.yaml",
   "allurerc.yml",
 ] as const;
+export const isSupportedConfigPath = (path: string): boolean => {
+  const extension = extname(path);
+  return CONFIG_FILENAMES.some((filename) => extname(filename) === extension);
+};
+
 const DEFAULT_CONFIG: Config = {} as const;
 
 export const isAgentDescriptor = (value: string | undefined) => {

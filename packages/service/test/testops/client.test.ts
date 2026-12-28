@@ -346,6 +346,38 @@ describe("testops http client", () => {
     });
     expect(client.launchUrlFor(fixtures.launch.id)).toBe(`${fixtures.endpoint}/launch/${fixtures.launch.id}`);
   });
+  it("reads run and job details and returns the binding when cancelling", async () => {
+    const client = new TestOpsClient({
+      baseUrl: fixtures.endpoint,
+      accessToken: fixtures.accessToken,
+      projectId: "42",
+    });
+    const run = { id: 456, externalId: "run", job: { id: 17 }, launchId: 987 };
+    const job = { id: 17, projectId: 42, externalId: "pipeline" };
+    const binding = { projectId: 42, jobId: 17, jobRunId: 456, launchId: 987 };
+    AxiosMock.get.mockResolvedValueOnce({ data: run }).mockResolvedValueOnce({ data: job });
+    AxiosMock.post.mockResolvedValueOnce({ data: binding });
+
+    const details = await client.getJobRunDetails(456);
+    const parent = await client.getJobDetails(17);
+    const response = await client.stopJobRun({ jobUid: "pipeline", jobRunUid: "run" }, "cancelled");
+
+    expect(AxiosMock.get.mock.calls.map(([url]) => url)).toEqual(["/api/rs/jobrun/456", "/api/rs/job/17"]);
+    expect(details).toEqual(run);
+    expect(parent).toEqual(job);
+    expect(AxiosMock.post).toHaveBeenCalledWith(
+      "/api/upload/stop",
+      {
+        projectId: "42",
+        jobUid: "pipeline",
+        jobRunUid: "run",
+        status: "cancelled",
+      },
+      expect.anything(),
+    );
+    expect(response).toEqual(binding);
+  });
+
   describe("getJobRunByUid", () => {
     const key = { jobUid: "github:https%3A%2F%2Fgithub.com:owner%2Frepo:Validate", jobRunUid: "12345" };
     const createClient = () =>

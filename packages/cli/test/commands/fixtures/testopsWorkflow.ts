@@ -16,6 +16,8 @@ const reply = (response: ServerResponse, data: unknown, status = 200) => {
 
 export const startTestOpsWorkflow = async (mode: "shared" | "standalone" | "refused") => {
   const bindings = new Map<string, Binding>();
+  const stopEvents: string[] = [];
+  let firstRunKey: { jobUid: string; jobRunUid: string } | undefined;
   const sessions = new Map<number, Binding>();
   const results: { name: string; sessionId: number; target: number[] }[] = [];
   const startHints: { autoclose?: boolean }[] = [];
@@ -67,6 +69,7 @@ export const startTestOpsWorkflow = async (mode: "shared" | "standalone" | "refu
         };
         // Neither initial request can finish until both workers have tried to claim the same key.
         if (mode === "shared" && calls.startAttempts === 1) {
+          firstRunKey = { jobUid: job.uid, jobRunUid: jobRun.uid };
           firstStart = {
             response,
             key,
@@ -133,6 +136,40 @@ export const startTestOpsWorkflow = async (mode: "shared" | "standalone" | "refu
         request.resume();
         return reply(response, {});
       }
+      if (mode === "shared") {
+        if (route === "GET /api/rs/jobrun/456" && firstRunKey) {
+          stopEvents.push("run:456");
+          return reply(response, { id: 456, externalId: firstRunKey.jobRunUid, job: { id: 12 }, launchId: 987 });
+        }
+        if (route === "GET /api/rs/job/12" && firstRunKey) {
+          stopEvents.push("job:12");
+          return reply(response, { id: 12, projectId: 42, externalId: firstRunKey.jobUid });
+        }
+        if (route === "GET /api/upload/jobrun") {
+          const key = JSON.stringify([
+            searchParams.get("projectId"),
+            searchParams.get("jobUid"),
+            searchParams.get("jobRunUid"),
+            undefined,
+          ]);
+          const binding = bindings.get(key);
+          stopEvents.push(`lookup:${binding?.jobRunId ?? "missing"}`);
+          return binding ? reply(response, binding) : reply(response, {}, 404);
+        }
+        if (route === "POST /api/upload/stop") {
+          const { projectId, jobUid, jobRunUid, status } = (await json(request)) as Record<string, string>;
+          const binding = bindings.get(JSON.stringify([projectId, jobUid, jobRunUid, undefined]));
+          if (!binding) return reject();
+          calls.stops++;
+          stopEvents.push(`stop:${binding.jobRunId}:${status}`);
+          return reply(response, binding);
+        }
+        if (route === "POST /api/launch/987/close") {
+          calls.explicitCloses++;
+          stopEvents.push("close:987");
+          return reply(response, {});
+        }
+      }
       if (route === "POST /api/upload/stop") calls.stops++;
       else if (/^GET \/api\/launch\/\d+\/progress$/.test(route)) calls.progressPolls++;
       else if (/^POST \/api\/launch\/\d+\/close$/.test(route)) calls.explicitCloses++;
@@ -155,6 +192,7 @@ export const startTestOpsWorkflow = async (mode: "shared" | "standalone" | "refu
     results,
     startHints,
     registeredLaunchIds,
+    stopEvents,
     sessions,
     unexpected,
     async close() {
