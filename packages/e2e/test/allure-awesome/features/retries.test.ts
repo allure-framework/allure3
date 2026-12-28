@@ -1,3 +1,6 @@
+import { readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
+
 import { expect, test } from "@playwright/test";
 import { epic, feature, label, Stage, Status, story } from "allure-js-commons";
 
@@ -253,6 +256,85 @@ test.describe("retries", () => {
       await expect(testResultPage.navCurrentLocator).toHaveText(position!);
 
       await page.getByTestId("test-result-attempt-prev").click();
+      await expect(attempt).toHaveText("Attempt 2 of 3");
+    });
+  });
+
+  test.describe("with a filter", () => {
+    let bootstrap: ReportBootstrap;
+
+    test.beforeAll(async () => {
+      const now = Date.now();
+      const attempts = (name: string, statuses: Status[]) =>
+        statuses.map((status, index) => ({
+          name,
+          fullName: name,
+          status,
+          stage: Stage.FINISHED,
+          start: now + index * 1000,
+          stop: now + index * 1000 + 500,
+        }));
+
+      bootstrap = await bootstrapReport(
+        {
+          reportConfig: makeReportConfig({
+            name: reportName,
+            appendHistory: false,
+          }),
+          rawTestResults: [
+            ...attempts("Failed then passed", [Status.FAILED, Status.PASSED]),
+            ...attempts("Passed then failed", [Status.PASSED, Status.PASSED, Status.FAILED]),
+          ],
+        },
+        { filter: ({ status }) => status === "passed" },
+      );
+    });
+
+    test.beforeEach(async ({ browserName }) => {
+      await label("env", browserName);
+      await epic("coverage");
+      await feature("flakiness-and-transitions");
+      await story("retries");
+      await label("coverage", "flakiness-and-transitions");
+    });
+
+    test.afterAll(async () => {
+      await bootstrap?.shutdown?.();
+    });
+
+    test("doesn't lead to an earlier attempt left out of the report", async ({ page }) => {
+      const testResultPage = new TestResultPage(page);
+
+      await page.goto(bootstrap.url);
+      await new TreePage(page).clickLeafByTitle("Failed then passed");
+
+      await expect(page.getByTestId("test-result-attempt")).toHaveText("Attempt 2 of 2 · final");
+      await expect(page.getByTestId("test-result-attempt-prev")).toBeDisabled();
+
+      await testResultPage.tabById("retries").click();
+      await expect(testResultPage.getRetry(1).textLocator).toHaveText(/^Attempt 1 –/);
+      await expect(page.getByTestId("test-result-retries-item-open-button")).toHaveCount(0);
+    });
+
+    test("doesn't lead to a final result left out of the report", async ({ page }) => {
+      const resultsDir = join(bootstrap.reportDir, "data", "test-results");
+      const results = await Promise.all(
+        (await readdir(resultsDir)).map(async (file) => JSON.parse(await readFile(join(resultsDir, file), "utf8"))),
+      );
+      const first = results.find(({ name, attempt }) => name === "Passed then failed" && attempt === 1);
+
+      await page.goto(`${bootstrap.url}#${first.id}`);
+
+      const attempt = page.getByTestId("test-result-attempt");
+      const final = page.getByTestId("test-result-attempt-final");
+
+      await expect(attempt).toHaveText("Attempt 1 of 3");
+      await page.getByTestId("test-result-attempt-next").click();
+      await expect(attempt).toHaveText("Attempt 2 of 3");
+      await expect(page.getByTestId("test-result-attempt-next")).toBeDisabled();
+
+      await expect(final).toHaveText("Final result: Failed");
+      await final.click();
       await expect(attempt).toHaveText("Attempt 2 of 3");
     });
   });

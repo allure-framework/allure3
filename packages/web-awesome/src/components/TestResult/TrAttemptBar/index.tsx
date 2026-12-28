@@ -6,7 +6,7 @@ import type { ReportTestResult } from "types";
 import { useI18n } from "@/stores/locale";
 import { navigateToTestResult } from "@/stores/router";
 import { getTestResultTabForTestResultId } from "@/stores/testResultTabs";
-import { getAttempts } from "@/utils/attempts";
+import { type TestResultAttempt, getAttempts } from "@/utils/attempts";
 
 import * as styles from "./styles.scss";
 
@@ -48,25 +48,31 @@ export const TrAttemptBar: FunctionalComponent<{ testResult?: ReportTestResult }
 
   const final = attempts[0].testResult;
   const isFinal = index === 0;
+  const included = (item: TestResultAttempt) => !item.testResult.excluded;
+  const previous = attempts.slice(index + 1).find(included);
+  const next = attempts.slice(0, index).reverse().find(included);
+  const finalLabel = `${t("final-result")}: ${capitalize(statuses(final.status) ?? final.status)}`;
   const position = t("attempt", { attempt: attempts[index].attempt, total: attempts.length });
 
   return (
     <div className={styles.bar} data-testid="test-result-attempt-bar">
       <div className={styles.switcher}>
-        <AttemptArrow type="prev" testResultId={attempts[index + 1]?.testResult.id} />
+        <AttemptArrow type="prev" testResultId={previous?.testResult.id} />
         <Text type="ui" size="s" bold data-testid="test-result-attempt">
           {isFinal ? `${position} · ${t("attempt-final")}` : position}
         </Text>
-        <AttemptArrow type="next" testResultId={attempts[index - 1]?.testResult.id} />
+        <AttemptArrow type="next" testResultId={next?.testResult.id} />
       </div>
       {!isFinal && (
         <Text type="ui" size="s">
-          <Link onClick={() => openAttempt(final.id)}>
-            <span data-testid="test-result-attempt-final">
-              {`${t("final-result")}: ${capitalize(statuses(final.status) ?? final.status)}`}
-            </span>
-            <SvgIcon id={allureIcons.lineArrowsArrowLeft} size="s" className={styles.forward} />
-          </Link>
+          {final.excluded ? (
+            <span data-testid="test-result-attempt-final">{finalLabel}</span>
+          ) : (
+            <Link onClick={() => openAttempt(final.id)}>
+              <span data-testid="test-result-attempt-final">{finalLabel}</span>
+              <SvgIcon id={allureIcons.lineArrowsArrowLeft} size="s" className={styles.forward} />
+            </Link>
+          )}
         </Text>
       )}
     </div>

@@ -534,6 +534,31 @@ describe("generateTestResults", () => {
     });
   });
 
+  it("should mark the attempts left out of the report and keep the original numbers", async () => {
+    const { writer, store } = historyFixture([]);
+    const [final, second, first] = ["final", "second", "first"].map((id) => ({
+      ...mockTestResult(id, "retried test", id === "first" ? "passed" : "failed"),
+      isRetry: id !== "final",
+    }));
+    const related = {
+      attachmentsByTrId: new Map(),
+      fixturesByTrId: new Map(),
+      historyByTrId: new Map(),
+      resolutionIssuesByTrId: new Map(),
+      retriesByTrId: new Map([["first", [final, second]]]),
+    };
+
+    Object.assign(store, { retriesByTrId: vi.fn().mockResolvedValue([second, first]) });
+
+    const [result] = await generateTestResults(writer, store, [first], { pluginId: "awesome", related });
+
+    expect(result.attempt).toBe(1);
+    expect(result.retries).toEqual([
+      expect.objectContaining({ id: "final", status: "failed", excluded: true }),
+      expect.objectContaining({ id: "second", status: "failed", excluded: true }),
+    ]);
+  });
+
   it("should use the selected history provider resolver", async () => {
     const item: HistoryTestResult = Object.freeze({
       id: "old-result",

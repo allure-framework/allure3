@@ -33,7 +33,7 @@ export const TrRetriesItem: FunctionalComponent<TrRetriesItemProps> = ({
   isFinal = false,
   isCurrent = false,
 }) => {
-  const { id, status, error, stop, duration } = testResultItem;
+  const { id, status, error, stop, duration, excluded } = testResultItem;
   const [isOpened, setIsOpen] = useState(false);
 
   const { t } = useI18n("ui");
@@ -88,7 +88,7 @@ export const TrRetriesItem: FunctionalComponent<TrRetriesItemProps> = ({
                 {formattedDuration}
               </Text>
             )}
-            {isCurrent ? (
+            {isCurrent || excluded ? (
               <span className={styles["test-result-retries-item-link-placeholder"]} />
             ) : (
               <TooltipWrapper tooltipText={controls("openAttempt")}>

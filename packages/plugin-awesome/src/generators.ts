@@ -200,6 +200,7 @@ export const generateTestResults = async (
   let convertedTrs: ReportTestResult[] = [];
   const related = options.related ?? (await store.relatedByTestResultIds(trs.map(({ id }) => id)));
   const resolutionIssuesByTrId = related.resolutionIssuesByTrId;
+  const includedIds = new Set(trs.map(({ id }) => id));
 
   for (const tr of trs) {
     const trFixtures = related.fixturesByTrId.get(tr.id) ?? [];
@@ -216,7 +217,9 @@ export const generateTestResults = async (
       ...item,
       url: options.resolveHistoryUrl?.(item.url, options.pluginId, item.id) ?? "",
     }));
-    convertedTr.retries = related.retriesByTrId.get(tr.id)?.map(convertRetry) ?? [];
+    convertedTr.retries = (related.retriesByTrId.get(tr.id) ?? []).map((retry) =>
+      includedIds.has(retry.id) ? convertRetry(retry) : { ...convertRetry(retry), excluded: true },
+    );
     convertedTr.retriesCount = convertedTr.retries.length;
     convertedTr.attempt = await getAttemptNumber(tr, related.retriesByTrId, store);
     convertedTr.retry = convertedTr.retriesCount > 0;

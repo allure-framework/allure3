@@ -37,6 +37,11 @@ const attemptResult = (attempt: number) => {
   } as unknown as ReportTestResult;
 };
 
+const exclude = (testResult: ReportTestResult, id: string): ReportTestResult => ({
+  ...testResult,
+  retries: testResult.retries?.map((retry) => (retry.id === id ? { ...retry, excluded: true } : retry)),
+});
+
 const setHash = (hash: string) => {
   window.history.pushState(null, "", `#${hash}`);
   window.dispatchEvent(new Event("pushState"));
@@ -116,6 +121,24 @@ describe("components > TestResult > TrAttemptBar", () => {
     expect(window.location.hash).toBe("#first");
   });
 
+  it("should skip the attempts left out of the report", () => {
+    render(<TrAttemptBar testResult={exclude(open(3), "second")} />);
+
+    fireEvent.click(screen.getByTestId("test-result-attempt-prev"));
+    expect(window.location.hash).toBe("#first");
+  });
+
+  it("should not lead to a final result left out of the report", () => {
+    render(<TrAttemptBar testResult={exclude(open(2), "final")} />);
+
+    expect(screen.getByTestId("test-result-attempt")).toHaveTextContent("Attempt 2 of 3");
+    expect(screen.getByTestId("test-result-attempt-final")).toHaveTextContent("Final result: Passed");
+    expect(screen.getByTestId("test-result-attempt-next")).toBeDisabled();
+
+    fireEvent.click(screen.getByTestId("test-result-attempt-final"));
+    expect(window.location.hash).toBe("#second");
+  });
+
   it("should not be shown for a test without retries", () => {
     render(<TrAttemptBar testResult={{ ...open(3), attempt: undefined, retries: [] }} />);
 
@@ -141,6 +164,13 @@ describe("components > TestResult > TrRetriesView", () => {
       attempts.map((_, index) => (index === current ? "true" : null)),
     );
     expect(screen.getAllByTestId("test-result-retries-item-open-button")).toHaveLength(2);
+  });
+
+  it("should list an attempt left out of the report without the open button", () => {
+    render(<TrRetriesView testResult={exclude(open(3), "second")} />);
+
+    expect(screen.getAllByTestId("test-result-retries-item")).toHaveLength(3);
+    expect(screen.getAllByTestId("test-result-retries-item-open-button")).toHaveLength(1);
   });
 
   it("should open another attempt on its overview", () => {
