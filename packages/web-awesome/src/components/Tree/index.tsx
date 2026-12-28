@@ -16,6 +16,7 @@ import {
   isTreeOpened,
   noTests,
   noTestsFound,
+  setSubtreeState,
   toggleTree,
   treeStore,
 } from "@/stores/tree";
@@ -144,6 +145,7 @@ export const TreeList = () => {
                 statistic={soleStatistic}
                 collapsedTrees={collapsedTrees.value}
                 toggleTree={toggleTree}
+                onSubtreeToggle={setSubtreeState}
                 isGroupOpened={isTreeOpened}
                 navigateTo={treeNavigateTo}
                 tree={treeLocalizer(filteredTree.value[soleId])}
@@ -167,6 +169,7 @@ export const TreeList = () => {
                 statistic={statsByEnvStore.value.data[currentEnvironment.value]}
                 collapsedTrees={collapsedTrees.value}
                 toggleTree={toggleTree}
+                onSubtreeToggle={setSubtreeState}
                 isGroupOpened={isTreeOpened}
                 navigateTo={treeNavigateTo}
                 tree={treeLocalizer(currentTree)}
@@ -229,6 +232,7 @@ export const TreeList = () => {
                         reportStatistic={reportStatsStore.value.data}
                         collapsedTrees={collapsedTrees.value}
                         toggleTree={toggleTree}
+                        onSubtreeToggle={setSubtreeState}
                         isGroupOpened={isTreeOpened}
                         statusFilter={currentTreeStatus}
                         navigateTo={treeNavigateTo}
