@@ -149,11 +149,11 @@ export class GitlabGenerateCommand extends Command {
       config,
       dump: this.dump,
       resultsDir: this.resultsDir,
-      collectSummary: true,
+      collectSummary: !config.dump,
     });
 
-    if (!result) {
-      return;
+    if (!result || config.dump) {
+      return result?.exitCode;
     }
 
     const reportUrl = `${config.historyBaseUrl}/index.html`;
