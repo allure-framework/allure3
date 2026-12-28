@@ -13,6 +13,29 @@ import { formatNumber } from "../Legend/LegendItem/index.js";
 import type { LegendItemValue } from "../Legend/LegendItem/types.js";
 import type { Props } from "./types.js";
 
+const needsMillisecondLabels = (data: Props["data"]) => {
+  const ranges = new Set<string>();
+
+  for (const { from, to } of data) {
+    // Rounding a sub-millisecond range can change its width or hide the exact value of a single sample.
+    if (to - from < 1 && (!Number.isInteger(from) || !Number.isInteger(to))) {
+      return true;
+    }
+
+    const start = formatDuration(Math.round(from));
+    const end = formatDuration(Math.round(to));
+    const range = `${start} - ${end}`;
+
+    // Adjacent ranges can share a formatted boundary and still be distinct.
+    if ((from !== to && start === end) || ranges.has(range)) {
+      return true;
+    }
+    ranges.add(range);
+  }
+
+  return false;
+};
+
 const getTickValue = (bounds: number[]) => {
   // Keep whole milliseconds and increase precision only when rounding would merge distinct boundaries.
   const wholeDigits = Math.max(...bounds.map((ms) => Math.trunc(Math.abs(ms)).toString().length));
@@ -88,9 +111,9 @@ export const DurationsChartWidget: FunctionalComponent<Props> = (props) => {
   const colors = useMemo(() => getColorsForKeys(Object.keys(keys)), [keys]);
   const totalLabel = i18n("legend.total");
   const bounds = [...new Set(data.flatMap(({ from, to }) => [from, to]))];
-  const durationInMilliseconds =
-    bounds.some((ms) => !Number.isInteger(ms)) || new Set(bounds.map(formatDuration)).size !== bounds.length;
-  const tickValue = getTickValue(bounds);
+  const durationInMilliseconds = needsMillisecondLabels(data);
+  const tooltipValue = (ms = 0) => (durationInMilliseconds ? ms : Math.round(ms));
+  const tickValue = durationInMilliseconds ? getTickValue(bounds) : tooltipValue;
   const minBottomTickSpacing = durationInMilliseconds
     ? Math.max(112, ...bounds.map((ms) => tickValue(ms).toString().length * 8 + 32))
     : 80;
@@ -162,7 +185,11 @@ export const DurationsChartWidget: FunctionalComponent<Props> = (props) => {
         }
         formatIndexBy={(item) =>
           // Nivo removes zero-valued fields from the data passed to the tooltip and accessible name.
-          i18n("tooltips.durationRange", { from: item.from ?? 0, to: item.to ?? 0, durationInMilliseconds })
+          i18n("tooltips.durationRange", {
+            from: tooltipValue(item.from),
+            to: tooltipValue(item.to),
+            durationInMilliseconds,
+          })
         }
         formatBottomTick={(_, item) =>
           i18n("ticks.durationRange", {

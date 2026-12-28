@@ -27,7 +27,45 @@ const buildReport = (durations: number[]) =>
 
 type Range = { label: string; count: number; tick?: RegExp };
 
-const examples: { durations: number[]; ranges: Range[] }[] = [
+const longDurations = [
+  350, 1000, 30000, 72000, 73000, 90000, 120000, 150000, 180000, 210000, 240000, 260000, 280000, 300000, 330000, 360000,
+];
+const minuteRanges = [
+  { label: "350ms - 1m 12s", count: 4 },
+  { label: "1m 12s - 2m 24s", count: 3 },
+  { label: "2m 24s - 3m 36s", count: 3 },
+  { label: "3m 36s - 4m 48s", count: 3 },
+  { label: "4m 48s - 6m 0s", count: 3 },
+];
+
+const examples: { name?: string; durations: number[]; ranges: Range[] }[] = [
+  { name: "adjacent minute ranges with whole milliseconds", durations: longDurations, ranges: minuteRanges },
+  {
+    name: "adjacent minute ranges with fractional milliseconds",
+    durations: longDurations.map((ms) => ms + 0.125),
+    ranges: minuteRanges,
+  },
+  {
+    durations: [1234.125, 1235.125],
+    ranges: [
+      { label: "1234.125ms - 1234.125ms", count: 1 },
+      { label: "1235.125ms - 1235.125ms", count: 1 },
+    ],
+  },
+  {
+    durations: [999.5, 1999.5],
+    ranges: [
+      { label: "1s 0ms - 1s 200ms", count: 1 },
+      { label: "1s 804ms - 2s 0ms", count: 1 },
+    ],
+  },
+  {
+    durations: [60000, 60001],
+    ranges: [
+      { label: "60000ms - 60000ms", count: 1 },
+      { label: "60001ms - 60001ms", count: 1 },
+    ],
+  },
   { durations: [999, 999.5], ranges: [{ label: "999ms - 999.5ms", count: 2 }] },
   { durations: [60000.5, 60001], ranges: [{ label: "60000.5ms - 60001ms", count: 2 }] },
   {
@@ -67,8 +105,8 @@ const examples: { durations: number[]; ranges: Range[] }[] = [
   },
 ];
 
-for (const { durations, ranges } of examples) {
-  test(`duration histograms show distinct ranges for ${durations.join(", ")} ms`, async ({ page }) => {
+for (const { durations, ranges, name = `${durations.join(", ")} ms` } of examples) {
+  test(`duration histograms show distinct ranges for ${name}`, async ({ page }) => {
     const report = await buildReport(durations);
     try {
       await page.setViewportSize({ width: 1580, height: 1040 });
