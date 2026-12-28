@@ -1761,6 +1761,8 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
 
   async allTestEnvGroups(testResults: Iterable<TestResult> = this.#testResults.values()) {
     const groups = new Map<string, TestEnvGroup>();
+    // Kept here rather than looked up by id: the given results may not be held by this store.
+    const linkedResults = new Map<string, TestResult>();
 
     for (const tr of testResults) {
       const id = calculateRetryHash({
@@ -1779,11 +1781,13 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
       }
 
       const env = this.#environmentIdByTestResult(tr) ?? DEFAULT_ENVIRONMENT;
-      const linkedId = group.testResultsByEnv[env];
-      const linked = linkedId ? this.#testResults.get(linkedId) : undefined;
+      const key = JSON.stringify([id, env]);
+      const linked = linkedResults.get(key);
 
       // Not `isRetry`: a filter can leave only earlier attempts, and one of them still has to be linked.
-      if (!linked || this.#retrySubstore.compareAttempts(tr, linked) <= 0) {
+      // A tie keeps the first one, as the stable sort of retries does.
+      if (!linked || this.#retrySubstore.compareAttempts(tr, linked) < 0) {
+        linkedResults.set(key, tr);
         group.testResultsByEnv[env] = tr.id;
       }
     }

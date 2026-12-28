@@ -4062,6 +4062,34 @@ describe("environments", () => {
     expect({ ...filteredGroup.testResultsByEnv }).toEqual({ chrome: md5("chrome"), firefox: md5("old") });
   });
 
+  it("should link the current attempt when restored attempts tie on start time and have no ingest order", async () => {
+    const source = new DefaultAllureStore();
+
+    await source.visitTestResult({ uuid: "first", name: "login", fullName: "suite.login", start: 1000 }, { readerId });
+    await source.visitTestResult({ uuid: "second", name: "login", fullName: "suite.login", start: 1000 }, { readerId });
+
+    const store = new DefaultAllureStore();
+
+    await store.restoreState({ ...source.dumpState(), testResultIdsIngestOrder: [] });
+
+    const [current] = await store.allTestResults();
+    const [group] = await store.allTestEnvGroups();
+
+    expect({ ...group.testResultsByEnv }).toEqual({ default: current.id });
+  });
+
+  it("should link the latest attempt among results that another store holds", async () => {
+    const source = new DefaultAllureStore();
+
+    await source.visitTestResult({ uuid: "latest", name: "login", fullName: "suite.login", start: 2000 }, { readerId });
+    await source.visitTestResult({ uuid: "old", name: "login", fullName: "suite.login", start: 1000 }, { readerId });
+
+    const testResults = await source.allTestResults({ includeRetries: true });
+    const [group] = await new DefaultAllureStore().allTestEnvGroups(testResults);
+
+    expect({ ...group.testResultsByEnv }).toEqual({ default: md5("latest") });
+  });
+
   it("should keep parameter variants in separate environment-neutral groups", async () => {
     const store = new DefaultAllureStore({
       environmentsConfig: {
@@ -5553,10 +5581,12 @@ describe("dump state", () => {
         },
       }),
     ]);
+    // The two tie on start time and have no ingest order, so the first one is the current attempt.
+    expect((await store.allTestResults()).map(({ id }) => id)).toEqual(["tr-qa-1"]);
     expect(await store.allTestEnvGroups()).toEqual([
       expect.objectContaining({
         testResultsByEnv: {
-          qa: "tr-qa-2",
+          qa: "tr-qa-1",
         },
       }),
     ]);
