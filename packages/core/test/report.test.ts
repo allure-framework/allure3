@@ -1,7 +1,7 @@
 import console from "node:console";
-import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, relative, sep } from "node:path";
+import { basename, join, relative, sep } from "node:path";
 import { setTimeout } from "node:timers/promises";
 
 import { createReportCiContext, detect } from "@allurereport/ci";
@@ -19,7 +19,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 
 import { resolveConfig } from "../src/index.js";
 import { AllureReport } from "../src/report.js";
-import { readRootReport, refreshRootReport } from "../src/utils/reportOutput.js";
 import { mockRequests } from "./testops/features/helpers.js";
 import { AllureServiceClientMock, AllureTestOpsClientMock } from "./utils.js";
 
@@ -263,6 +262,12 @@ describe("report", () => {
       const hrefs = await collectOverviewHrefs([withSummary(createPlugin("p1")), withSummary(createPlugin("p2"))]);
 
       expect(hrefs).toStrictEqual({ p1: overviewHref, p2: overviewHref });
+    });
+
+    it("should not link to an overview when two plugins share the only report ID", async () => {
+      const hrefs = await collectOverviewHrefs([withSummary(createPlugin("p1")), withSummary(createPlugin("p1"))]);
+
+      expect(hrefs).toStrictEqual({ p1: undefined });
     });
 
     it("should not pass the overview link when only one plugin provides a summary", async () => {
@@ -516,6 +521,62 @@ describe("report", () => {
       ]);
     });
 
+    it("refreshes an unchanged report restored without dotfiles and with new timestamps", async ({
+      onTestFinished,
+    }) => {
+      const cwd = await mkdtemp(join(tmpdir(), "allure3-restore-"));
+      const original = join(cwd, "original");
+      const output = join(cwd, "report");
+      const historyPath = join(cwd, "history.jsonl");
+
+      onTestFinished(() => rm(cwd, { recursive: true, force: true }));
+      await generateReport(original, new AwesomePlugin({}), historyPath, "passed");
+      await cp(original, output, { recursive: true, filter: (path) => !basename(path).startsWith(".") });
+      const widget = join(output, "widgets", "statistic.json");
+
+      await utimes(widget, 2_000_000_000, 2_000_000_000);
+      const id = await generateReport(output, new AwesomePlugin({}), historyPath);
+
+      await expect(readFile(join(output, "index.html"), "utf8")).resolves.toContain(id);
+      expect(JSON.parse(await readFile(widget, "utf8"))).toMatchObject({ failed: 1 });
+      expect(JSON.parse(await readFile(join(output, "summary.json"), "utf8")).status).toBe("failed");
+      expect((await readHistoryEntries(historyPath)).map(({ url }) => url)).toEqual([
+        "https://bucket.example/runs/42/index.html",
+        "https://bucket.example/runs/42/index.html",
+      ]);
+    });
+
+    it("keeps a modified file with the original size and an old timestamp and links to the nested report", async ({
+      onTestFinished,
+    }) => {
+      const cwd = await mkdtemp(join(tmpdir(), "allure3-conflict-"));
+      const output = join(cwd, "report");
+      const historyPath = join(cwd, "history.jsonl");
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+      onTestFinished(() => {
+        warn.mockRestore();
+      });
+      onTestFinished(() => rm(cwd, { recursive: true, force: true }));
+      const old = await generateReport(output, new AwesomePlugin({}), historyPath, "passed");
+      const widget = join(output, "widgets", "statistic.json");
+      const replacement = Buffer.alloc((await readFile(widget)).length, "x");
+
+      await writeFile(widget, replacement);
+      await utimes(widget, 1, 1);
+      const id = await generateReport(output, new AwesomePlugin({}), historyPath);
+
+      await expect(readFile(widget)).resolves.toEqual(replacement);
+      await expect(readFile(join(output, "index.html"), "utf8")).resolves.toContain(old);
+      await expect(readFile(join(output, "custom", "index.html"), "utf8")).resolves.toContain(id);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining(widget));
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining(join(output, "custom", "index.html")));
+      expect((await readHistoryEntries(historyPath)).map(({ url }) => url)).toEqual([
+        "https://bucket.example/runs/42/index.html",
+        "https://bucket.example/runs/42/",
+      ]);
+    });
+
     it("preserves a user landing page even when the previous report summary remains", async ({ onTestFinished }) => {
       const output = await mkdtemp(join(tmpdir(), "allure3-user-index-"));
 
@@ -540,6 +601,39 @@ describe("report", () => {
       }
     });
 
+    it("keeps a remote summary without a local entry page next to an existing report", async ({ onTestFinished }) => {
+      const output = await mkdtemp(join(tmpdir(), "allure3-remote-only-"));
+
+      onTestFinished(() => rm(output, { recursive: true, force: true }));
+      const previous = await generateReport(output, new AwesomePlugin({ singleFile: true }));
+      const next = await generateReport(output, {
+        info: async ({ reportUuid }) => ({
+          name: "Remote report",
+          status: "failed",
+          stats: { total: 1, failed: 1 },
+          duration: 123,
+          remoteHref: "https://example.org/launch/42",
+          meta: { reportId: reportUuid },
+        }),
+      });
+
+      await expect(readFile(join(output, "index.html"), "utf8")).resolves.toContain(previous);
+      await expect(readFile(join(output, "summary.json"), "utf8")).resolves.toContain(previous);
+      await expect(readFile(join(output, "custom", "summary.json"), "utf8")).resolves.toContain(next);
+    });
+
+    it("preserves an unrelated summary even without a root page", async ({ onTestFinished }) => {
+      const output = await mkdtemp(join(tmpdir(), "allure3-existing-summary-"));
+      const summary = join(output, "summary.json");
+
+      onTestFinished(() => rm(output, { recursive: true, force: true }));
+      await writeFile(summary, "user data");
+      const next = await generateReport(output);
+
+      await expect(readFile(summary, "utf8")).resolves.toBe("user data");
+      await expect(readFile(join(output, "custom", "index.html"), "utf8")).resolves.toContain(next);
+    });
+
     it("keeps a CSV export next to a user landing page", async ({ onTestFinished }) => {
       const output = await mkdtemp(join(tmpdir(), "allure3-csv-"));
 
@@ -562,7 +656,8 @@ describe("report", () => {
       await mkdir(join(output, "widgets"));
       await writeFile(join(output, "widgets", "statistic.json"), "keep");
 
-      await expect(generateReport(output)).rejects.toThrow("statistic.json");
+      const next = await generateReport(output);
+      await expect(readFile(join(output, "custom", "index.html"), "utf8")).resolves.toContain(next);
       await expect(readFile(join(output, "widgets", "statistic.json"), "utf8")).resolves.toBe("keep");
       await expect(readFile(join(output, "index.html"), "utf8")).resolves.toContain(id);
     });
@@ -576,9 +671,8 @@ describe("report", () => {
 
       await writeFile(widget, "keep", { flag: "wx" });
 
-      await expect(generateReport(output, new AwesomePlugin({}), undefined, "passed", true)).rejects.toThrow(
-        "metrics.json",
-      );
+      const next = await generateReport(output, new AwesomePlugin({}), undefined, "passed", true);
+      await expect(readFile(join(output, "custom", "index.html"), "utf8")).resolves.toContain(next);
       await expect(readFile(widget, "utf8")).resolves.toBe("keep");
     });
 
@@ -589,13 +683,12 @@ describe("report", () => {
       const id = await generateReport(output);
       const widget = join(output, "widgets", "metrics.json");
 
-      await rm(join(output, `.allure-${id}.json`));
+      await rm(join(output, `allure-${id}.json`));
       await writeFile(widget, "user data", { flag: "wx" });
       await utimes(widget, 1, 1);
 
-      await expect(generateReport(output, new AwesomePlugin({}), undefined, "passed", true)).rejects.toThrow(
-        "metrics.json",
-      );
+      const next = await generateReport(output, new AwesomePlugin({}), undefined, "passed", true);
+      await expect(readFile(join(output, "custom", "index.html"), "utf8")).resolves.toContain(next);
       await expect(readFile(widget, "utf8")).resolves.toBe("user data");
     });
 
@@ -610,37 +703,49 @@ describe("report", () => {
 
       await rm(widget);
       await writeFile(widget, "replacement");
-      await expect(generateReport(output, new AwesomePlugin({}), undefined, "passed", true)).rejects.toThrow(
-        "metrics.json",
-      );
+      const next = await generateReport(output, new AwesomePlugin({}), undefined, "passed", true);
+      await expect(readFile(join(output, "custom", "index.html"), "utf8")).resolves.toContain(next);
       await expect(readFile(widget, "utf8")).resolves.toBe("replacement");
     });
 
-    it("can retry an older report after a failed summary move", async ({ onTestFinished }) => {
-      const output = await mkdtemp(join(tmpdir(), "allure3-old-retry-"));
+    it.for(["summary.json", "index.html", "widgets/statistic.json"])(
+      "restores the previous run and allows retry when staged %s disappears",
+      async (missing, { onTestFinished }) => {
+        const output = await mkdtemp(join(tmpdir(), "allure3-retry-"));
 
-      onTestFinished(() => rm(output, { recursive: true, force: true }));
-      const id = await generateReport(output);
-      const widget = "widgets/statistic.json";
-      const before = await readFile(join(output, widget), "utf8");
+        onTestFinished(() => rm(output, { recursive: true, force: true }));
+        const previous = await generateReport(output, new AwesomePlugin({}), undefined, "passed");
+        const config = await resolveConfig({ output });
 
-      await rm(join(output, `.allure-${id}.json`));
-      const previous = await readRootReport(output, "custom");
+        config.plugins = [{ id: "custom", enabled: true, options: {}, plugin: new AwesomePlugin({}) }];
+        const write = config.reportFiles.addFile.bind(config.reportFiles);
 
-      if (!previous) {
-        throw new Error("Missing previous report");
-      }
+        config.reportFiles.addFile = async (key, content) => {
+          const path = await write(key, content);
 
-      await mkdir(join(output, "custom", "widgets"), { recursive: true });
-      await writeFile(join(output, "custom", widget), "new data");
-      await expect(refreshRootReport(output, "custom", previous, [widget], "retry")).rejects.toMatchObject({
-        code: "ENOENT",
-      });
-      await expect(readFile(join(output, widget), "utf8")).resolves.toBe(before);
-      const next = await generateReport(output);
+          if (key === "custom/summary.json") {
+            await rm(join(output, "custom", missing));
+          }
+          return path;
+        };
+        const report = new AllureReport(config);
 
-      await expect(readFile(join(output, "index.html"), "utf8")).resolves.toContain(next);
-    });
+        await visitFailedTest(report);
+        await expect(report.done()).rejects.toMatchObject({ code: "ENOENT" });
+        await expect(readFile(join(output, "index.html"), "utf8")).resolves.toContain(previous);
+        await expect(readFile(join(output, "summary.json"), "utf8")).resolves.toContain(previous);
+        expect(JSON.parse(await readFile(join(output, "widgets", "statistic.json"), "utf8"))).toMatchObject({
+          passed: 1,
+        });
+        await expect(readFile(join(output, "data", "test-results", `${md5("result-1")}.json`))).rejects.toMatchObject({
+          code: "ENOENT",
+        });
+
+        const next = await generateReport(output);
+
+        await expect(readFile(join(output, "index.html"), "utf8")).resolves.toContain(next);
+      },
+    );
 
     it("fails a refresh when the new summary cannot be written", async ({ onTestFinished }) => {
       const output = await mkdtemp(join(tmpdir(), "allure3-blocked-summary-"));
@@ -654,31 +759,99 @@ describe("report", () => {
       await expect(readFile(join(output, "summary.json"), "utf8")).resolves.toContain(id);
     });
 
-    it("can retry after the staged entry page disappears before the final move", async ({ onTestFinished }) => {
-      const output = await mkdtemp(join(tmpdir(), "allure3-retry-"));
+    it("recognizes the summary rewritten by successful publication on the following run", async ({
+      onTestFinished,
+    }) => {
+      const output = await mkdtemp(join(tmpdir(), "allure3-publish-refresh-"));
 
       onTestFinished(() => rm(output, { recursive: true, force: true }));
-      await generateReport(output, new AwesomePlugin({ singleFile: true }));
-      const summary = await readFile(join(output, "summary.json"), "utf8");
-      const previous = await readRootReport(output, "custom");
+      await generateReport(output);
+      const config = await resolveConfig({ output });
 
-      if (!previous) {
-        throw new Error("Missing initial report");
-      }
-      await mkdir(join(output, "custom", "widgets"), { recursive: true });
-      await writeFile(join(output, "custom", "widgets", "statistic.json"), "new");
-      await writeFile(join(output, "custom", "summary.json"), "{}");
-      await expect(
-        refreshRootReport(output, "custom", previous, ["widgets/statistic.json"], "retry"),
-      ).rejects.toMatchObject({
-        code: "ENOENT",
+      config.plugins = [{ id: "custom", enabled: true, options: { publish: true }, plugin: new AwesomePlugin({}) }];
+      const report = new AllureReport({ ...config, allureService: allureServiceConfig() });
+
+      await visitFailedTest(report);
+      await report.done();
+      expect(JSON.parse(await readFile(join(output, "summary.json"), "utf8"))).toMatchObject({
+        published: true,
+        meta: { reportId: report.reportUuid },
       });
-      await expect(readFile(join(output, "summary.json"), "utf8")).resolves.toBe(summary);
-      await expect(readFile(join(output, "widgets", "statistic.json"))).rejects.toMatchObject({ code: "ENOENT" });
 
       const id = await generateReport(output);
 
       await expect(readFile(join(output, "index.html"), "utf8")).resolves.toContain(id);
+    });
+
+    it("replaces a directory of test results without moving unrelated files from either side", async ({
+      onTestFinished,
+    }) => {
+      const output = await mkdtemp(join(tmpdir(), "allure3-many-results-"));
+      const data = join(output, "data", "test-results");
+      const staged = join(output, "custom", "data", "test-results");
+
+      onTestFinished(() => rm(output, { recursive: true, force: true }));
+      const generate = async (duration: number) => {
+        const config = await resolveConfig({ output });
+        config.plugins = [{ id: "custom", enabled: true, options: {}, plugin: new AwesomePlugin({}) }];
+        const report = new AllureReport(config);
+
+        await report.start();
+        for (let i = 0; i < 100; i++) {
+          await report.store.visitTestResult(
+            { uuid: String(i), name: `case ${i}`, status: "passed", duration },
+            { readerId: "report.test.ts" },
+          );
+        }
+        await report.done();
+        for (const i of [0, 99]) {
+          const file = join(data, `${md5(String(i))}.json`);
+
+          expect(JSON.parse(await readFile(file, "utf8")).duration).toBe(duration);
+        }
+      };
+
+      await generate(1);
+      await generate(2);
+      await mkdir(staged, { recursive: true });
+      await writeFile(join(staged, "notes.txt"), "staged");
+      await generate(3);
+      await expect(readFile(join(staged, "notes.txt"), "utf8")).resolves.toBe("staged");
+      await rm(join(staged, "notes.txt"));
+      await writeFile(join(data, "notes.txt"), "root");
+      await generate(4);
+      await expect(readFile(join(data, "notes.txt"), "utf8")).resolves.toBe("root");
+    });
+
+    it("decides on the nested layout before publishing a conflicting report", async ({ onTestFinished }) => {
+      const output = await mkdtemp(join(tmpdir(), "allure3-publish-conflict-"));
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+      onTestFinished(() => {
+        warn.mockRestore();
+      });
+      onTestFinished(() => rm(output, { recursive: true, force: true }));
+      const old = await generateReport(output);
+      const widget = join(output, "widgets", "statistic.json");
+
+      await writeFile(widget, "user data");
+      const config = await resolveConfig({ output });
+
+      config.plugins = [{ id: "custom", enabled: true, options: { publish: true }, plugin: new AwesomePlugin({}) }];
+      const report = new AllureReport({ ...config, allureService: allureServiceConfig() });
+
+      await visitFailedTest(report);
+      await report.done();
+
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining(widget));
+      expect(warn).toHaveBeenCalledBefore(AllureServiceClientMock.prototype.createReport);
+      expect(AllureServiceClientMock.prototype.completeReport).toHaveBeenCalledTimes(1);
+      await expect(readFile(join(output, "index.html"), "utf8")).resolves.toContain(old);
+      await expect(readFile(widget, "utf8")).resolves.toBe("user data");
+      expect(JSON.parse(await readFile(join(output, "custom", "summary.json"), "utf8"))).toMatchObject({
+        published: true,
+        meta: { reportId: report.reportUuid },
+      });
     });
 
     it("should still move a single plugin report directory to the root", async () => {

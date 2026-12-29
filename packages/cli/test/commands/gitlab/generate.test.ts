@@ -115,6 +115,28 @@ describe("gitlab command", () => {
     });
   });
 
+  it("prints the nested report URL but resolves comment links from the output directory", async () => {
+    const nested = {
+      ...summary,
+      reports: [
+        {
+          name: "Awesome",
+          status: "passed" as const,
+          duration: 42,
+          stats: summary.totals.stats,
+          reportPath: "my report",
+        },
+      ],
+    };
+
+    vi.mocked(generate).mockResolvedValueOnce({ summary: nested, exitCode: 0 });
+    await expect(runCommand(["--gitlab-token", "token", "./results"])).resolves.toBe(0);
+    expect(console.log).toHaveBeenCalledWith(`GitLab report URL: ${baseConfig.historyBaseUrl}/my%20report/index.html`);
+    expect(upsertGitlabJobNote).toHaveBeenCalledWith(
+      expect.objectContaining({ reportUrl: `${baseConfig.historyBaseUrl}/index.html`, summary: nested }),
+    );
+  });
+
   it("skips the summary comment when disabled ", async () => {
     await expect(runCommand(["--no-summary-comment", "--gitlab-token", "token", "./results"])).resolves.toBe(0);
 

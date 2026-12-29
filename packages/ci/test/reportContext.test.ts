@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -39,6 +39,22 @@ const createSummary = (overrides: Partial<PluginSummary> = {}): PluginSummary =>
 });
 
 describe("report context", () => {
+  it("reads only the supplied summaries even when no plugin wrote one this time", async ({ onTestFinished }) => {
+    const output = await mkdtemp(join(tmpdir(), "allure-report-context-"));
+    const current = join(output, "new", "summary.json");
+
+    onTestFinished(() => rm(output, { recursive: true, force: true }));
+    await mkdir(join(output, "new"));
+    await writeJson(join(output, "summary.json"), createSummary({ name: "Old" }));
+    await writeJson(current, createSummary({ name: "New" }));
+
+    const summary = await createReportContext(output, { summaryFiles: [current] });
+
+    expect(summary.reports).toMatchObject([{ name: "New", reportPath: "new" }]);
+    expect((await createReportContext(output, { summaryFiles: [] })).reports).toEqual([]);
+    expect((await createReportContext(output)).reports).toHaveLength(2);
+  });
+
   it("should create a platform-neutral context from generated report files", async () => {
     const output = await mkdtemp(join(tmpdir(), "allure-report-context-"));
     const awesomeDir = join(output, "awesome");

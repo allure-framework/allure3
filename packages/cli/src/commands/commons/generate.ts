@@ -70,8 +70,6 @@ export const generate = async (params: {
   }
 
   if (!params.clean && params.config.output && (await isOutputDirectoryNotEmpty(params.cwd, params.config.output))) {
-    // a previous report left in the output changes how the new one is laid out (e.g. it ends up in a nested
-    // directory next to the stale root index), so the history of the new report looks missing
     // eslint-disable-next-line no-console
     console.warn(
       yellow(
@@ -120,6 +118,7 @@ export const generate = async (params: {
 
     try {
       const summary = await createReportContext(params.config.output, {
+        summaryFiles: allureReport.summaryFiles,
         // eslint-disable-next-line no-console
         onError: (message) => console.warn(message),
       });

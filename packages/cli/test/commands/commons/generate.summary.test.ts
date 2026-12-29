@@ -8,6 +8,7 @@ import { renderReportSummaryMarkdown } from "@allurereport/ci";
 import { resolveConfig, type PluginInstance } from "@allurereport/core";
 import type { HistoryDataPoint, TestResult } from "@allurereport/core-api";
 import { createPluginSummary } from "@allurereport/plugin-api";
+import AwesomePlugin from "@allurereport/plugin-awesome";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { generate } from "../../../src/commands/commons/generate.js";
@@ -135,6 +136,44 @@ describe("generated report summary", () => {
       ]);
     },
   );
+
+  it("refreshes a single report when two plugin keys use the same directory", async () => {
+    const { tempDir, resultsDir, config } = await setup();
+
+    for (const status of ["passed", "failed"] as const) {
+      await writeAllureResult(resultsDir, { uuid: "one", testCaseId: "one", status, start: 100, duration: 10 });
+      const current = await resolveConfig({
+        output: config.output,
+        plugins: { "awesome": {}, "@extra/awesome": { import: "awesome" } },
+      });
+      const result = await generate({ cwd: tempDir, config: current, resultsDir: [resultsDir], collectSummary: true });
+
+      expect(result?.summary?.reports).toMatchObject([{ pluginId: "awesome", reportPath: "", status }]);
+    }
+  });
+
+  it.each(["modified file", "renamed plugin"])("uses only the new nested summary after a %s", async (reason) => {
+    const { tempDir, resultsDir, config } = await setup();
+    const run = async (status: "passed" | "failed", id: string) => {
+      await writeAllureResult(resultsDir, { uuid: "one", testCaseId: "one", status, start: 100, duration: 10 });
+      const current = await resolveConfig({ output: config.output });
+      current.plugins = [{ id, enabled: true, options: {}, plugin: new AwesomePlugin({}) }];
+      return generate({ cwd: tempDir, config: current, resultsDir: [resultsDir], collectSummary: true });
+    };
+
+    const first = await run("passed", "awesome");
+    expect(first?.summary?.reports).toMatchObject([{ reportPath: "", status: "passed" }]);
+
+    if (reason === "modified file") {
+      await writeFile(join(config.output, "widgets", "statistic.json"), "user data");
+    }
+    const id = reason === "renamed plugin" ? "renamed" : "awesome";
+    const second = await run("failed", id);
+
+    expect(second?.exitCode).toBe(0);
+    expect(second?.summary?.reports).toMatchObject([{ reportPath: id, status: "failed" }]);
+    expect(second?.summary?.totals.stats).toMatchObject({ total: 1, failed: 1, passed: 0 });
+  });
 
   it("warns about malformed optional summaries while retaining statistics from the generated registry", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
