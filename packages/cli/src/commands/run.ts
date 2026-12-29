@@ -306,7 +306,7 @@ export class RunCommand extends Command {
 
     let finalExitCode: number;
     try {
-      const { globalExitCode } = await executeAllureRun({
+      const { globalExitCode, generationFailed } = await executeAllureRun({
         allureReport,
         cwd,
         command,
@@ -322,7 +322,7 @@ export class RunCommand extends Command {
         resultsPatterns,
       });
       finalExitCode = globalExitCode.actual ?? globalExitCode.original;
-      if (allureReport.hasFailedPlugin(Awesome.isAwesome)) {
+      if (generationFailed) {
         return finalExitCode || 1;
       }
     } finally {

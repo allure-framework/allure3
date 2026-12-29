@@ -3,7 +3,6 @@ import { cwd as processCwd, exit } from "node:process";
 import { createReportContext, type ReportContext } from "@allurereport/ci";
 import type { FullConfig } from "@allurereport/core";
 import { AllureReport, filterFailedQualityGateResults, stringifyQualityGateResults } from "@allurereport/core";
-import AwesomePlugin from "@allurereport/plugin-awesome";
 import { KnownError } from "@allurereport/service";
 import { red, yellow } from "yoctocolors";
 
@@ -113,8 +112,8 @@ export const generate = async (params: {
       exitCode = filterFailedQualityGateResults(results).length > 0 ? 1 : 0;
     }
 
-    await allureReport.done();
-    if (allureReport.hasFailedPlugin(AwesomePlugin.isAwesome)) {
+    const { failed } = await allureReport.done();
+    if (failed) {
       return { exitCode: 1, generationFailed: true };
     }
 

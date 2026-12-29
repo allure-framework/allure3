@@ -113,7 +113,7 @@ export class AwesomeCommand extends Command {
 
     const configuredAwesome = getPluginInstance(
       config,
-      ({ enabled, plugin }) => enabled && AwesomePlugin.isAwesome(plugin),
+      ({ enabled, plugin }) => enabled && plugin instanceof AwesomePlugin,
     );
     const defaultAwesomeOptions = {
       defaultTab: configuredAwesome?.options.defaultTab,
@@ -141,8 +141,8 @@ export class AwesomeCommand extends Command {
       await allureReport.readDirectory(directory);
     }
 
-    await allureReport.done();
-    if (allureReport.hasFailedPlugin(AwesomePlugin.isAwesome)) {
+    const { failed } = await allureReport.done();
+    if (failed) {
       return 1;
     }
 

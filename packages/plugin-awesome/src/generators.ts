@@ -71,8 +71,8 @@ import {
 import {
   convertFixtureResult,
   convertRetry,
-  mapBatch,
   mapConcurrently,
+  writeConcurrently,
 } from "@allurereport/plugin-api/internal/report";
 import {
   createSingleFileScripts,
@@ -250,10 +250,7 @@ export const generateTestResults = async (
 };
 
 export const generateTestCases = async (writer: AwesomeDataWriter, trs: ReportTestResult[]) => {
-  const concurrency = 64;
-  for (let i = 0; i < trs.length; i += concurrency) {
-    await mapBatch(trs.slice(i, i + concurrency), (tr) => writer.writeTestCase(tr));
-  }
+  await writeConcurrently(trs, (tr) => writer.writeTestCase(tr));
 };
 
 const envGroupWriteConcurrency = 64;

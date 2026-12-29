@@ -380,6 +380,7 @@ describe("generate function", () => {
     });
     AllureReportMock.prototype.done.mockImplementationOnce(async () => {
       events.push("done");
+      return { failed: false };
     });
     vi.mocked(createReportContext).mockImplementationOnce(async () => {
       events.push("summary");

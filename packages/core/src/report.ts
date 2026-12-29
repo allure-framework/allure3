@@ -61,6 +61,7 @@ import { glob } from "glob";
 import pLimit from "p-limit";
 
 import type { FullConfig, PluginInstance } from "./api.js";
+import { assertUniquePluginIds } from "./config/pluginIds.js";
 import { AllureLocalHistory, createHistory, normalizeHistoryBaseUrl } from "./history.js";
 import { DefaultPluginState, PluginFiles } from "./plugin.js";
 import { QualityGate, type QualityGateState } from "./qualityGate/index.js";
@@ -170,6 +171,11 @@ const getExecutorReportUrl = (executor: unknown): string | undefined => {
 
 const dumpLogger = new Logger("AllureDump");
 
+export type ReportResult = {
+  /** A plugin failed during start or done. Test outcomes and quality gates are evaluated separately. */
+  failed: boolean;
+};
+
 export class AllureReport {
   readonly #ci: CiDescriptor | undefined;
   readonly #store: DefaultAllureStore;
@@ -208,7 +214,7 @@ export class AllureReport {
   #publishedRemoteHrefs: Set<string> = new Set();
   #artifactFilesByPath: Map<string, ReportArtifact> = new Map();
   #published = false;
-  readonly #failedGenerationPlugins = new Set<PluginInstance>();
+  readonly #failedGenerationPlugins = new Set<string>();
   readonly #fatalPluginErrors: { pluginId: string; error: Error }[] = [];
   #endGeneratePerfSpan?: () => void;
   #resolvedReportUrl?: string;
@@ -246,6 +252,7 @@ export class AllureReport {
       globalAttachments,
       cwd,
     } = opts;
+    assertUniquePluginIds(plugins);
     const allureServiceAccessToken = allureService?.accessToken;
 
     if (allureServiceAccessToken) {
@@ -327,16 +334,6 @@ export class AllureReport {
         : [...plugins];
     this.#reportFiles = reportFiles;
     this.#output = output;
-  }
-
-  /** Returns true if a matching plugin failed during start or done. */
-  hasFailedPlugin(matches: (plugin: Plugin) => boolean): boolean {
-    for (const { plugin } of this.#failedGenerationPlugins) {
-      if (matches(plugin)) {
-        return true;
-      }
-    }
-    return false;
   }
 
   get hasQualityGate() {
@@ -428,10 +425,11 @@ export class AllureReport {
       return;
     }
 
-    const failedIds = new Set(Array.from(this.#failedGenerationPlugins, ({ id }) => id));
     const reportsToPublish = (await this.#getReportsToPublish()).filter(
       ({ pluginId, publish, files }) =>
-        publish && !failedIds.has(pluginId) && Object.keys(files).some((filename) => filename !== "summary.json"),
+        publish &&
+        !this.#failedGenerationPlugins.has(pluginId) &&
+        Object.keys(files).some((filename) => filename !== "summary.json"),
     );
 
     if (!this.#allureServiceClient || reportsToPublish.length === 0) {
@@ -729,10 +727,10 @@ export class AllureReport {
       }
     }
 
-    const failedPlugins = await this.#eachPlugin(true, async ({ plugin }, context) => {
+    const failedPlugins = await this.#eachPlugin(true, async (plugin, context) => {
       await plugin.start?.(context, this.#store, this.#realtimeChannel.subscriber);
     });
-    failedPlugins.forEach((instance) => this.#failedGenerationPlugins.add(instance));
+    failedPlugins.forEach((id) => this.#failedGenerationPlugins.add(id));
 
     if (this.#realTime) {
       await this.#runRealtimeUpdate();
@@ -750,7 +748,7 @@ export class AllureReport {
 
     this.#store.updateHistoryFlags();
 
-    await this.#eachPlugin(false, async ({ plugin }, context) => {
+    await this.#eachPlugin(false, async (plugin, context) => {
       await plugin.update?.(context, this.#store);
     });
   };
@@ -1201,25 +1199,24 @@ export class AllureReport {
 
   /**
    * Resolves the link from the plugin reports to the root overview.
-   * Reports need the link before done() writes their HTML. The overview has one card per plugin ID
-   * and is only written at the end of generation, so live reports don't link to it.
+   * Plugins need the link before they write their HTML. The overview is only available after generation.
    */
   #resolveOverviewHref = async (): Promise<string | undefined> => {
     if (this.#realTime) {
       return undefined;
     }
 
-    const summaryIds = new Set<string>();
+    let summariesCount = 0;
 
-    await this.#eachPlugin(false, async ({ plugin }, context) => {
+    await this.#eachPlugin(false, async (plugin, context) => {
       const summary = await plugin.info?.(context, this.#store);
 
-      if (summary && context.id) {
-        summaryIds.add(context.id);
+      if (summary) {
+        summariesCount += 1;
       }
     });
 
-    return summaryIds.size > 1 ? "../index.html" : undefined;
+    return summariesCount > 1 ? "../index.html" : undefined;
   };
 
   #getReportsToPublish = async (): Promise<PluginReportFile[]> => {
@@ -1273,7 +1270,7 @@ export class AllureReport {
 
     const pluginIdsSet = pluginIds ? new Set(pluginIds) : undefined;
 
-    await this.#eachPlugin(false, async (_instance, context) => {
+    await this.#eachPlugin(false, async (_plugin, context) => {
       if (pluginIdsSet && !pluginIdsSet.has(context.id)) {
         return;
       }
@@ -1339,11 +1336,12 @@ export class AllureReport {
     }
   };
 
-  done = async (): Promise<void> => {
+  done = async (): Promise<ReportResult> => {
     await this.#finish();
 
     // the report is finished anyway, then a fatal plugin error makes the caller fail (e.g. the CLI exits with 1)
     this.#throwFatalPluginErrors();
+    return { failed: this.#failedGenerationPlugins.size > 0 };
   };
 
   #throwFatalPluginErrors = (): void => {
@@ -1383,7 +1381,7 @@ export class AllureReport {
   }
 
   #finish = async (): Promise<void> => {
-    const summaries = new Map<string, PluginSummary>();
+    const summaries: PluginSummary[] = [];
 
     if (this.#executionStage === "finishing") {
       throw new Error("Report finalization is already in progress");
@@ -1418,7 +1416,7 @@ export class AllureReport {
       }
 
       // fatal plugin errors have to be in the store before any report, summary or history entry is written
-      await this.#eachPlugin(false, async ({ plugin }, context) => {
+      await this.#eachPlugin(false, async (plugin, context) => {
         try {
           await plugin.prepare?.(context, this.#store);
         } catch (e) {
@@ -1436,45 +1434,38 @@ export class AllureReport {
 
       // isolate logs of different reports dumps: done and summary
       const failedPlugins = await measurePerf(PERF_METRIC_NAMES.generatePluginsDone, () =>
-        this.#eachPlugin(false, async ({ plugin }, context) => {
+        this.#eachPlugin(false, async (plugin, context) => {
           await measurePerf(`${PERF_METRIC_PREFIXES.generatePluginDone}${context.id}`, async () => {
             await plugin.done?.(context, this.#store);
           });
         }),
       );
-      failedPlugins.forEach((instance) => this.#failedGenerationPlugins.add(instance));
+      failedPlugins.forEach((id) => this.#failedGenerationPlugins.add(id));
       this.#finishGeneratePerfSpan();
 
       const ciContext = this.#dump ? undefined : createReportCiContext(this.#ci);
 
-      await this.#eachPlugin(false, async (instance, context) => {
-        const summary = await instance.plugin.info?.(context, this.#store);
+      await this.#eachPlugin(false, async (plugin, context) => {
+        const summary = await plugin?.info?.(context, this.#store);
 
-        if (this.#dump || !summary || !context.id) {
+        if (this.#dump || !summary) {
           return;
         }
 
-        const previous = summaries.get(context.id);
-        const failed = this.#failedGenerationPlugins.has(instance);
-        const selected =
-          failed && previous?.href
-            ? previous
-            : {
-                ...summary,
-                pluginId: context.id,
-                pullRequestHref: this.#ci?.pullRequestUrl,
-                jobHref: this.#ci?.jobRunUrl,
-                ...ciContext,
-                href: failed ? undefined : `${context.id}/`,
-              };
-
-        // Plugins with the same ID share an upload directory, even when only one requests publication.
-        if (!this.#realTime && (context.publish || previous?.published === false)) {
-          selected.published = false;
+        if (context.publish && !this.#realTime) {
+          summary.published = false;
         } else {
-          delete selected.published;
+          delete summary.published;
         }
-        summaries.set(context.id, selected);
+        summary.pluginId = context.id;
+        summary.pullRequestHref = this.#ci?.pullRequestUrl;
+        summary.jobHref = this.#ci?.jobRunUrl;
+        Object.assign(summary, ciContext);
+
+        summaries.push({
+          ...summary,
+          href: this.#failedGenerationPlugins.has(context.id) ? undefined : `${context.id}/`,
+        });
       });
 
       if (dumpFailure) {
@@ -1484,7 +1475,11 @@ export class AllureReport {
         return;
       }
 
-      this.#summariesByPluginId = summaries;
+      this.#summariesByPluginId = new Map(
+        summaries
+          .filter((summary): summary is PluginSummary & { pluginId: string } => !!summary.pluginId)
+          .map((summary) => [summary.pluginId, summary]),
+      );
 
       await this.#prepareReportFiles();
 
@@ -1581,20 +1576,15 @@ export class AllureReport {
     this.#endGeneratePerfSpan = undefined;
   };
 
-  #eachPlugin = async (
-    initState: boolean,
-    consumer: (instance: PluginInstance, context: PluginContext) => Promise<void>,
-  ) => {
+  #eachPlugin = async (initState: boolean, consumer: (plugin: Plugin, context: PluginContext) => Promise<void>) => {
     if (initState) {
       // reset state on start;
       this.#state = {};
     }
 
-    const failed = new Set<PluginInstance>();
+    const failed = new Set<string>();
 
-    for (const instance of this.#plugins) {
-      const { enabled, id, options } = instance;
-
+    for (const { enabled, id, plugin, options } of this.#plugins) {
       if (!enabled) {
         continue;
       }
@@ -1602,7 +1592,7 @@ export class AllureReport {
       const pluginState = this.#getPluginState(initState, id);
 
       if (!pluginState) {
-        failed.add(instance);
+        failed.add(id);
         console.error("plugin error: state is empty");
         continue;
       }
@@ -1649,7 +1639,7 @@ export class AllureReport {
       };
 
       try {
-        await consumer.call(this, instance, pluginContext);
+        await consumer.call(this, plugin, pluginContext);
 
         // update reportUrl if it was mutated by consumer
         if (pluginContext.reportUrl !== null && pluginContext.reportUrl !== this.reportUrl) {
@@ -1660,7 +1650,7 @@ export class AllureReport {
           this.#state![id] = pluginState;
         }
       } catch (e) {
-        failed.add(instance);
+        failed.add(id);
         console.error(`plugin ${id} error`, e);
       }
     }

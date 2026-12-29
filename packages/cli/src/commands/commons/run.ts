@@ -438,6 +438,7 @@ export const executeAllureRun = async (params: {
   resultsPatterns?: readonly string[];
 }): Promise<{
   globalExitCode: ExitCode;
+  generationFailed: boolean;
   testProcessResult: TestProcessResult | null;
 }> => {
   const {
@@ -701,8 +702,10 @@ export const executeAllureRun = async (params: {
 
   logRunDiagnostic("finalizing report");
 
+  let generationFailed = false;
   try {
-    await allureReport.done();
+    const result = await allureReport.done();
+    generationFailed = result.failed;
   } catch (error) {
     // an unexpected failure keeps propagating, so the command cleans up and fails as before
     if (!(error instanceof KnownError)) {
@@ -723,6 +726,7 @@ export const executeAllureRun = async (params: {
 
   return {
     globalExitCode,
+    generationFailed,
     testProcessResult,
   };
 };

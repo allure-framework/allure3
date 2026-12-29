@@ -1584,7 +1584,7 @@ describe("with skipping muted tests", () => {
     vi.mocked(serve).mockReset();
     mutedGetMock.mockReset().mockResolvedValue([{ id: "123", selector: "suite.spec.ts#test" }]);
     const { AllureReportMock } = await import("../utils.js");
-    AllureReportMock.prototype.done.mockReset().mockResolvedValue(undefined);
+    AllureReportMock.prototype.done.mockReset().mockResolvedValue({ failed: false });
   });
 
   afterEach(async () => {
@@ -1592,7 +1592,7 @@ describe("with skipping muted tests", () => {
     vi.mocked(writeFile).mockReset().mockResolvedValue(undefined);
     vi.mocked(rm).mockReset().mockResolvedValue(undefined);
     const { AllureReportMock } = await import("../utils.js");
-    AllureReportMock.prototype.done.mockReset().mockResolvedValue(undefined);
+    AllureReportMock.prototype.done.mockReset().mockResolvedValue({ failed: false });
   });
 
   it("does not prepare a muted plan by default", async () => {
@@ -1768,6 +1768,7 @@ describe("with skipping muted tests", () => {
     const { AllureReportMock } = await import("../utils.js");
     AllureReportMock.prototype.done.mockImplementationOnce(async () => {
       expect(rm).not.toHaveBeenCalledWith(ownedDir, expect.anything());
+      return { failed: false };
     });
 
     await execute();

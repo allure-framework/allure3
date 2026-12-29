@@ -66,7 +66,7 @@ afterEach(async () => {
 const complete = async (config: Awaited<ReturnType<typeof resolveConfig>>) => {
   const report = new AllureReport(config);
   await report.start();
-  await expect(report.done()).resolves.toBeUndefined();
+  return report.done();
 };
 
 describe("report publication", () => {
@@ -98,7 +98,8 @@ describe("report publication", () => {
       }),
       plugin("healthy"),
     ];
-    await step("continue publication after a plugin lifecycle failure", () => complete(config));
+    const result = await step("continue publication after a plugin lifecycle failure", () => complete(config));
+    expect(result.failed).toBe(true);
 
     expect((await summary(output, "healthy")).published).toBe(true);
     expect(AllureServiceClientMock.prototype.uploadReport).not.toHaveBeenCalledWith(
