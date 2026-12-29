@@ -48,7 +48,7 @@ import {
   isTestResultOverviewNavigationContext,
   moveTestResultFocus,
 } from "@/stores/testResultOverviewNav";
-import { testResultNavStore } from "@/stores/testResults";
+import { currentFinalTrId, testResultNavStore } from "@/stores/testResults";
 import { getTestResultTabForTestResultId, navigateToTestResultTabById, TEST_RESULT_TAB } from "@/stores/testResultTabs";
 import { filteredTree, isTreeOpened, setSubtreeState, setTreeOpened, toggleTree } from "@/stores/tree";
 
@@ -547,7 +547,7 @@ export const goToPrevTestResult = () => {
     return;
   }
 
-  const currentId = currentTrId.value;
+  const currentId = currentFinalTrId.value;
 
   if (!currentId) {
     return;
@@ -575,7 +575,7 @@ export const goToNextTestResult = () => {
     return;
   }
 
-  const currentId = currentTrId.value;
+  const currentId = currentFinalTrId.value;
 
   if (!currentId) {
     return;

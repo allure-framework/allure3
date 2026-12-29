@@ -1,4 +1,3 @@
-import "preact/debug";
 import { ensureReportDataReady, getReportOptions, testPlatform } from "@allurereport/web-commons";
 import { Spinner, SvgIcon, allureIcons } from "@allurereport/web-components/core";
 

@@ -107,7 +107,10 @@ export interface ReportCategory {
 }
 
 /** Full details are available by id when the attempt is included in the report. */
-export type ReportRetry = Pick<TestResult, "id" | "status" | "stop" | "duration" | "error">;
+export type ReportRetry = Pick<TestResult, "id" | "status" | "stop" | "duration" | "error"> & {
+  /** The attempt was filtered out, so the report has no test result with this id. */
+  excluded?: true;
+};
 
 export type ReportTestResult = Omit<
   TestResult,
@@ -127,6 +130,8 @@ export type ReportTestResult = Omit<
   history: HistoryTestResult[];
   retries?: ReportRetry[];
   retriesCount?: number;
+  /** Position among all attempts of a retried test, starting from 1. The final attempt has the highest one. */
+  attempt?: number;
   retriesStatusChange?: boolean;
   groupedLabels: Record<string, string[]>;
   attachments?: AttachmentTestStepResult[];

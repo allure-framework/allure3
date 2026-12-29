@@ -23,6 +23,24 @@ describe("awesome locales", () => {
     });
   });
 
+  it("defines attempt labels for every locale", () => {
+    const localeFiles = readdirSync(localesDir).filter((file) => file.endsWith(".json"));
+
+    localeFiles.forEach((file) => {
+      const { ui, controls } = JSON.parse(readFileSync(join(localesDir, file), "utf8"));
+
+      expect(ui.attempt, file).toContain("{{attempt}}");
+      expect(ui.attempt, file).toContain("{{total}}");
+      expect(ui["attempt-number"], file).toContain("{{attempt}}");
+      expect([ui["attempt-number"], ui["attempt-final"], ui["final-result"]], file).toEqual(
+        Array(3).fill(expect.stringMatching(/\S/)),
+      );
+      expect([controls.prevAttempt, controls.nextAttempt, controls.openAttempt], file).toEqual(
+        Array(3).fill(expect.stringMatching(/\S/)),
+      );
+    });
+  });
+
   it("defines metrics labels for every locale", () => {
     const localeFiles = readdirSync(localesDir).filter((file) => file.endsWith(".json"));
 
