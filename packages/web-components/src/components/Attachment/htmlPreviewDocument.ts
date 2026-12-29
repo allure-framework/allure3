@@ -49,6 +49,10 @@ const createResizeScript = (token: string) => `
   const lowestBottom = () => {
     let bottom = 0;
     for (const element of document.body?.querySelectorAll("*") ?? []) {
+      // the content of closed details keeps its boxes
+      if (element.checkVisibility?.() === false) {
+        continue;
+      }
       bottom = Math.max(bottom, element.getBoundingClientRect().bottom + window.scrollY);
     }
     return Math.min(bottom, document.documentElement.clientHeight);
@@ -70,19 +74,29 @@ const createResizeScript = (token: string) => `
     previous = { viewport, height };
     return Math.min(Math.max(height, floor), ${HTML_PREVIEW_MAX_HEIGHT});
   };
+  let changed = false;
   const send = () => {
+    const height = measure();
+    if (changed || height <= document.documentElement.clientHeight) {
+      parent.postMessage({ type, token, height }, "*");
+    }
     scheduled = false;
-    parent.postMessage({ type, token, height: measure() }, "*");
+    changed = false;
   };
-  const schedule = () => {
+  const remeasure = () => {
     if (!scheduled) {
       scheduled = true;
       requestAnimationFrame(send);
     }
   };
+  const schedule = () => {
+    changed = true;
+    remeasure();
+  };
   window.addEventListener("load", schedule);
-  // a resize of the iframe does not reach the observer when the content keeps its height
-  window.addEventListener("resize", schedule);
+  // a resize of the iframe does not reach the observer when the content keeps its height, so the measurement is
+  // taken again, but it cannot grow the iframe: content positioned below the frame would push it down forever
+  window.addEventListener("resize", remeasure);
   document.addEventListener("DOMContentLoaded", schedule);
   if ("ResizeObserver" in window) {
     const observer = new ResizeObserver(schedule);

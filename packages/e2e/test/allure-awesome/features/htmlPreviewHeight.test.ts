@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { type Page, expect, test } from "@playwright/test";
 import { epic, feature, label, Status, story } from "allure-js-commons";
 
 import { TestResultPage, TreePage } from "../../pageObjects/index.js";
@@ -24,7 +24,19 @@ const cases = [
 ];
 
 const expandable = `<body style="margin:0"><button style="display:block;height:50px" onclick="more.hidden=!more.hidden">row</button><div id="more" style="height:250px" hidden>more</div></body>`;
-const documents = [...cases, { name: "expandable", html: expandable }];
+const documents = [
+  ...cases,
+  { name: "expandable", html: expandable },
+  {
+    name: "below the frame",
+    html: `<body style="margin:0"><div style="height:30px">row</div><div style="position:absolute;top:100%;height:30px">below</div></body>`,
+  },
+  {
+    name: "details",
+    html: `<body style="margin:0"><details><summary style="height:50px">row</summary><div style="height:250px">more</div></details></body>`,
+  },
+];
+const markdown = "Short attachment text that fits one line in a wide report and wraps in a narrow one. ".repeat(2);
 
 let bootstrap: ReportBootstrap;
 
@@ -37,10 +49,16 @@ test.beforeAll(async () => {
         name: "HTML preview",
         fullName: "html-preview",
         status: Status.PASSED,
-        attachments: documents.map(({ name }, index) => ({ name, source: `${index}.html`, type: "text/html" })),
+        attachments: [
+          ...documents.map(({ name }, index) => ({ name, source: `${index}.html`, type: "text/html" })),
+          { name: "wrapping", source: "wrapping.md", type: "text/markdown" },
+        ],
       },
     ],
-    attachments: documents.map(({ html }, index) => ({ source: `${index}.html`, content: Buffer.from(html) })),
+    attachments: [
+      ...documents.map(({ html }, index) => ({ source: `${index}.html`, content: Buffer.from(html) })),
+      { source: "wrapping.md", content: Buffer.from(markdown) },
+    ],
   });
 });
 
@@ -100,4 +118,64 @@ test("HTML preview gets back to its height after expandable content is closed", 
     await toggle.click();
     await expect(preview).toHaveAttribute("height", "50");
   }
+});
+
+const openAttachment = async (page: Page, name: string) => {
+  await page.route("https://www.googletagmanager.com/**", (route) => route.abort());
+  await page.goto(bootstrap.url);
+  await new TreePage(page).clickNthLeaf(0);
+  await new TestResultPage(page).toggleAttachmentByTitle(name);
+};
+
+test("HTML preview stops growing for a box positioned below the frame", async ({ page, browserName }) => {
+  await label("env", browserName);
+  await epic("coverage");
+  await feature("attachments");
+  await story("html preview height");
+  await openAttachment(page, "below the frame");
+
+  const preview = page.locator('iframe[title="HTML attachment"]');
+
+  await page.waitForTimeout(2000);
+  const settled = Number(await preview.getAttribute("height"));
+  await page.waitForTimeout(1000);
+
+  expect(settled).toBeLessThan(400);
+  await expect(preview).toHaveAttribute("height", String(settled));
+});
+
+test("HTML preview ignores the content of closed details", async ({ page, browserName }) => {
+  await label("env", browserName);
+  await epic("coverage");
+  await feature("attachments");
+  await story("html preview height");
+  await openAttachment(page, "details");
+
+  const preview = page.locator('iframe[title="HTML attachment"]');
+  const summary = page.frameLocator('iframe[title="HTML attachment"]').locator("summary");
+
+  await expect(preview).toHaveAttribute("height", "50");
+  await summary.click();
+  await expect(preview).toHaveAttribute("height", "300");
+  await summary.click();
+  await expect(preview).toHaveAttribute("height", "50");
+});
+
+test("Markdown preview follows the text that wraps in a narrower report", async ({ page, browserName }) => {
+  await label("env", browserName);
+  await epic("coverage");
+  await feature("attachments");
+  await story("markdown preview height");
+  await openAttachment(page, "wrapping");
+
+  const preview = page.locator('iframe[title="Markdown attachment"]');
+  const body = page.frameLocator('iframe[title="Markdown attachment"]').locator("body");
+  const contentHeight = () => body.evaluate((element) => Math.ceil(element.getBoundingClientRect().height));
+
+  await expect(preview).toHaveAttribute("height", /\d+/);
+  const wide = await contentHeight();
+  await page.setViewportSize({ width: 600, height: 720 });
+
+  await expect.poll(contentHeight).toBeGreaterThan(wide);
+  await expect.poll(async () => Number(await preview.getAttribute("height"))).toBe(await contentHeight());
 });
