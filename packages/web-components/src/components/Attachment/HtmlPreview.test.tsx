@@ -51,7 +51,17 @@ describe("createHtmlPreviewDocument", () => {
 describe("html preview resize script", () => {
   const DEFAULT_IFRAME_HEIGHT = 150;
 
-  const reportedHeight = ({ flow, scroll, lowest }: { flow: number; scroll: number; lowest: number }) => {
+  const reportedHeight = ({
+    flow,
+    scroll,
+    lowest,
+    scrollbar = 0,
+  }: {
+    flow: number;
+    scroll: number;
+    lowest: number;
+    scrollbar?: number;
+  }) => {
     const srcDoc = createHtmlPreviewDocument("<p>x</p>", "token", false);
     const script = [...new DOMParser().parseFromString(srcDoc, "text/html").querySelectorAll("script")].at(-1)!;
     const box = { scrollHeight: flow, offsetHeight: flow };
@@ -73,7 +83,7 @@ describe("html preview resize script", () => {
 
     run(
       fakeDocument,
-      { addEventListener: () => {}, scrollY: 0, innerHeight: DEFAULT_IFRAME_HEIGHT },
+      { addEventListener: () => {}, scrollY: 0, innerHeight: DEFAULT_IFRAME_HEIGHT + scrollbar },
       { postMessage: (message: { height: number }) => heights.push(message.height) },
       (callback: () => void) => callback(),
       (callback: () => void) => callback(),
@@ -92,6 +102,10 @@ describe("html preview resize script", () => {
 
   it("ignores boxes that are clipped below the iframe", () => {
     expect(reportedHeight({ flow: 50, scroll: DEFAULT_IFRAME_HEIGHT, lowest: 900 })).toBe(DEFAULT_IFRAME_HEIGHT);
+  });
+
+  it("adds the height taken by a horizontal scrollbar", () => {
+    expect(reportedHeight({ flow: 50, scroll: DEFAULT_IFRAME_HEIGHT, lowest: 34, scrollbar: 15 })).toBe(65);
   });
 
   it("reports the scroll height of overflowing content", () => {
