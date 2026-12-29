@@ -1,81 +1,137 @@
-import { resolve } from "node:path";
+import { execFile } from "node:child_process";
+import { link, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
 
-import { AllureReport, type FullConfig, readRawConfig, resolveConfig } from "@allurereport/core";
 import { epic, feature, label, story } from "allure-js-commons";
-import { run } from "clipanion";
-import { glob } from "glob";
-import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { beforeEach, describe, expect, it, onTestFinished } from "vite-plus/test";
 
-import { TestPlanCommand } from "../../src/commands/testplan.js";
-import { AllureReportMock } from "../utils.js";
-
-const fixtures = {
-  resultsDir: "foo/bar/allure-results",
-  output: "custom-output/muted.json",
-  config: {
-    name: "Test plan",
-    output: resolve("."),
-    open: false,
-    port: undefined,
-    reportFiles: { addFile: vi.fn().mockResolvedValue("testplan.json") },
-    plugins: [],
-  } satisfies FullConfig,
+const execute = promisify(execFile);
+const cli = join(import.meta.dirname, "../../cli.js");
+const runTestPlan = (cwd: string, ...args: string[]) => {
+  const env = { ...process.env };
+  delete env.ALLURE_CLI_ACTIVE_COMMAND;
+  return execute(process.execPath, [cli, "testplan", "./allure-results", ...args], { cwd, env, timeout: 15000 });
 };
 
-vi.mock("@allurereport/core", async () => {
-  const { AllureReportMock } = await import("../utils.js");
+const readPlan = async (file: string) => JSON.parse(await readFile(file, "utf8"));
 
-  return {
-    readRawConfig: vi.fn(),
-    resolveConfig: vi.fn(),
-    AllureReport: AllureReportMock,
-  };
-});
-vi.mock("glob", () => ({ glob: vi.fn() }));
+describe("testplan command", { timeout: 20000 }, () => {
+  let cwd: string;
 
-beforeEach(async () => {
-  await epic("coverage");
-  await feature("cli-commands");
-  await story("testplan");
-  await label("coverage", "cli-commands");
-  vi.clearAllMocks();
-  vi.mocked(readRawConfig).mockResolvedValue({});
-  vi.mocked(resolveConfig).mockResolvedValue(fixtures.config);
-  vi.mocked(glob).mockResolvedValue([`${fixtures.resultsDir}/`]);
-});
+  beforeEach(async () => {
+    await epic("coverage");
+    await feature("cli-commands");
+    await story("testplan");
+    await label("coverage", "cli-commands");
 
-describe("testplan command", () => {
-  it("should generate a test plan with default plugin options", async () => {
-    await run(TestPlanCommand, ["testplan", fixtures.resultsDir]);
-
-    expect(resolveConfig).toHaveBeenCalledWith({
-      output: resolve("."),
-      plugins: {
-        "@allurereport/plugin-testplan": {
-          options: { fileName: "testplan.json", mutedOnly: false },
-        },
-      },
-    });
-    expect(AllureReport).toHaveBeenCalledWith(fixtures.config);
-    expect(AllureReportMock.prototype.start).toHaveBeenCalledOnce();
-    expect(AllureReportMock.prototype.readDirectory).toHaveBeenCalledWith(`${fixtures.resultsDir}/`);
-    expect(AllureReportMock.prototype.done).toHaveBeenCalledOnce();
+    cwd = await mkdtemp(join(tmpdir(), "allure-testplan-"));
+    onTestFinished(() => rm(cwd, { recursive: true, force: true }));
+    const results = join(cwd, "allure-results");
+    await mkdir(results);
+    await writeFile(
+      join(results, "failed-result.json"),
+      JSON.stringify({
+        uuid: "failed",
+        name: "failed",
+        fullName: "suite.failed",
+        status: "failed",
+        labels: [{ name: "ALLURE_ID", value: "42" }],
+      }),
+    );
   });
 
-  it("should generate a muted-only test plan with the requested output", async () => {
-    await run(TestPlanCommand, ["testplan", fixtures.resultsDir, "--muted-only", "--output", fixtures.output]);
+  it("replaces the default plan next to the results without overwriting other files", async () => {
+    const plan = join(cwd, "testplan.json");
+    const registry = join(cwd, "test-results.json");
+    await writeFile(plan, JSON.stringify({ version: "1.0", tests: [{ selector: "suite.old" }] }));
+    await writeFile(registry, "keep this registry");
 
-    expect(resolveConfig).toHaveBeenCalledWith({
-      output: resolve("custom-output"),
-      plugins: {
-        "@allurereport/plugin-testplan": {
-          options: { fileName: "muted.json", mutedOnly: true },
-        },
-      },
+    await runTestPlan(cwd);
+
+    expect(await readPlan(plan)).toEqual({
+      version: "1.0",
+      tests: [{ id: "42", selector: "suite.failed" }],
+      excludedTests: [],
     });
-    expect(AllureReport).toHaveBeenCalledWith(fixtures.config);
-    expect(AllureReportMock.prototype.start).toHaveBeenCalledOnce();
-    expect(AllureReportMock.prototype.readDirectory).toHaveBeenCalledWith(`${fixtures.resultsDir}/`);
-    expect(AllureReportMock.prototype.done).toHaveBeenCalledOnce();
+    expect(await readFile(registry, "utf8")).toBe("keep this registry");
+    expect(await readdir(cwd)).not.toContain("plugin-testplan");
+  });
+
+  it("writes a muted-only plan at the requested path alongside existing directories", async () => {
+    await writeFile(
+      join(cwd, "allure-results", "muted-result.json"),
+      JSON.stringify({
+        uuid: "muted",
+        name: "muted",
+        fullName: "suite.muted",
+        status: "passed",
+        statusDetails: { muted: true },
+      }),
+    );
+    const output = join(cwd, "out");
+    await mkdir(join(output, "assets"), { recursive: true });
+
+    await runTestPlan(cwd, "--muted-only", "--output", "out/custom.json");
+
+    expect(await readPlan(join(output, "custom.json"))).toEqual({
+      version: "1.0",
+      tests: [],
+      excludedTests: [{ selector: "suite.muted" }],
+    });
+    expect((await readdir(output)).sort()).toEqual(["assets", "custom.json"]);
+  });
+
+  it("creates missing parent directories for an absolute output path", async () => {
+    const plan = join(cwd, "new", "dir", "test-results.json");
+
+    await runTestPlan(cwd, "-o", plan);
+
+    expect((await readPlan(plan)).tests).toEqual([{ id: "42", selector: "suite.failed" }]);
+  });
+
+  it("replaces the plan without modifying a hard-linked backup", async () => {
+    const plan = join(cwd, "plan.json");
+    const backup = join(cwd, "backup.json");
+    await writeFile(plan, "previous plan");
+    await link(plan, backup);
+
+    await runTestPlan(cwd, "--output", "plan.json");
+
+    expect((await readPlan(plan)).tests).toEqual([{ id: "42", selector: "suite.failed" }]);
+    expect(await readFile(backup, "utf8")).toBe("previous plan");
+  });
+
+  it.skipIf(process.platform === "win32")("follows a directory symlink before resolving ..", async () => {
+    await mkdir(join(cwd, "actual", "deep"), { recursive: true });
+    await symlink("actual/deep", join(cwd, "link"));
+    await writeFile(join(cwd, "plan.json"), "keep");
+
+    await runTestPlan(cwd, "--output", "link/../plan.json");
+
+    expect(await readFile(join(cwd, "plan.json"), "utf8")).toBe("keep");
+    expect((await readPlan(join(cwd, "actual", "plan.json"))).tests).toEqual([{ id: "42", selector: "suite.failed" }]);
+  });
+
+  it("fails when a directory occupies the destination", async () => {
+    const plan = join(cwd, "testplan.json");
+    await mkdir(plan);
+    await writeFile(join(plan, "keep"), "untouched");
+
+    await expect(runTestPlan(cwd)).rejects.toMatchObject({
+      code: 1,
+      stderr: expect.stringContaining("testplan.json"),
+      stdout: expect.not.stringContaining("test plan written"),
+    });
+    expect(await readFile(join(plan, "keep"), "utf8")).toBe("untouched");
+    expect((await readdir(cwd)).sort()).toEqual(["allure-results", "testplan.json"]);
+  });
+
+  it("skips writing a plan when no tests match", async () => {
+    const { stdout } = await runTestPlan(cwd, "--muted-only");
+
+    expect(stdout).toContain("no muted tests found");
+    expect(await readdir(cwd)).toEqual(["allure-results"]);
   });
 });

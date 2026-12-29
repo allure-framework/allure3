@@ -61,6 +61,7 @@ import { glob } from "glob";
 import pLimit from "p-limit";
 
 import type { FullConfig, PluginInstance } from "./api.js";
+import { resolveConfig } from "./config.js";
 import { AllureLocalHistory, createHistory, normalizeHistoryBaseUrl } from "./history.js";
 import { DefaultPluginState, PluginFiles } from "./plugin.js";
 import { QualityGate, type QualityGateState } from "./qualityGate/index.js";
@@ -216,6 +217,22 @@ export class AllureReport {
 
   readonly reportUuid: string;
   readonly reportName: string;
+
+  /** Read results with the default readers without generating a report or touching its output directory. */
+  static async readTestResults(directories: readonly string[]): Promise<TestResult[]> {
+    const report = new AllureReport(await resolveConfig({}, { plugins: {} }));
+
+    await report.start();
+    try {
+      for (const directory of directories) {
+        await report.readDirectory(directory);
+      }
+    } finally {
+      await report.#finish({ readOnly: true });
+    }
+
+    return report.store.allTestResults();
+  }
 
   constructor(opts: FullConfig) {
     const {
@@ -1375,7 +1392,7 @@ export class AllureReport {
     this.#unpublishedInputs.clear();
   }
 
-  #finish = async (): Promise<void> => {
+  #finish = async ({ readOnly = false } = {}): Promise<void> => {
     const summaries: PluginSummary[] = [];
 
     if (this.#executionStage === "finishing") {
@@ -1405,6 +1422,9 @@ export class AllureReport {
         }
       } else {
         await this.#drainUpdates();
+        if (readOnly) {
+          return;
+        }
         // resolve report url from available sources so it is available to plugins
         await this.#resolveReportUrl();
         this.#overviewHref = await this.#resolveOverviewHref();
