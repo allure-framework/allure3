@@ -1,4 +1,5 @@
 import { env } from "node:process";
+import { isDeepStrictEqual } from "node:util";
 
 import { applyAllureCiEnv, detect, isLocalCiDescriptor } from "@allurereport/ci";
 import { getGlobalLogLevel } from "@allurereport/cli-commons";
@@ -20,7 +21,6 @@ import {
   validateExecutableName,
   validateUploadLimit,
 } from "@allurereport/service/testops";
-import { groupBy, isEqual, stubTrue } from "lodash-es";
 import { bold } from "yoctocolors";
 
 import { LaunchGitFlow, resolveGitFlowOptions } from "./gitFlow/index.js";
@@ -185,9 +185,9 @@ export class TestOpsPlugin implements Plugin {
       environmentVariables: Record<string, string>;
       trs: TestOpsUploadTestResult[];
     }[] = [];
-    const trsByEnvironment = groupBy(trs, (tr) => tr.environment ?? DEFAULT_ENVIRONMENT);
+    const trsByEnvironment = Map.groupBy(trs, (tr) => tr.environment ?? DEFAULT_ENVIRONMENT);
 
-    for (const [environmentId, environmentTrs] of Object.entries(trsByEnvironment)) {
+    for (const [environmentId, environmentTrs] of trsByEnvironment) {
       const environmentVariables = await this.#environmentVariables(
         store,
         environmentId,
@@ -195,7 +195,7 @@ export class TestOpsPlugin implements Plugin {
         reportVariables,
       );
 
-      if (isEqual(environmentVariables, reportVariables)) {
+      if (isDeepStrictEqual(environmentVariables, reportVariables)) {
         // a loop, not push(...): spreading a large group into arguments overflows the call stack
         for (const tr of environmentTrs) {
           base.push(tr);
@@ -246,7 +246,7 @@ export class TestOpsPlugin implements Plugin {
   }
 
   async #trsToUpload(store: AllureStore) {
-    const filter = this.options.filter ?? stubTrue;
+    const filter = this.options.filter ?? (() => true);
     const filteredTrs = await store.allTestResults({
       filter: (tr) => {
         const uploaded = this.#uploader.hasUploadedTestResult(tr.id);
