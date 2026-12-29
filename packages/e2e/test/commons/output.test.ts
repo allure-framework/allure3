@@ -6,7 +6,14 @@ import ClassicPlugin from "@allurereport/plugin-classic";
 import { expect, test } from "@playwright/test";
 import { epic, feature, label, Stage, Status, story } from "allure-js-commons";
 
-import { AwesomePluginWithoutSummary, type ReportBootstrap, bootstrapReport, generateReport } from "../utils/index.js";
+import { TreePage } from "../pageObjects/index.js";
+import {
+  AwesomePluginWithoutSummary,
+  type ReportBootstrap,
+  bootstrapReport,
+  generateReport,
+  serveReport,
+} from "../utils/index.js";
 
 test.describe("output", () => {
   let bootstrap: ReportBootstrap;
@@ -93,6 +100,40 @@ test.describe("output", () => {
         });
         expect.soft(error ?? {}).toEqual(other === "first" ? failure : {});
       }
+    }
+  });
+
+  test("updates the Awesome report at the same URL when the output is reused", async ({ page }, info) => {
+    const reportDir = info.outputPath("report");
+    const generate = async (status: Status) => {
+      const resultsDir = info.outputPath(status);
+
+      await mkdir(resultsDir);
+      await generateReport({
+        rootDir: info.outputDir,
+        resultsDir,
+        reportDir,
+        reportConfig: {
+          plugins: [{ id: "awesome", enabled: true, plugin: new AwesomePlugin({}), options: {} }],
+        },
+        rawTestResults: [{ uuid: status, name: "Login", fullName: "Login", status, stage: Stage.FINISHED }],
+      });
+    };
+
+    await generate(Status.PASSED);
+    const server = await serveReport(reportDir);
+    const tree = new TreePage(page);
+
+    try {
+      await page.goto(server.url);
+      await expect(tree.leafStatusPassedLocator).toBeVisible();
+
+      await generate(Status.FAILED);
+      await page.reload();
+      await expect(tree.leafStatusFailedLocator).toBeVisible();
+      await expect(tree.leafLocator).toHaveCount(1);
+    } finally {
+      await server.shutdown();
     }
   });
 

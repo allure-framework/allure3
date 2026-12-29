@@ -89,6 +89,7 @@ import {
 } from "./utils/perf.js";
 import { RealtimeChannel } from "./utils/realtimeChannel.js";
 import { RealtimeUpdateScheduler } from "./utils/realtimeUpdateScheduler.js";
+import { readRootReport, refreshRootReport, writeRootAssets } from "./utils/reportOutput.js";
 import { resolveDumpAttachmentPath, UnsafeDumpPathError } from "./utils/safeDumpPath.js";
 import { isWindows } from "./utils/windows.js";
 
@@ -1320,6 +1321,28 @@ export class AllureReport {
     }
   };
 
+  #getRootRefresh = async (pluginId: string) => {
+    const previous = await readRootReport(this.#output, pluginId);
+
+    if (!previous) {
+      return;
+    }
+
+    const files = await this.#state?.[pluginId]?.get<Record<string, string>>("files");
+
+    if (this.#failedGenerationPlugins.has(pluginId) || !files?.["index.html"] || !files["summary.json"]) {
+      throw new KnownError(
+        `Cannot refresh the root report: plugin "${pluginId}" did not finish writing index.html and summary.json`,
+      );
+    }
+
+    const assets = Object.keys(files).filter(
+      (key) => key !== "index.html" && key !== "summary.json" && !ROOT_INTEGRATION_FILENAMES.has(key),
+    );
+
+    return { pluginId, previous, assets };
+  };
+
   #generateRootSummary = async (): Promise<void> => {
     const summaries = [...this.#summariesByPluginId.values()].map(clonePluginSummary);
 
@@ -1488,15 +1511,25 @@ export class AllureReport {
       const outputEntries = await Promise.all(
         outputDirFiles.map(async (file) => ({ file, stats: await lstat(join(this.#output, file)) })),
       );
-      const outputDirectoryEntries = outputEntries.filter(({ stats }) => stats.isDirectory());
-      // only a plugin report directory is moved to the root, auxiliary directories are left where they are
-      const reportDirectoryEntries = outputDirectoryEntries.filter(
-        ({ file }) => !AUXILIARY_OUTPUT_DIRECTORIES.has(file),
+      const reportDirectories = outputEntries.filter(
+        ({ file, stats }) => stats.isDirectory() && !AUXILIARY_OUTPUT_DIRECTORIES.has(file),
       );
-      const shouldFlattenOutput =
-        reportDirectoryEntries.length === 1 && this.#plugins.some(({ id }) => id === reportDirectoryEntries[0].file);
+      const pluginDirectories = reportDirectories.filter(({ file }) =>
+        this.#plugins.some(({ id, enabled }) => enabled && id === file),
+      );
+      const pluginId = pluginDirectories.length === 1 && !this.#summaryPath ? pluginDirectories[0].file : undefined;
+      const rootIndex = outputEntries.find(({ file }) => file === "index.html");
+      const refresh =
+        pluginId && rootIndex?.stats.isFile() && this.#summariesByPluginId.has(pluginId)
+          ? await this.#getRootRefresh(pluginId)
+          : undefined;
+      const flatten =
+        !!pluginId &&
+        !refresh &&
+        reportDirectories.length === 1 &&
+        (!rootIndex || !existsSync(join(this.#output, pluginId, "index.html")));
 
-      this.#historyDataPoint = await this.#createHistoryDataPoint(shouldFlattenOutput);
+      this.#historyDataPoint = await this.#createHistoryDataPoint(flatten || !!refresh);
 
       await this.#publish();
       const unpublished = [...this.#summariesByPluginId.values()].filter((summary) => summary.published === false);
@@ -1514,9 +1547,10 @@ export class AllureReport {
         return;
       }
 
-      // if there is a single report directory in the output directory, move it to the root and prevent summary generation
-      if (shouldFlattenOutput) {
-        const reportPath = join(this.#output, reportDirectoryEntries[0].file);
+      if (refresh) {
+        await refreshRootReport(this.#output, refresh.pluginId, refresh.previous, refresh.assets, this.reportUuid);
+      } else if (flatten) {
+        const reportPath = join(this.#output, pluginId);
         const reportContent = await readdir(reportPath);
 
         for (const entry of reportContent) {
@@ -1531,6 +1565,16 @@ export class AllureReport {
         }
 
         await rm(reportPath, { recursive: true });
+
+        const files = await this.#state?.[pluginId]?.get<Record<string, string>>("files");
+
+        if (
+          files?.["index.html"] &&
+          files["summary.json"] &&
+          this.#summariesByPluginId.get(pluginId)?.meta?.reportId === this.reportUuid
+        ) {
+          await writeRootAssets(this.#output, this.reportUuid, { files: Object.keys(files) });
+        }
       }
 
       await this.#finishArtifactsManifest();
