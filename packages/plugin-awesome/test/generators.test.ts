@@ -524,6 +524,63 @@ describe("generateTestResults", () => {
     return { testResult, writer, store };
   };
 
+  it("should number attempts from the earliest to the final one", async () => {
+    const { writer, store } = historyFixture([]);
+    const [final, second, first, single] = ["final", "second", "first", "single"].map((id) => ({
+      ...mockTestResult(id, "retried test", "passed"),
+      isRetry: id === "second" || id === "first",
+    }));
+    const related = {
+      attachmentsByTrId: new Map(),
+      fixturesByTrId: new Map(),
+      historyByTrId: new Map(),
+      resolutionIssuesByTrId: new Map(),
+      retriesByTrId: new Map([
+        ["final", [second, first]],
+        ["second", [final, first]],
+        ["first", [final, second]],
+        ["single", []],
+      ]),
+    };
+
+    const results = await generateTestResults(writer, store, [final, second, first, single], {
+      pluginId: "awesome",
+      related,
+    });
+
+    expect(Object.fromEntries(results.map(({ id, attempt }) => [id, attempt]))).toEqual({
+      first: 1,
+      second: 2,
+      final: 3,
+      single: undefined,
+    });
+  });
+
+  it("should mark the attempts left out of the report and keep the original numbers", async () => {
+    const { writer, store } = historyFixture([]);
+    const [final, second, first] = ["final", "second", "first"].map((id) => ({
+      ...mockTestResult(id, "retried test", id === "first" ? "passed" : "failed"),
+      isRetry: id !== "final",
+    }));
+    const related = {
+      attachmentsByTrId: new Map(),
+      fixturesByTrId: new Map(),
+      historyByTrId: new Map(),
+      resolutionIssuesByTrId: new Map(),
+      retriesByTrId: new Map([["first", [final, second]]]),
+    };
+
+    Object.assign(store, { retriesByTrId: vi.fn().mockResolvedValue([second, first]) });
+
+    const [result] = await generateTestResults(writer, store, [first], { pluginId: "awesome", related });
+
+    expect(result.attempt).toBe(1);
+    expect(result.retries).toEqual([
+      expect.objectContaining({ id: "final", status: "failed", excluded: true }),
+      expect.objectContaining({ id: "second", status: "failed", excluded: true }),
+    ]);
+  });
+
   it("should use the selected history provider resolver", async () => {
     const item: HistoryTestResult = Object.freeze({
       id: "old-result",

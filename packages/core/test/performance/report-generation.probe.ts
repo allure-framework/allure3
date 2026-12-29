@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { DEFAULT_ENVIRONMENT } from "@allurereport/core-api";
+import { instrumentPerformance } from "allure-node-performance";
 import { glob } from "glob";
 import { expect, test, vi } from "vite-plus/test";
 
@@ -12,7 +13,9 @@ import { measurePerf, PERF_METRIC_NAMES } from "../../src/utils/perf.js";
 import {
   clearProbeContext,
   describeProbeInputs,
+  finishProbe,
   inspectProbeInputs,
+  type ProbeCoverage,
   readProbeProfile,
   readProbeRestores,
   writeProbeInputs,
@@ -22,14 +25,17 @@ test("generates a report from CI dumps with native performance measures", async 
   const root = fileURLToPath(new URL("../../../../", import.meta.url));
   const contextPath = process.env.ALLURE_PROBE_CONTEXT && resolve(root, process.env.ALLURE_PROBE_CONTEXT);
   const summaryPath = process.env.GITHUB_STEP_SUMMARY;
-  const diagnose = Boolean(contextPath || summaryPath);
-  const profile = diagnose
-    ? readProbeProfile(process.env.ALLURE_PROBE_PROFILE, process.env.ALLURE_PROBE_EXPECTED)
-    : null;
+  const { ALLURE_PROBE_PROFILE, ALLURE_PROBE_EXPECTED } = process.env;
+  const checkCoverage = ALLURE_PROBE_PROFILE !== undefined || ALLURE_PROBE_EXPECTED !== undefined;
+  const diagnose = checkCoverage || Boolean(contextPath || summaryPath);
+  const profile = readProbeProfile(ALLURE_PROBE_PROFILE, ALLURE_PROBE_EXPECTED);
   let files: Awaited<ReturnType<typeof inspectProbeInputs>> = [];
   let output: string | undefined;
   let volume: { attempts: number; visible: number; environments: number } | null = null;
 
+  const stop = instrumentPerformance();
+  let succeeded = false;
+  let coverage: ProbeCoverage = "unknown";
   try {
     if (contextPath) {
       await clearProbeContext(contextPath);
@@ -71,15 +77,19 @@ test("generates a report from CI dumps with native performance measures", async 
     }
     volume = { attempts: results.length, visible, environments: environments.size };
     expect(visible, "CI performance probe requires at least one visible test result").toBeGreaterThan(0);
+    succeeded = true;
   } finally {
     vi.unstubAllEnvs();
     if (diagnose) {
       try {
         const restored = output ? await readProbeRestores(output) : null;
-        await writeProbeInputs(describeProbeInputs(files, restored, profile, volume), contextPath, summaryPath);
+        const inputs = describeProbeInputs(files, restored, profile, volume);
+        coverage = inputs.context.coverage;
+        await writeProbeInputs(inputs, contextPath, summaryPath);
       } catch {
         console.warn("Could not collect performance probe input diagnostics");
       }
     }
+    await finishProbe(stop, { succeeded, checkCoverage, coverage });
   }
 });

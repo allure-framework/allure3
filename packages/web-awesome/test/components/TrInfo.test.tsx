@@ -106,6 +106,12 @@ describe("components > TrInfo", () => {
     expect(screen.queryByTestId("test-result-retries-status-change")).toBeNull();
   });
 
+  it("does not render retry status change mark on an earlier attempt", () => {
+    render(<TrInfo testResult={{ ...testResult, retriesStatusChange: true, isRetry: true } as any} />);
+
+    expect(screen.queryByTestId("test-result-retries-status-change")).toBeNull();
+  });
+
   it("shows start and stop timestamps when hovering the test duration", async () => {
     const start = 1779887536194;
     const stop = 1779887537802;

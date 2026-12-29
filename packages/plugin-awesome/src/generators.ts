@@ -161,6 +161,29 @@ const createBreadcrumbs = (convertedTr: ReportTestResult) => {
   }, [] as string[][]);
 };
 
+// Every list of retries holds the other attempts, the latest first, so only the list of the final one has all the positions.
+const getAttemptNumber = async (
+  tr: TestResult,
+  retriesByTrId: TestResultRelatedData["retriesByTrId"],
+  store: AllureStore,
+) => {
+  const retries = retriesByTrId.get(tr.id) ?? [];
+
+  if (!retries.length) {
+    return undefined;
+  }
+
+  if (!tr.isRetry) {
+    return retries.length + 1;
+  }
+
+  const finalId = retries[0].id;
+  // a filter can leave the final attempt out of the report
+  const earlierAttempts = retriesByTrId.get(finalId) ?? (await store.retriesByTrId(finalId));
+
+  return earlierAttempts.length - earlierAttempts.findIndex(({ id }) => id === tr.id);
+};
+
 export const generateTestResults = async (
   _writer: AwesomeDataWriter,
   store: AllureStore,
@@ -177,6 +200,7 @@ export const generateTestResults = async (
   let convertedTrs: ReportTestResult[] = [];
   const related = options.related ?? (await store.relatedByTestResultIds(trs.map(({ id }) => id)));
   const resolutionIssuesByTrId = related.resolutionIssuesByTrId;
+  const includedIds = new Set(trs.map(({ id }) => id));
 
   for (const tr of trs) {
     const trFixtures = related.fixturesByTrId.get(tr.id) ?? [];
@@ -193,8 +217,11 @@ export const generateTestResults = async (
       ...item,
       url: options.resolveHistoryUrl?.(item.url, options.pluginId, item.id) ?? "",
     }));
-    convertedTr.retries = related.retriesByTrId.get(tr.id)?.map(convertRetry) ?? [];
+    convertedTr.retries = (related.retriesByTrId.get(tr.id) ?? []).map((retry) =>
+      includedIds.has(retry.id) ? convertRetry(retry) : { ...convertRetry(retry), excluded: true },
+    );
     convertedTr.retriesCount = convertedTr.retries.length;
+    convertedTr.attempt = await getAttemptNumber(tr, related.retriesByTrId, store);
     convertedTr.retry = convertedTr.retriesCount > 0;
     convertedTr.retriesStatusChange = hasRetriesStatusChange(tr, convertedTr.retries);
     convertedTr.isRetry = tr.isRetry;

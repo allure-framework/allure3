@@ -14,7 +14,7 @@ import { isCategoryNodeOpened, isCategoryNodeOpenedByDefault } from "@/stores/ca
 import { environmentNameById } from "@/stores/env";
 import { useI18n } from "@/stores/locale";
 import { navigateToTestResult } from "@/stores/router";
-import { currentTrId } from "@/stores/testResult";
+import { currentFinalTrId } from "@/stores/testResults";
 import { collapsedTrees, toggleTree } from "@/stores/tree";
 
 import * as styles from "./styles.scss";
@@ -48,7 +48,7 @@ const getSubtreeExpandableIds = (rootId: string, store: TestCategories) => {
 
 export const CategoryTreeItem: FC<CategoryTreeItemProps> = ({ nodeId, store, order, depth = 0 }) => {
   const node: CategoryNode = store.nodes[nodeId];
-  const trId = currentTrId.value;
+  const trId = currentFinalTrId.value;
   const { t: tTransitions } = useI18n("transitions");
   const { t: tEnvironments } = useI18n("environments");
   const { t: tEmpty } = useI18n("empty");

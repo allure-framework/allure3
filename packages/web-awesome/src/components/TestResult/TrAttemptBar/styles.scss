@@ -1,0 +1,25 @@
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  margin-bottom: 8px;
+}
+
+.switcher {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: -4px;
+}
+
+.prev svg,
+.forward,
+:global([dir="rtl"]) .next svg {
+  transform: scaleX(-1);
+}
+
+:global([dir="rtl"]) .prev svg,
+:global([dir="rtl"]) .forward {
+  transform: none;
+}

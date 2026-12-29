@@ -8,126 +8,103 @@ import type { TestResult } from "@allurereport/core-api";
 
 import { createHashStorage } from "./utils.js";
 
-type EnrichedTr = Omit<TestResult, "duration"> & {
-  layer?: string;
-  duration: number;
-};
-
-type Key = DurationsChartData["keys"];
 type Bucket = DurationsChartData["data"][number];
 
-const BY_NONE = "none";
-const BY_LAYER = "layer";
 const MAX_BUCKETS = 5;
 
-const getDurations = (trs: EnrichedTr[]): Set<number> => {
-  const durations = new Set<number>();
+const getLayer = (tr: TestResult) => tr.labels?.find((label) => label.name === "layer")?.value;
 
-  for (const tr of trs) {
-    const duration = tr.duration ?? (tr.stop ?? 0) - (tr.start ?? 0);
-    durations.add(duration);
+const getDuration = (tr: TestResult) => {
+  if (tr.duration !== undefined && Number.isFinite(tr.duration)) {
+    return tr.duration;
   }
 
-  return durations;
+  const elapsed = (tr.stop ?? 0) - (tr.start ?? 0);
+  return Number.isFinite(elapsed) ? elapsed : 0;
 };
 
-const enrichAndFilterTrs = (trs: TestResult[], groupBy: DurationsChartOptions["groupBy"]): EnrichedTr[] => {
-  const enrichedTrs: EnrichedTr[] = [];
+const getBucketStarts = (min: number, max: number, size: number) => {
+  const starts = [min];
 
-  for (const tr of trs) {
-    const enrichedTr: EnrichedTr = {
-      ...tr,
-      // Make sure duration is always present
-      duration: tr.duration ?? (tr.stop ?? 0) - (tr.start ?? 0),
-    };
-
-    if (groupBy === BY_LAYER) {
-      const layer = tr.labels?.find((l) => l.name === "layer")?.value;
-
-      // Leave only tests with layer if grouping by layer
-      if (!layer) {
-        continue;
-      }
-
-      // Add layer to enriched test result
-      enrichedTr.layer = layer;
+  for (let i = 1; i < MAX_BUCKETS; i++) {
+    const start = min + i * size;
+    if (start > max) {
+      break;
     }
-
-    enrichedTrs.push(enrichedTr);
+    starts.push(start);
   }
 
-  return enrichedTrs;
-};
-
-const getBucketsFromDurations = (durations: number[]) => {
-  if (durations.length === 0) {
-    return [];
-  }
-
-  const sortedDurations = [...durations].sort((a, b) => a - b);
-  const min = sortedDurations[0];
-  const max = sortedDurations[sortedDurations.length - 1];
-
-  // Calculate bucket size based on the range
-  const bucketSize = Math.max(1, Math.ceil((max - min + 1) / MAX_BUCKETS));
-
-  // Group durations into buckets and only create buckets that have data
-  const bucketsMap = new Map<number, { from: number; to: number }>();
-
-  for (const duration of sortedDurations) {
-    // Calculate which bucket this duration belongs to
-    const bucketIndex = Math.floor((duration - min) / bucketSize);
-    const bucketFrom = min + bucketIndex * bucketSize;
-    const bucketTo = Math.min(bucketFrom + bucketSize - 1, max);
-
-    // Use bucketFrom as key to avoid duplicates
-    if (!bucketsMap.has(bucketFrom)) {
-      bucketsMap.set(bucketFrom, { from: bucketFrom, to: bucketTo });
-    }
-  }
-
-  // Convert map to array and sort by 'from' to ensure order
-  return Array.from(bucketsMap.values()).sort((a, b) => a.from - b.from);
+  return starts;
 };
 
 export const generateDurationsChart = (props: {
   options: DurationsChartOptions;
   storeData: AllureChartsStoreData;
-}): DurationsChartData | undefined => {
+}): DurationsChartData => {
   const { options, storeData } = props;
-  const { groupBy = BY_NONE, title } = options;
-
+  const { groupBy = "none", title } = options;
   const testResults = storeData.allTestResults ?? storeData.testResults;
-
-  const enrichedTrs = enrichAndFilterTrs(testResults, groupBy);
-  const durations = getDurations(enrichedTrs);
-
-  const buckets: Bucket[] = durations.size > 0 ? getBucketsFromDurations(Array.from(durations)) : [];
   const hashes = createHashStorage();
-  const keys: Key = {};
+  const keys: DurationsChartData["keys"] = {};
+  const totalKey = groupBy === "none" ? hashes.get("none") : undefined;
 
-  if (groupBy === BY_NONE) {
-    keys[hashes.get(BY_NONE)] = BY_NONE;
+  if (totalKey) {
+    keys[totalKey] = "none";
   }
 
-  // Fill buckets with duration counts
-  for (const tr of enrichedTrs) {
-    // Buckets are calculated from enrichedTrs, so there always will be a bucket for the duration
-    const bucket = buckets.find((b) => tr.duration >= b.from && tr.duration <= b.to)!;
+  let min = Infinity;
+  let max = -Infinity;
+  for (const tr of testResults) {
+    if (groupBy === "layer" && !getLayer(tr)) {
+      continue;
+    }
+    const duration = getDuration(tr);
+    min = Math.min(min, duration);
+    max = Math.max(max, duration);
+  }
 
-    if (groupBy === BY_LAYER) {
-      const layer = tr.layer!;
-      keys[hashes.get(layer)] = layer;
-      bucket[hashes.get(layer)] = (bucket[hashes.get(layer)] ?? 0) + 1;
+  if (min > max) {
+    return { data: [], type: ChartType.Durations, title, keys, groupBy };
+  }
+
+  const size = Math.max(1, Math.ceil((max - min + 1) / MAX_BUCKETS));
+  const starts = getBucketStarts(min, max, size);
+  const buckets: Bucket[] = [];
+
+  for (const tr of testResults) {
+    let key = totalKey;
+    if (!key) {
+      const layer = getLayer(tr);
+      if (!layer) {
+        continue;
+      }
+      key = hashes.get(layer);
+      keys[key] = layer;
     }
 
-    if (groupBy === BY_NONE) {
-      bucket[hashes.get(BY_NONE)] = (bucket[hashes.get(BY_NONE)] ?? 0) + 1;
+    const duration = getDuration(tr);
+    // Subtracting the minimum can move a duration below its own bucket start (4.1 - 0.1 < 4).
+    let index = starts.length - 1;
+    while (duration < starts[index]) {
+      index--;
     }
+
+    let bucket = buckets[index];
+    if (!bucket) {
+      const from = starts[index];
+      const next = starts[index + 1] ?? Infinity;
+      const to = Math.min(from + (size - 1), max);
+      bucket = { from, to: to < next ? to : duration };
+      buckets[index] = bucket;
+    }
+
+    // A fractional duration can fall between the last whole millisecond and the next bucket.
+    bucket.to = Math.max(bucket.to, duration);
+    bucket[key] = (bucket[key] ?? 0) + 1;
   }
 
   return {
-    data: buckets,
+    data: buckets.filter(Boolean),
     type: ChartType.Durations,
     title,
     keys,

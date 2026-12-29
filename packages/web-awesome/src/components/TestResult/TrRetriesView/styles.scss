@@ -8,7 +8,10 @@
   width: 100%;
   gap: 4px;
   align-items: center;
-  cursor: pointer;
+
+  &[data-expandable] {
+    cursor: pointer;
+  }
 
   a {
     color: inherit;
@@ -16,6 +19,10 @@
     text-decoration: none;
     display: contents;
   }
+}
+
+.test-result-retries-item-arrow-placeholder {
+  flex: 0 0 24px;
 }
 
 .test-result-retries-item-wrap {
@@ -33,13 +40,19 @@
   }
 }
 
-.test-result-retries-item-text {
-  flex: 0 0 auto;
+[aria-current] > .test-result-retries-item-header > .test-result-retries-item-wrap {
+  background: var(--color-row-bg-selected);
+}
+
+.test-result-retries-item-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .test-result-retries-item-error-preview {
   flex: 1 1 auto;
-  color: var(--on-text-secondary);
+  color: var(--color-text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -47,6 +60,7 @@
 }
 
 .test-result-retries-item-info {
+  grid-column: 4;
   display: flex;
   gap: 4px;
   align-items: center;
@@ -64,8 +78,22 @@
   padding-left: 24px;
 }
 
+.test-result-retries-item-link-placeholder {
+  width: 24px;
+  height: 24px;
+}
+
 .test-result-retries-item-link {
   color: var(--color-icon-secondary);
+
+  // There is only the left arrow in the icon set.
+  svg {
+    transform: scaleX(-1);
+  }
+}
+
+:global([dir="rtl"]) .test-result-retries-item-link svg {
+  transform: none;
 }
 
 .test-result-retries-item-status {

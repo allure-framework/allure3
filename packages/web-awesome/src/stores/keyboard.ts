@@ -16,6 +16,7 @@ import { isSplitMode } from "@/stores/layout";
 import { rootTabRoute, testResultRoute } from "@/stores/router";
 import { currentSection } from "@/stores/sections";
 import { currentTrId } from "@/stores/testResult";
+import { currentFinalTrId } from "@/stores/testResults";
 import {
   collapsedTrees,
   expandedTrees,
@@ -275,7 +276,7 @@ export const ensureTreeFocusId = () => {
     return;
   }
 
-  const routeId = currentTrId.value;
+  const routeId = currentFinalTrId.value;
   const routeNode = routeId ? flat.find((node) => node.testResultId === routeId || node.id === routeId) : undefined;
 
   const firstLeaf = flat.find((node) => node.kind === "leaf");
@@ -368,7 +369,7 @@ export const revealTreeNode = (nodeId: string, environmentId?: string) => {
 };
 
 const expandAndFocusCurrentTest = (openedTestResultId?: string) => {
-  const testResultId = openedTestResultId ?? currentTrId.peek?.();
+  const testResultId = openedTestResultId ?? currentFinalTrId.peek?.();
 
   if (!testResultId) {
     return;
@@ -388,7 +389,7 @@ const expandAndFocusCurrentTest = (openedTestResultId?: string) => {
 let revealedTestResultId: string | undefined;
 
 effect(() => {
-  const testResultId = currentTrId.value;
+  const testResultId = currentFinalTrId.value;
   const flat = flatTree.value;
 
   if (!testResultId) {

@@ -283,7 +283,7 @@ for (const singleFile of [false, true]) {
       )
       .toBe(image.readUInt32BE(16));
     await result.tabById("retries").click();
-    await result.getRetry(0).toggleDetails();
+    await result.getRetry(1).toggleDetails();
     await page.getByTestId("test-result-diff-button").click();
     await expect(page.getByTestId("test-result-diff")).toContainText("expected-value");
     await expect(page.getByTestId("test-result-diff")).toContainText("actual-value");

@@ -178,6 +178,14 @@ describe("goToNextTestResult", () => {
     expect(window.location.hash).toBe("#tr-2/history");
   });
 
+  it("[base] moves from the final result when an earlier attempt is open", () => {
+    setHash("retry");
+    setNav(["tr-1", "tr-2", "tr-3"]);
+    setTestResults({ retry: { isRetry: true, retries: [{ id: "tr-2", status: "passed" }] } });
+    goToNextTestResult();
+    expect(window.location.hash).toBe("#tr-3");
+  });
+
   it("[base] resets resolution categories tab when the next result has no resolution", () => {
     setHash("tr-1/resolutionCategories");
     setNav(["tr-1", "tr-2"]);

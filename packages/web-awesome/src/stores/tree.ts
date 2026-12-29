@@ -1,5 +1,6 @@
 import { createDictionary } from "@allurereport/core-api";
 import {
+  applySubtreeToggleState,
   buildFilterPredicate,
   collectExpandableSubtreeNodes,
   errorMessageFromUnknown,
@@ -7,6 +8,7 @@ import {
   getReportStorageKey,
   loadFromLocalStorage,
   type SubtreeNodeState,
+  type SubtreeToggleState,
   writeLocalStorage,
 } from "@allurereport/web-commons";
 import { batch, computed, effect, signal } from "@preact/signals";
@@ -57,12 +59,22 @@ export const collapsedTrees = signal(
 );
 export const expandedTrees = signal(new Set(loadFromLocalStorage<string[]>(getReportStorageKey("expandedTrees"), [])));
 
+const savedSubtreeSets = new WeakSet<Set<string>>();
+const saveTreeIds = (key: "expandedTrees" | "collapsedTrees", ids: Set<string>) =>
+  writeLocalStorage(getReportStorageKey(key), JSON.stringify([...ids]));
+
 effect(() => {
-  writeLocalStorage(getReportStorageKey("collapsedTrees"), JSON.stringify([...collapsedTrees.value]));
+  const ids = collapsedTrees.value;
+  if (!savedSubtreeSets.delete(ids)) {
+    saveTreeIds("collapsedTrees", ids);
+  }
 });
 
 effect(() => {
-  writeLocalStorage(getReportStorageKey("expandedTrees"), JSON.stringify([...expandedTrees.value]));
+  const ids = expandedTrees.value;
+  if (!savedSubtreeSets.delete(ids)) {
+    saveTreeIds("expandedTrees", ids);
+  }
 });
 
 export const isTreeOpened = (id: string, openedByDefault = true): boolean => {
@@ -100,6 +112,60 @@ export const toggleTree = (id: string, openedByDefault = true) => {
 
 export const setTreeOpened = (id: string, shouldBeOpened: boolean, openedByDefault = true) => {
   setTreeStoredState(id, shouldBeOpened, openedByDefault);
+};
+
+export const setSubtreeState = (
+  nodes: SubtreeNodeState[],
+  state: SubtreeToggleState,
+  toScopedId: (id: string) => string,
+) => {
+  // In first-level mode the root opens before its descendants close. That first write can change the space left.
+  const root = nodes[0];
+  if (state === "first" && root?.isRoot) {
+    const id = toScopedId(root.id);
+    if (!isTreeOpened(id, root.openedByDefault)) {
+      setTreeOpened(id, true, root.openedByDefault);
+    }
+  }
+
+  let collapsed: Set<string> | undefined;
+  let expanded: Set<string> | undefined;
+
+  applySubtreeToggleState(nodes, state, {
+    toScopedId,
+    isOpened: (id, openedByDefault) =>
+      openedByDefault ? !(collapsed ?? collapsedTrees.peek()).has(id) : (expanded ?? expandedTrees.peek()).has(id),
+    setOpened: (id, shouldOpen, openedByDefault) => {
+      const overrides = openedByDefault
+        ? (collapsed ??= new Set(collapsedTrees.peek()))
+        : (expanded ??= new Set(expandedTrees.peek()));
+
+      if (shouldOpen === openedByDefault) {
+        overrides.delete(id);
+      } else {
+        overrides.add(id);
+      }
+    },
+  });
+
+  // Try the growing set before any removals free space. If it fails, preserve the original order of partial saves.
+  const growing = state === "all" ? expanded : collapsed;
+  if (growing) {
+    if (!saveTreeIds(state === "all" ? "expandedTrees" : "collapsedTrees", growing)) {
+      applySubtreeToggleState(nodes, state, { toScopedId, isOpened: isTreeOpened, setOpened: setTreeOpened });
+      return;
+    }
+    savedSubtreeSets.add(growing);
+  }
+
+  batch(() => {
+    if (collapsed) {
+      collapsedTrees.value = collapsed;
+    }
+    if (expanded) {
+      expandedTrees.value = expanded;
+    }
+  });
 };
 
 let latestTreeRequest = 0;

@@ -966,7 +966,6 @@ export class AllureReport {
   restoreState = async (dumps: string[]): Promise<void> => {
     const inputs = dumps.map((path) => ({ artifactPath: path, path }));
     return this.#queueDumpOperation("restore", async () => {
-      this.#store.resetIngestOrder();
       await this.#restoreStateDumps(inputs);
       this.#store.updateHistoryFlags();
     });
