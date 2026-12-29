@@ -53,12 +53,22 @@ const createResizeScript = (token: string) => `
     }
     return Math.min(bottom, document.documentElement.clientHeight);
   };
+  // content that gets shorter together with the iframe follows the viewport height, such as 50vh, and would shrink
+  // on every resize, so the iframe goes back to the height it had before and stays at least that tall
+  let previous;
+  let floor = 0;
   const measure = () => {
     const body = document.body;
     const root = document.documentElement;
-    const overflow = root.scrollHeight > root.clientHeight ? root.scrollHeight : lowestBottom();
+    const viewport = root.clientHeight;
+    const overflow = root.scrollHeight > viewport ? root.scrollHeight : lowestBottom();
     const heights = [body?.scrollHeight ?? 0, body?.offsetHeight ?? 0, root.offsetHeight, overflow];
-    return Math.min(Math.ceil(Math.max(...heights)), ${HTML_PREVIEW_MAX_HEIGHT});
+    const height = Math.ceil(Math.max(...heights));
+    if (previous && viewport < previous.viewport && height < previous.height) {
+      floor = previous.viewport;
+    }
+    previous = { viewport, height };
+    return Math.min(Math.max(height, floor), ${HTML_PREVIEW_MAX_HEIGHT});
   };
   const send = () => {
     scheduled = false;
