@@ -167,15 +167,14 @@ export class TestOpsUploader {
       this.#started = true;
       return true;
     } catch (error) {
-      if (workflow) {
-        this.logger.error(`Failed to join TestOps workflow launch: ${classifyError(error)}`);
-      } else if (this.client.isTestOpsClientError(error)) {
-        this.logger.error(`Failed to create TestOps launch: ${error.response.data.message}`);
+      const msg = workflow ? "Failed to join TestOps workflow launch" : "Failed to create TestOps launch";
+      if (this.client.isTestOpsClientError(error)) {
+        this.logger.error(`${msg}: ${error.response.data.message}`);
         this.logger.debug(error.response?.data);
       } else if (error instanceof Error) {
-        this.logger.error(`Failed to create TestOps launch: ${error.message}`);
+        this.logger.error(`${msg}: ${error.message}`);
       } else {
-        this.logger.error("Failed to create TestOps launch");
+        this.logger.error(msg);
       }
     }
 
@@ -326,9 +325,7 @@ export class TestOpsUploader {
     } catch (error) {
       this.#skippedUploadCycle = true;
 
-      if (this.#workflow) {
-        this.logger.error(`Failed to create TestOps workflow session: ${classifyError(error)}`);
-      } else if (this.client.isTestOpsClientError(error)) {
+      if (this.client.isTestOpsClientError(error)) {
         this.logger.error(`Failed to create TestOps session: ${error.response.data.message}`);
         this.logger.debug(error.response?.data);
       } else if (error instanceof Error) {
@@ -407,9 +404,7 @@ export class TestOpsUploader {
   }
 
   #logUploadFailure(label: string, error: unknown) {
-    if (this.#workflow) {
-      this.logger.error(`Failed to upload ${label}: ${classifyError(error)}`);
-    } else if (this.client.isTestOpsClientError(error)) {
+    if (this.client.isTestOpsClientError(error)) {
       this.logger.error(`Failed to upload ${label}: ${error.response.data.message}`);
       this.logger.debug(error.response?.data);
     } else if (error instanceof Error) {

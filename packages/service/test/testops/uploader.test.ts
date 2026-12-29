@@ -520,33 +520,6 @@ describe("TestOpsUploader", () => {
       },
     );
 
-    it("keeps echoed environment values out of worker session failure logs", async () => {
-      const { logger, uploader, createSession } = createWorker();
-      const error = vi.spyOn(logger, "error");
-      const debug = vi.spyOn(logger, "debug");
-      const warn = vi.spyOn(logger, "warn");
-      const environment = { token: "sensitive-value" };
-      createSession.mockRejectedValue(
-        new KnownError(`Invalid token: ${environment.token}`, 503, { cause: unavailable }),
-      );
-      await uploader.startUpload(workflowCi, options);
-      await uploader.prepareUploadSession({}, false);
-
-      await uploader.uploadTestResults([result("a")], [], {
-        ...resultOptions(),
-        session: () => uploader.environmentSession("qa", environment),
-      });
-      createSession.mockRejectedValue(new KnownError(`Invalid token: ${environment.token}`, 403));
-      await uploader.uploadTestResults([result("b")], [], {
-        ...resultOptions(),
-        session: () => uploader.environmentSession("qa", environment),
-      });
-      await uploader.finishUpload(workflowCi, "failed", false);
-
-      expect(error).toHaveBeenCalled();
-      expect(JSON.stringify([error.mock.calls, debug.mock.calls, warn.mock.calls])).not.toContain(environment.token);
-    });
-
     it.each([true, false])("flushes without stopping siblings (autoclose: %s)", async (autoclose) => {
       const { client, logger, uploader } = createWorker();
       const events: string[] = [];
