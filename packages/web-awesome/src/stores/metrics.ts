@@ -19,6 +19,10 @@ export type MetricsWidgetData = {
 };
 
 export type MetricRow = MetricSample & {
+  samples: MetricSample[];
+  sourceCount?: number;
+  mixedUnits: boolean;
+  mixedDirections: boolean;
   count: number;
   total: number;
   min: number;
@@ -68,48 +72,65 @@ export const metricsStore = signal<StoreSignalState<MetricsWidgetData>>({
 
 const sortedHistory = (history: MetricsHistoryPoint[]) => [...history].sort((a, b) => a.timestamp - b.timestamp);
 
-const latestPreviousValue = (history: MetricsHistoryPoint[], key: string): number | undefined => {
-  for (let i = history.length - 1; i >= 0; i--) {
-    const value = history[i]?.metrics[key];
+export const metricSource = (source: unknown) => (typeof source === "string" && source.trim() ? source : undefined);
 
-    if (Number.isFinite(value)) {
-      return value;
-    }
-  }
-
-  return undefined;
-};
+const historyForKey = (history: MetricsHistoryPoint[], key: string) =>
+  history.filter(({ metrics }) => Number.isFinite(metrics[key]));
 
 export const metricRows = (data: MetricsWidgetData): MetricRow[] => {
   const history = sortedHistory(data.history);
   const byKey = new Map<string, MetricSample[]>();
 
   data.current.forEach((metric) => {
-    byKey.set(metric.key, [...(byKey.get(metric.key) ?? []), metric]);
+    const samples = byKey.get(metric.key);
+    if (samples) samples.push(metric);
+    else byKey.set(metric.key, [metric]);
   });
 
   return [...byKey.entries()]
     .map(([key, samples]) => {
       const metric = samples.at(-1)!;
-      const values = samples.map(({ value }) => value);
-      const total = values.reduce((acc, value) => acc + value, 0);
-      const value = total / values.length;
-      const trend = history
-        .map(({ metrics }) => metrics[key])
-        .filter((value): value is number => Number.isFinite(value));
-      const previousValue = latestPreviousValue(history, key);
-      const delta = previousValue !== undefined && Number.isFinite(previousValue) ? value - previousValue : undefined;
+      const sources = new Set<string>();
+      const units = new Set<string>();
+      const directions = new Set<MetricSample["better"]>();
+      let missingSource = false;
+      let total = 0;
+      let min = Infinity;
+      let max = -Infinity;
+      for (const sample of samples) {
+        const source = metricSource(sample.source);
+        if (source) sources.add(source);
+        else missingSource = true;
+        units.add(sample.unit || "");
+        if (sample.better) directions.add(sample.better);
+        total += sample.value;
+        min = Math.min(min, sample.value);
+        max = Math.max(max, sample.value);
+      }
+
+      const mixedUnits = units.size > 1;
+      const mixedDirections = directions.size > 1;
+      const value = total / samples.length;
+      const trend = mixedUnits ? [] : historyForKey(history, key).map(({ metrics }) => metrics[key]);
+      const previousValue = trend.at(-1);
+      if (!mixedUnits) trend.push(value);
 
       return {
         ...metric,
+        samples,
+        source: !missingSource && sources.size === 1 ? metric.source : undefined,
+        sourceCount: missingSource ? undefined : sources.size,
+        mixedUnits,
+        mixedDirections,
+        better: mixedDirections ? ("neutral" as const) : metric.better,
         value,
-        count: values.length,
+        count: samples.length,
         total,
-        min: Math.min(...values),
-        max: Math.max(...values),
+        min,
+        max,
         previousValue,
-        delta,
-        trend: [...trend, value],
+        delta: previousValue === undefined ? undefined : value - previousValue,
+        trend,
       };
     })
     .sort((a, b) => a.key.localeCompare(b.key));
@@ -125,33 +146,23 @@ export const metricSummaryRows = (rows: MetricRow[]): MetricSummaryRow[] => {
     better: row.better,
     source: row.source,
     count: row.count,
-    totalMs: row.total,
-    avgMs: row.value,
-    minMs: row.min,
-    maxMs: row.max,
+    totalMs: row.mixedUnits ? undefined : row.total,
+    avgMs: row.mixedUnits ? undefined : row.value,
+    minMs: row.mixedUnits ? undefined : row.min,
+    maxMs: row.mixedUnits ? undefined : row.max,
     delta: row.delta,
     trend: row.trend,
   }));
 };
 
 export const metricHistoryRows = (data: MetricsWidgetData, key: string): MetricHistoryRow[] => {
-  const rows = sortedHistory(data.history)
-    .map((point) => {
-      const value = point.metrics[key];
-
-      if (!Number.isFinite(value)) {
-        return undefined;
-      }
-
-      return {
-        uuid: point.uuid,
-        name: point.name,
-        timestamp: point.timestamp,
-        ...(point.url ? { url: point.url } : {}),
-        value,
-      };
-    })
-    .filter((row): row is Omit<MetricHistoryRow, "delta"> => !!row);
+  const rows = historyForKey(sortedHistory(data.history), key).map((point) => ({
+    uuid: point.uuid,
+    name: point.name,
+    timestamp: point.timestamp,
+    ...(point.url ? { url: point.url } : {}),
+    value: point.metrics[key],
+  }));
 
   return rows.map((row, index) => {
     const previousValue = rows[index - 1]?.value;

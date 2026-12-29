@@ -290,27 +290,34 @@ export default function MetricsTimeline({
                     const sample = interval.sample;
                     const metric = rows.get(sample.key)!;
                     const direction = deltaDirection(metric);
-                    const previous = metric?.previousValue;
+                    const previous = metric.previousValue;
                     const delta = metric.delta;
                     const deltaLabel =
                       typeof delta === "number" && Number.isFinite(delta)
                         ? `${metric.count > 1 ? `Δ ${t("metrics.table.avg")} ` : ""}${delta > 0 ? "+" : ""}${formatValue(delta, metric.unit)}`
                         : undefined;
                     const valueLabel = `${formatValue(sample.value, sample.unit)}${deltaLabel ? ` (${deltaLabel})` : ""}`;
+                    const meanDirection =
+                      metric.count > 1 && direction !== "neutral" ? ` (${t(`metrics.${direction}`)})` : "";
                     const text = [
                       title(sample.key),
                       sample.key,
-                      t(`metrics.${direction}`),
+                      metric.count === 1 ? t(`metrics.${direction}`) : "",
                       `${t("metrics.table.value")}: ${formatValue(sample.value, sample.unit)}`,
                       `${t("metrics.interval")}: ${formatValue(sample.start - model.start, "ms")} – ${formatValue(sample.stop - model.start, "ms")}`,
-                      `${t("metrics.table.avg")}: ${formatValue(metric!.value, metric?.unit)}`,
-                      `${t("metrics.table.count")}: ${metric?.count}`,
-                      previous === undefined
-                        ? t("metrics.noHistory")
-                        : `${t("metrics.previousValue")}: ${formatValue(previous, metric?.unit)}`,
-                      metric?.delta === undefined
+                      metric.mixedUnits
+                        ? t("metrics.mixedUnits")
+                        : `${t("metrics.table.avg")}: ${formatValue(metric.value, metric.unit)}`,
+                      metric.mixedDirections && !metric.mixedUnits ? t("metrics.mixedDirections") : "",
+                      `${t("metrics.table.count")}: ${metric.count}`,
+                      metric.mixedUnits
                         ? ""
-                        : `${t("metrics.table.delta")}: ${formatValue(metric.delta, metric.unit)}`,
+                        : previous === undefined
+                          ? t("metrics.noHistory")
+                          : `${t("metrics.previousValue")}: ${formatValue(previous, metric.unit)}`,
+                      delta === undefined
+                        ? ""
+                        : `Δ ${t("metrics.table.avg")}: ${formatValue(delta, metric.unit)}${meanDirection}`,
                     ]
                       .filter(Boolean)
                       .join("\n");

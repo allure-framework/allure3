@@ -93,6 +93,19 @@ for (const singleFile of [false, true]) {
     await page.goto(`${report.url}/#metrics`);
     await expect(page.getByTestId("metrics-view")).toBeVisible();
     expect(requests.some((url) => url.includes("chart-metrics-timeline"))).toBe(false);
+    const run = page.getByRole("button", { name: "Run", exact: true }).first();
+    await run.focus();
+    await page.keyboard.press("Enter");
+    await expect(run).toBeFocused();
+    await expect(run).toHaveAttribute("aria-expanded", "true");
+    const details = page.getByRole("region", { name: "Metric history Run" });
+    await expect(details.getByRole("link", { name: "Prior" }).first()).toHaveAttribute(
+      "href",
+      "https://example.com/prior",
+    );
+    await page.keyboard.press("Space");
+    await expect(run).toHaveAttribute("aria-expanded", "false");
+    await expect(run).toBeFocused();
     if (singleFile) {
       const html = await readFile(join(report.reportDir, "index.html"), "utf8");
       expect(html).toContain("chart-metrics-timeline");
