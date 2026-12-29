@@ -44,10 +44,20 @@ const createResizeScript = (token: string) => `
   const type = ${JSON.stringify(HTML_PREVIEW_RESIZE_MESSAGE_TYPE)};
   const token = ${JSON.stringify(token)};
   let scheduled = false;
+  // the root's scrollHeight is never less than the iframe height, so it counts only when the content overflows;
+  // otherwise the lowest box covers positioned content, which adds nothing to the offset heights
+  const lowestBottom = () => {
+    let bottom = 0;
+    for (const element of document.body?.querySelectorAll("*") ?? []) {
+      bottom = Math.max(bottom, element.getBoundingClientRect().bottom + window.scrollY);
+    }
+    return Math.min(bottom, document.documentElement.clientHeight);
+  };
   const measure = () => {
     const body = document.body;
     const root = document.documentElement;
-    const heights = [body?.scrollHeight ?? 0, body?.offsetHeight ?? 0, root.scrollHeight, root.offsetHeight];
+    const overflow = root.scrollHeight > root.clientHeight ? root.scrollHeight : lowestBottom();
+    const heights = [body?.scrollHeight ?? 0, body?.offsetHeight ?? 0, root.offsetHeight, overflow];
     return Math.min(Math.ceil(Math.max(...heights)), ${HTML_PREVIEW_MAX_HEIGHT});
   };
   const send = () => {

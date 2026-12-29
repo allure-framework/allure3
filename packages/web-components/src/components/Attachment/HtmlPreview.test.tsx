@@ -48,6 +48,57 @@ describe("createHtmlPreviewDocument", () => {
   });
 });
 
+describe("html preview resize script", () => {
+  const DEFAULT_IFRAME_HEIGHT = 150;
+
+  const reportedHeight = ({ flow, scroll, lowest }: { flow: number; scroll: number; lowest: number }) => {
+    const srcDoc = createHtmlPreviewDocument("<p>x</p>", "token", false);
+    const script = [...new DOMParser().parseFromString(srcDoc, "text/html").querySelectorAll("script")].at(-1)!;
+    const box = { scrollHeight: flow, offsetHeight: flow };
+    const fakeDocument = {
+      body: { ...box, querySelectorAll: () => [{ getBoundingClientRect: () => ({ bottom: lowest }) }] },
+      documentElement: { offsetHeight: flow, scrollHeight: scroll, clientHeight: DEFAULT_IFRAME_HEIGHT },
+      addEventListener: () => {},
+    };
+    const heights: number[] = [];
+    // oxlint-disable-next-line typescript/no-implied-eval
+    const run = new Function(
+      "document",
+      "window",
+      "parent",
+      "requestAnimationFrame",
+      "setTimeout",
+      script.textContent!,
+    );
+
+    run(
+      fakeDocument,
+      { addEventListener: () => {}, scrollY: 0 },
+      { postMessage: (message: { height: number }) => heights.push(message.height) },
+      (callback: () => void) => callback(),
+      (callback: () => void) => callback(),
+    );
+
+    return heights.at(-1);
+  };
+
+  it("reports the height of content shorter than the iframe", () => {
+    expect(reportedHeight({ flow: 50, scroll: DEFAULT_IFRAME_HEIGHT, lowest: 34 })).toBe(50);
+  });
+
+  it("keeps room for positioned content that takes no space in the flow", () => {
+    expect(reportedHeight({ flow: 8, scroll: DEFAULT_IFRAME_HEIGHT, lowest: 62 })).toBe(62);
+  });
+
+  it("ignores boxes that are clipped below the iframe", () => {
+    expect(reportedHeight({ flow: 50, scroll: DEFAULT_IFRAME_HEIGHT, lowest: 900 })).toBe(DEFAULT_IFRAME_HEIGHT);
+  });
+
+  it("reports the scroll height of overflowing content", () => {
+    expect(reportedHeight({ flow: 50, scroll: 1036, lowest: 1036 })).toBe(1036);
+  });
+});
+
 describe("HtmlPreview", () => {
   it("runs scripts in an opaque origin sandbox", async () => {
     render(<HtmlPreview attachment={{ text: "<html><body><script>1</script></body></html>" }} />);
