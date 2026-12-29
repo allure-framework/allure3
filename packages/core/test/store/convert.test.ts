@@ -1,4 +1,5 @@
 import { md5Utf8 } from "@allurereport/core-api";
+import { md5 } from "@allurereport/plugin-api";
 import { attachment, epic, feature, issue, label, step, story } from "allure-js-commons";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -38,6 +39,7 @@ describe("testResultRawToState", () => {
     emptyStateData = {
       testCases: new Map(),
       attachments: new Map(),
+      readerAttachmentId: md5,
       visitAttachmentLink: () => {},
     };
   });

@@ -74,15 +74,26 @@ const isolateFixtures = (dump: AllureStoreDump, existing: ReadonlyMap<string, Te
   };
 };
 
+export type AttachmentRestoreState = {
+  attachments: ReadonlyMap<string, AttachmentLink>;
+  restoredIds: ReadonlySet<string>;
+  testAttachments: AttachmentIndex;
+  fixtureAttachments: AttachmentIndex;
+  fixtures: ReadonlyMap<string, TestFixtureResult>;
+};
+
 export const isolateDumpAttachments = (
   input: AllureStoreDump,
   files: Record<string, ResultFile>,
-  existing: ReadonlyMap<string, AttachmentLink>,
-  tests: AttachmentIndex,
-  fixtures: AttachmentIndex,
-  existingFixtures: ReadonlyMap<string, TestFixtureResult>,
+  { attachments: existing, restoredIds, testAttachments, fixtureAttachments, fixtures }: AttachmentRestoreState,
 ) => {
-  const dump = isolateFixtures(input, existingFixtures);
+  const dump = isolateFixtures(input, fixtures);
+  // Only a local unused file can still be waiting for its link. Dumps omit unused bodies.
+  const isReserved = (id: string) => {
+    const link = existing.get(id);
+    return !!link && (link.used || !restoredIds.has(id));
+  };
+
   // Older writers could give several owners one ZIP entry. Assign a separate store ID
   // to each owner on first read, before an update can overwrite another owner's file.
   const sourceByTarget = new Map<string, string>();
@@ -91,7 +102,7 @@ export const isolateDumpAttachments = (
     sourceByTarget.set(id, id);
   }
   for (const [id, link] of Object.entries(dump.attachments)) {
-    if (link.used === false && existing.get(id)?.used) {
+    if (link.used === false && isReserved(id)) {
       rewritten.add(id);
     }
   }
@@ -120,7 +131,7 @@ export const isolateDumpAttachments = (
         // A repacked dump may use a different ID for the same owner's file.
         const known = link.originalFileName ? sources?.get(link.originalFileName) : undefined;
         let next = known ?? id;
-        if (sourceByTarget.has(next) || (existing.get(next)?.used && !owned?.has(next))) {
+        if (sourceByTarget.has(next) || (isReserved(next) && !owned?.has(next))) {
           let attempt = 0;
           do {
             next = md5(JSON.stringify([id, owner, attempt++]));
@@ -154,8 +165,8 @@ export const isolateDumpAttachments = (
     return { owners, links };
   };
 
-  const results = remapOwners(dump.testResults, dump.indexAttachmentByTestResult, tests);
-  const fixtureResults = remapOwners(dump.fixtures, dump.indexAttachmentByFixture, fixtures);
+  const results = remapOwners(dump.testResults, dump.indexAttachmentByTestResult, testAttachments);
+  const fixtureResults = remapOwners(dump.fixtures, dump.indexAttachmentByFixture, fixtureAttachments);
   const indexed = {
     ...dump,
     indexAttachmentByTestResult: results.links,
