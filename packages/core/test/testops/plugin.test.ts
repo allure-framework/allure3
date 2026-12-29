@@ -177,6 +177,62 @@ describe("testops plugin", () => {
     const options = { ...uploadOptions, projectId: "42", shareLaunchPerPipeline: true };
     const closedLaunch = { id: 987, projectId: 42, closed: true };
 
+    describe("read-only summary", () => {
+      beforeEach(() => {
+        plugin = new TestOpsPlugin(options, { upload: false });
+        AllureStoreMock.prototype.allNewTestResults.mockResolvedValue([]);
+      });
+
+      it("links local results to the worker binding without starting an upload", async () => {
+        vi.stubEnv("ALLURE_JOB_UID", "custom");
+        AllureStoreMock.prototype.allTestResults.mockResolvedValue(fixtures.testResults);
+
+        await plugin.start(context, store);
+        await plugin.update(context, store);
+        await plugin.done(context, store);
+        const summary = await plugin.info(context, store);
+
+        expect(client.getJobRunByUid).toHaveBeenCalledExactlyOnceWith({ jobUid: "custom", jobRunUid: "0007" });
+        expect(client.launchUrlFor).toHaveBeenCalledWith(workerBinding.launchId);
+        expect(client.registerJobRun).not.toHaveBeenCalled();
+        expect(client.createSession).not.toHaveBeenCalled();
+        expect(summary).toMatchObject({ name: options.launchName, remoteHref: fixtures.launchUrl });
+      });
+
+      it("uses an explicit launch without starting a standalone upload", async () => {
+        vi.stubEnv("ALLURE_LAUNCH_ID", "567");
+
+        await plugin.start(context, store);
+
+        expect(client.launchUrlFor).toHaveBeenCalledWith(567);
+        expect(client.registerJobRun).not.toHaveBeenCalled();
+      });
+
+      it.each(["missing", "invalid", "error", "no identity", "explicit job run"])(
+        "warns and omits the summary for an unresolved launch: %s",
+        async (reason) => {
+          if (reason === "missing") client.getJobRunByUid.mockResolvedValueOnce(undefined);
+          if (reason === "invalid") client.getJobRunByUid.mockResolvedValueOnce({ ...workerBinding, projectId: 43 });
+          if (reason === "error") client.getJobRunByUid.mockRejectedValueOnce(new Error("unavailable"));
+          if (reason === "no identity") vi.mocked(detect).mockReturnValue({ ...ci, pipelineIdentity: undefined });
+          if (reason === "explicit job run") vi.stubEnv("ALLURE_JOB_RUN_ID", "123");
+          const warn = vi.spyOn(Logger.prototype, "warn");
+
+          try {
+            await plugin.start(context, store);
+            const summary = await plugin.info(context, store);
+
+            expect(warn).toHaveBeenCalledWith(expect.stringContaining("summary"));
+            expect(client.createLaunch).not.toHaveBeenCalled();
+            expect(client.registerJobRun).not.toHaveBeenCalled();
+            expect(summary).toBeUndefined();
+          } finally {
+            warn.mockRestore();
+          }
+        },
+      );
+    });
+
     const run = async (overrides: TestOpsPluginOptions = {}) => {
       plugin = new TestOpsPlugin({ ...options, ...overrides });
       await plugin.start(context, store);

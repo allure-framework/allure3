@@ -219,8 +219,8 @@ optional Git context. Joining does not change them.
   `ALLURE_JOB_RUN_UID` even for batch actions.
 
 `ALLURE_JOB_UID` overrides the pipeline scope and `ALLURE_JOB_RUN_UID` overrides the execution ID.
-Supply consistent, unique values; these overrides don't enable sharing. Local runs and runs without
-both reliable components (including blank or `_` IDs) fall back to a separate launch with a warning.
+Supply consistent, unique values; these overrides don't enable sharing. When uploading, `allure run`
+falls back to a separate launch with a warning if it runs locally or either ID is missing, blank or `_`.
 Once sharing is selected, failed admission does not create a replacement launch.
 
 Each worker uploads its own results and failed quality gates, not a workflow-wide gate evaluation.
@@ -232,8 +232,20 @@ seven days), which can mark the run cancelled. Verify concurrent registration on
 
 By default a worker can reopen a closed launch after verifying the project, job, run and launch.
 Reopening cannot reset a terminal run. Set `reopenClosedLaunch: false` to respect manual closure.
-For report-only restoration with `allure generate --dump 'shard-*.zip'`, set `testops: { enabled: false }`
-on that invocation to avoid uploading the restored results again.
+
+#### Generate a report without uploading results again
+
+With `shareLaunchPerPipeline: true`, keep TestOps enabled in the report job. Both `allure generate`
+and `allure gitlab` use the same pipeline identity as the workers to find the existing launch. They
+build the TestOps summary from local results and link it to that launch. Neither command uploads
+results or changes anything in TestOps. This also applies to `allure generate --dump 'shard-*.zip'`.
+
+An explicit `launchId` or `ALLURE_LAUNCH_ID` supplies the link directly. A positive `ALLURE_JOB_RUN_ID`
+takes precedence but cannot be resolved by this read-only lookup. If the launch cannot be resolved,
+Allure warns and continues generating the report without the TestOps summary.
+
+With sharing omitted or set to `false`, both commands can upload results, including those restored
+from dumps. Set `testops: { enabled: false }` on the report job to skip TestOps entirely.
 
 #### TestOps options
 
@@ -249,7 +261,7 @@ Explicit configuration takes precedence over the environment variables in the ta
 | `launchTags` | Array of tag names for a new launch. Defaults to an empty array. | `ALLURE_LAUNCH_TAGS` (comma-separated) |
 | `launchId` | Positive integer ID of an existing launch to use when running outside a TestOps job run. | `ALLURE_LAUNCH_ID` |
 | `filter` | Select test results with a boolean CEL expression or a JavaScript predicate. Defaults to all results. | |
-| `shareLaunchPerPipeline` | Join one launch per identified CI execution. Defaults to `false`. | |
+| `shareLaunchPerPipeline` | Share one launch per CI execution with `allure run`. `allure generate` and `allure gitlab` link to it without uploading. Defaults to `false`. | |
 | `autocloseLaunch` | Close after successful standalone uploads; only a creation hint for shared launches. Defaults to `true`. | |
 | `reopenClosedLaunch` | Reopen a closed launch to continue uploading. Defaults to `true` for shared workers, otherwise `false`. | `ALLURE_REOPEN_CLOSED_LAUNCH` |
 | `gitFlow` | Collect Git metadata for history linking on CI. Defaults to `false`. | `ALLURE_GIT_FLOW` |

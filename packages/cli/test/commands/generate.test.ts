@@ -31,6 +31,18 @@ beforeEach(async () => {
 });
 
 describe("generate command", () => {
+  it("disables TestOps uploads only for shared pipelines", async () => {
+    vi.mocked(readConfig).mockResolvedValue({ open: false } as Awaited<ReturnType<typeof readConfig>>);
+    vi.mocked(generate).mockResolvedValue(undefined);
+
+    await run(GenerateCommand, ["generate"]);
+
+    const policy = vi.mocked(readConfig).mock.calls[0][2]?.testOpsUpload;
+    expect(policy?.({})).toBe(true);
+    expect(policy?.({ shareLaunchPerPipeline: false })).toBe(true);
+    expect(policy?.({ shareLaunchPerPipeline: true })).toBe(false);
+  });
+
   it("should call generate with correct parameters when results directory is provided", async () => {
     (readConfig as Mock).mockResolvedValue({ output: "allure-report", open: false });
     (generate as Mock).mockResolvedValue(undefined);
@@ -69,6 +81,7 @@ describe("generate command", () => {
     await run(GenerateCommand, ["generate", "--known-issues", "known.json", "baz"]);
 
     expect(readConfig).toHaveBeenCalledWith(expect.any(String), undefined, {
+      testOpsUpload: expect.any(Function),
       name: undefined,
       output: undefined,
       open: undefined,
@@ -127,6 +140,7 @@ describe("generate command", () => {
 
     expect(readConfig).toHaveBeenCalledTimes(1);
     expect(readConfig).toHaveBeenCalledWith(expect.any(String), undefined, {
+      testOpsUpload: expect.any(Function),
       name: "bar",
       output: "foo",
       open: undefined,
@@ -155,6 +169,7 @@ describe("generate command", () => {
 
     expect(readConfig).toHaveBeenCalledTimes(1);
     expect(readConfig).toHaveBeenCalledWith(expect.any(String), undefined, {
+      testOpsUpload: expect.any(Function),
       name: undefined,
       output: undefined,
       open: undefined,
@@ -181,6 +196,7 @@ describe("generate command", () => {
     await run(GenerateCommand, ["generate", "--config", "bar.js", "baz"]);
 
     expect(readConfig).toHaveBeenCalledWith(expect.any(String), "bar.js", {
+      testOpsUpload: expect.any(Function),
       name: undefined,
       output: undefined,
       open: undefined,
@@ -229,6 +245,7 @@ describe("generate command", () => {
     await run(GenerateCommand, ["generate", "--open", "bar"]);
 
     expect(readConfig).toHaveBeenCalledWith(expect.any(String), undefined, {
+      testOpsUpload: expect.any(Function),
       name: undefined,
       output: undefined,
       open: true,
@@ -300,6 +317,7 @@ describe("generate command", () => {
     await run(GenerateCommand, ["generate", "--open", "--port", "10201", "bar"]);
 
     expect(readConfig).toHaveBeenCalledWith(expect.any(String), undefined, {
+      testOpsUpload: expect.any(Function),
       name: undefined,
       output: undefined,
       open: true,
@@ -355,6 +373,7 @@ describe("generate command", () => {
     await run(GenerateCommand, ["generate", "--hide-labels", "baz", "--hide-labels", "qux", "qut"]);
 
     expect(readConfig).toHaveBeenCalledWith(expect.any(String), undefined, {
+      testOpsUpload: expect.any(Function),
       name: undefined,
       output: undefined,
       open: undefined,

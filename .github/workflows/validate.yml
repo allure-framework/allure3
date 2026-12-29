@@ -319,6 +319,9 @@ jobs:
           ALLURE_QUALITY_GATE: "1"
           ALLURE_REQUIRE_NEW_TESTS: ${{ github.event_name == 'pull_request' && env.TRUSTED_RUN == 'true' && contains(github.event.pull_request.labels.*.name, 'pr:new feature') && '1' || '' }}
           ALLURE_SERVICE_ACCESS_TOKEN: ${{ env.TRUSTED_RUN == 'true' && secrets.ALLURE_SERVICE_ACCESS_TOKEN || '' }}
+          ALLURE_TOKEN: ${{ secrets.ALLURE_TOKEN }}
+          ALLURE_PROJECT_ID: ${{ secrets.ALLURE_PROJECT_ID }}
+          ALLURE_ENDPOINT: ${{ secrets.ALLURE_ENDPOINT }}
         run: |
           if ! compgen -G 'dumps/*.zip' > /dev/null; then
             echo "::error::No Allure dump ZIPs were downloaded"

@@ -113,6 +113,7 @@ export class GenerateCommand extends Command {
     const hideLabels = this.hideLabels?.length ? this.hideLabels : undefined;
     const config = await readConfig(cwd, this.config, {
       name: this.reportName,
+      testOpsUpload: ({ shareLaunchPerPipeline }) => shareLaunchPerPipeline !== true,
       output: this.output,
       open: this.open,
       port: this.port,

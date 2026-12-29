@@ -162,6 +162,15 @@ describe("gitlab command", () => {
     expect(generate).toHaveBeenCalledWith(expect.objectContaining({ config }));
   });
 
+  it("disables TestOps uploads only for shared pipelines", async () => {
+    await runCommand(["./results"], new PassThrough(), new PassThrough());
+
+    const policy = vi.mocked(readConfig).mock.calls[0][2]?.testOpsUpload;
+    expect(policy?.({})).toBe(true);
+    expect(policy?.({ shareLaunchPerPipeline: false })).toBe(true);
+    expect(policy?.({ shareLaunchPerPipeline: true })).toBe(false);
+  });
+
   it("includes the default output folder in historyBaseUrl, then restores, generates and posts in order", async () => {
     const stdout = new PassThrough();
     const stderr = new PassThrough();
@@ -175,6 +184,7 @@ describe("gitlab command", () => {
       output: "allure-report",
       historyPath: "history.jsonl",
       historyLimit: 100,
+      testOpsUpload: expect.any(Function),
       historyBaseUrl: "https://group.gitlab.io/-/project/-/jobs/123/artifacts/allure-report",
     });
     expect(restoreGitlabHistory).toHaveBeenCalledWith({ token: "token-from-cli", historyPath: "history.jsonl" });
@@ -264,6 +274,7 @@ describe("gitlab command", () => {
       output: "reports/cli-report",
       historyPath: "cli-history.jsonl",
       historyLimit: 7,
+      testOpsUpload: expect.any(Function),
       historyBaseUrl: "https://reports.example.test/runs/7",
     });
     expect(restoreGitlabHistory).toHaveBeenCalledWith(expect.objectContaining({ historyPath: "cli-history.jsonl" }));

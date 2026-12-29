@@ -45,6 +45,7 @@ export class TestOpsPlugin implements Plugin {
   #logger = new Logger("TestOpsPlugin");
   #ci!: CiDescriptor;
   #uploader?: TestOpsUploader;
+  #launchUrl?: string;
   #launchName: string = "";
   #autocloseLaunch = false;
 
@@ -260,8 +261,36 @@ export class TestOpsPlugin implements Plugin {
     return filteredTrs;
   }
 
+  async #resolveLaunchUrl(client: TestOpsClient, ci?: CiDescriptor, launchId?: number) {
+    if (launchId !== undefined) {
+      return client.launchUrlFor(launchId);
+    }
+
+    if (ci) {
+      try {
+        const { jobUid, jobRunUid } = ci;
+        const binding = await client.getJobRunByUid({ jobUid, jobRunUid });
+        if (
+          binding &&
+          binding.projectId === Number(client.projectId) &&
+          [binding.projectId, binding.jobId, binding.jobRunId, binding.launchId].every(
+            (id) => id !== undefined && Number.isSafeInteger(id) && id > 0,
+          )
+        ) {
+          return client.launchUrlFor(binding.launchId);
+        }
+      } catch {
+        // Lookup errors can include credentials or CI environment values.
+      }
+    }
+
+    this.#logger.warn("Could not resolve an existing TestOps launch. Skipping the TestOps summary.");
+    return undefined;
+  }
+
   async start(context: PluginContext, store: AllureStore) {
     this.#uploader = undefined;
+    this.#launchUrl = undefined;
     const { enabled } = this.constructorContext;
 
     applyAllureCiEnv();
@@ -316,25 +345,30 @@ export class TestOpsPlugin implements Plugin {
     }
 
     const worker = resolveWorkflowWorker(ci, this.options, jobRunId, launchId);
-    if (!worker && this.options.shareLaunchPerPipeline === true && jobRunId === undefined && launchId === undefined) {
-      this.#logger.warn(
-        "No reliable CI pipeline identity detected. Creating a separate TestOps launch for this invocation.",
-      );
-    }
-    this.#ci = worker?.ci ?? ci;
     const client = new TestOpsClient({
       baseUrl: endpoint,
       accessToken,
       projectId,
       uploadRateLimit,
     });
+    this.#launchName = launchName;
+    if (this.constructorContext.upload === false) {
+      this.#launchUrl = await this.#resolveLaunchUrl(client, worker?.ci, jobRunId === undefined ? launchId : undefined);
+      return;
+    }
+
+    if (!worker && this.options.shareLaunchPerPipeline === true && jobRunId === undefined && launchId === undefined) {
+      this.#logger.warn(
+        "No reliable CI pipeline identity detected. Creating a separate TestOps launch for this invocation.",
+      );
+    }
+    this.#ci = worker?.ci ?? ci;
     this.#uploader = new TestOpsUploader(
       client,
       this.#logger,
       worker?.reopenClosedLaunch ?? reopenClosedLaunch,
       this.options.limit,
     );
-    this.#launchName = launchName;
     this.#autocloseLaunch = autocloseLaunch;
     const gitFlow = new LaunchGitFlow({
       ci: this.#ci,
@@ -398,7 +432,7 @@ export class TestOpsPlugin implements Plugin {
   }
 
   async info(context: PluginContext, store: AllureStore) {
-    const launchUrl = this.#uploader?.launchUrl;
+    const launchUrl = this.#launchUrl ?? this.#uploader?.launchUrl;
     if (!launchUrl) {
       return undefined;
     }

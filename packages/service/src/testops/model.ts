@@ -211,7 +211,10 @@ export type TestOpsUploadOptions = {
   projectId: string;
   launchName: string;
   launchTags: string[];
-  /** Join one launch per identified CI pipeline run unless a target ID is supplied. Default: false. */
+  /**
+   * Share one launch per CI pipeline run unless a target ID is supplied. Default: false.
+   * When true, `allure generate` and `allure gitlab` link to the launch without uploading results.
+   */
   shareLaunchPerPipeline?: boolean;
   autocloseLaunch?: boolean;
   reopenClosedLaunch?: boolean;

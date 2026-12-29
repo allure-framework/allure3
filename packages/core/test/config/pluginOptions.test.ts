@@ -18,6 +18,20 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+it.each([
+  { testops: { shareLaunchPerPipeline: true } },
+  { plugins: { testops: { options: { shareLaunchPerPipeline: true } } } },
+])("applies the caller's upload policy only to TestOps", async (input) => {
+  const testOpsUpload = vi.fn(() => false);
+
+  const config = await resolveConfig(input, { testOpsUpload });
+
+  expect(testOpsUpload).toHaveBeenCalledExactlyOnceWith({ shareLaunchPerPipeline: true });
+  expect(config.plugins?.find(({ id }) => id === "testops")?.plugin).toMatchObject({
+    constructorContext: { upload: false },
+  });
+});
+
 describe("dump plugin selection", () => {
   it("runs configured TestOps by default and skips unsupported plugin options", async () => {
     const config = await resolveConfig(
