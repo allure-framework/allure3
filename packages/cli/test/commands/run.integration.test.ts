@@ -533,7 +533,7 @@ export default class BufferedPlugin {
     await writeFile(
       join(cwd, "allurerc.mjs"),
       `import { defineConfig } from "allure";
-      export default defineConfig({ name: "Project report", historyPath: "./history.jsonl" });`,
+      export default defineConfig({ historyPath: "./history.jsonl" });`,
     );
 
     const result = await runCommandWithExitCode(process.execPath, [cliPath, "generate", "allure-results"], {
@@ -548,7 +548,7 @@ export default class BufferedPlugin {
     const history = await readFile(join(cwd, "history.jsonl"), "utf8");
     const entries = history.trim().split("\n");
     expect(entries).toHaveLength(1);
-    expect(JSON.parse(entries[0])).toMatchObject({ name: "Project report" });
+    expect(Object.values(JSON.parse(entries[0]).testResults)).toMatchObject([{ status: "passed" }]);
   }, 20_000);
 
   it("runs the built generate command with a TypeScript config", async () => {
