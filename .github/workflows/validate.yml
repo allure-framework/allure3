@@ -80,7 +80,7 @@ jobs:
           ALLURE_TOKEN: ${{ secrets.ALLURE_TOKEN }}
           ALLURE_PROJECT_ID: ${{ secrets.ALLURE_PROJECT_ID }}
           ALLURE_ENDPOINT: ${{ secrets.ALLURE_ENDPOINT }}
-          ALLURE_LAUNCH_TAGS: "${{ env.TRUSTED_RUN == 'true' && secrets.ALLURE_LAUNCH_TAGS || '' }}, ${{ github.event_name }}"
+          ALLURE_LAUNCH_TAGS: "${{ secrets.ALLURE_LAUNCH_TAGS || '' }}, ${{ github.event_name }}"
         run: |
           export ENABLE_COVERAGE="${{ matrix.os == 'ubuntu-latest' && 'true' || 'false' }}"
           yarn allure run \
