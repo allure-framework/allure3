@@ -225,10 +225,6 @@ Once sharing is selected, failed admission does not create a replacement launch.
 
 Each worker uploads its own results and failed quality gates, not a workflow-wide gate evaluation.
 It flushes its uploads but never stops the shared job run, polls for completion or closes the launch.
-Unlike standalone completion, `autocloseLaunch: true` is only a creation hint. At the inspected
-TestOps revision (`dc2cfeaea9de`), automatic closure also requires a terminal run and completed
-processing. The launch may need external closure or remain open until the server timeout (default
-seven days), which can mark the run cancelled. Verify concurrent registration on your TestOps deployment.
 
 By default a worker can reopen a closed launch after verifying the project, job, run and launch.
 Reopening cannot reset a terminal run. Set `reopenClosedLaunch: false` to respect manual closure.
@@ -593,4 +589,3 @@ Guard optional fields explicitly, for example `has(data.message) && data.message
 
 Matching predicates read the supplied context directly, using their documented variables and CEL's
 registered built-in functions.
-
