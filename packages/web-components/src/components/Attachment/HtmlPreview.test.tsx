@@ -73,7 +73,7 @@ describe("html preview resize script", () => {
 
     run(
       fakeDocument,
-      { addEventListener: () => {}, scrollY: 0 },
+      { addEventListener: () => {}, scrollY: 0, innerHeight: DEFAULT_IFRAME_HEIGHT },
       { postMessage: (message: { height: number }) => heights.push(message.height) },
       (callback: () => void) => callback(),
       (callback: () => void) => callback(),

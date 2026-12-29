@@ -21,6 +21,12 @@ const cases = [
     height: 150,
     html: `<style>div{height:50px}@media (max-height:100px){div{height:150px}}</style><body style="margin:0"><div>row</div></body>`,
   },
+  {
+    // headless browsers hide scrollbars unless the page styles them
+    name: "short and wide",
+    height: 65,
+    html: `<style>::-webkit-scrollbar{width:15px;height:15px}</style><body style="margin:0"><div style="height:50px;width:3000px">row</div></body>`,
+  },
 ];
 
 const expandable = `<body style="margin:0"><button style="display:block;height:50px" onclick="more.hidden=!more.hidden">row</button><div id="more" style="height:250px" hidden>more</div></body>`;

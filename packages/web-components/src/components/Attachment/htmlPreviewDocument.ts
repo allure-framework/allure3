@@ -72,12 +72,13 @@ const createResizeScript = (token: string) => `
       floor = previous.viewport;
     }
     previous = { viewport, height };
-    return Math.min(Math.max(height, floor), ${HTML_PREVIEW_MAX_HEIGHT});
+    const horizontalScrollbar = window.innerHeight - viewport;
+    return Math.min(Math.max(height, floor) + horizontalScrollbar, ${HTML_PREVIEW_MAX_HEIGHT});
   };
   let changed = false;
   const send = () => {
     const height = measure();
-    if (changed || height <= document.documentElement.clientHeight) {
+    if (changed || height <= window.innerHeight) {
       parent.postMessage({ type, token, height }, "*");
     }
     scheduled = false;
