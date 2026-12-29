@@ -49,6 +49,7 @@ type Workflow = {
   key: Pick<CiDescriptor, "jobUid" | "jobRunUid">;
   jobId?: number;
   binding?: WorkflowBinding;
+  launchPinned?: boolean;
   recovery?: Promise<void> | "spent";
 };
 
@@ -208,10 +209,12 @@ export class TestOpsUploader {
     }
   }
 
-  #validateWorkflowBinding(response: ExternalRunStartResponse | undefined): WorkflowBinding {
+  #validateWorkflowBinding(
+    response: ExternalRunStartResponse | undefined,
+    expected = this.#workflow?.binding,
+  ): WorkflowBinding {
     const { projectId, jobId, jobRunId, launchId } = response ?? {};
     const workflow = this.#workflow;
-    const expected = workflow?.binding;
     if (
       !workflow ||
       !isPositiveId(projectId) ||
@@ -286,18 +289,38 @@ export class TestOpsUploader {
     }
   }
 
-  #validateWorkflowSession(session: TestOpsSession): number {
-    const id = session?.id;
-    if (!isPositiveId(id)) throw new Error("TestOps didn't return a valid session id");
-    this.#validateWorkflowBinding(session);
-    return id;
+  #validateWorkflowSession(session: TestOpsSession, allowLaunchChange = false): void {
+    if (!isPositiveId(session?.id)) throw new Error("TestOps didn't return a valid session id");
+    const binding = this.#workflow?.binding;
+    if (
+      !binding ||
+      session.projectId !== binding.projectId ||
+      session.jobId !== binding.jobId ||
+      session.jobRunId !== binding.jobRunId ||
+      !isPositiveId(session.launchId) ||
+      (!allowLaunchChange && session.launchId !== binding.launchId)
+    ) {
+      throw new Error("Invalid TestOps workflow binding");
+    }
   }
 
   async #createSession(environment: Record<string, unknown>) {
     const binding = this.#jobRunId === undefined ? { launchId: this.#requireLaunchId() } : { jobRunId: this.#jobRunId };
     const session = await this.#withWorkflowRecovery(() => this.client.createSession(binding, environment));
-    if (this.#workflow) {
-      this.#validateWorkflowSession(session);
+    const workflow = this.#workflow;
+    if (workflow) {
+      const firstSession = !workflow.launchPinned;
+      workflow.launchPinned = true;
+      this.#validateWorkflowSession(session, firstSession);
+
+      // Legacy TestOps can reassign the job run between concurrent starts.
+      if (session.launchId !== this.#launchId) {
+        const run = await this.client.getJobRunByUid(workflow.key);
+        workflow.binding = this.#validateWorkflowBinding(run, session);
+        this.#launchId = session.launchId;
+        this.#launchUrl = this.client.launchUrlFor(session.launchId);
+        this.logger.info(`TestOps job run moved to launch: ${this.#launchUrl}`);
+      }
     } else if (!Number.isFinite(session?.id)) {
       throw new Error("TestOps didn't return a valid session id");
     }
@@ -416,6 +439,7 @@ export class TestOpsUploader {
 
   async createLaunchCategories(items: LaunchCategoryBulkItem[]): Promise<LaunchCategoryBulkResult[]> {
     if (!items.length) return [];
+    if (this.#workflow) this.#workflow.launchPinned = true;
     const launchId = this.#requireLaunchId();
     const batches = chunk(items, CATEGORY_BATCH_SIZE);
     this.logger.verbose(
@@ -645,7 +669,10 @@ export class TestOpsUploader {
           if (trsToUpload.every(({ id }) => this.hasUploadedTestResult(id))) return;
 
           const session = await options.session();
-          const sessionId = this.#workflow ? this.#validateWorkflowSession(session) : session.id;
+          if (this.#workflow) {
+            this.#workflow.launchPinned = true;
+            this.#validateWorkflowSession(session);
+          }
           const pending = trsToUpload.filter(({ id }) => !this.hasUploadedTestResult(id));
           for (const batch of chunk(pending, CHUNK_SIZE)) {
             const projected = batch.map((tr) => ({
@@ -659,7 +686,7 @@ export class TestOpsUploader {
               const namedEnv = tr.environment && this.#namedEnvs.get(tr.environment);
               return namedEnv ? { ...tr, namedEnv: { id: namedEnv.id } } : tr;
             });
-            const ids = await this.client.postTestResultsChunk(sessionId, results);
+            const ids = await this.client.postTestResultsChunk(session.id, results);
             const acknowledged = [];
             for (const tr of projected) {
               const id = ids.get(tr.id);
@@ -815,6 +842,7 @@ export class TestOpsUploader {
               namedEnvId: namedEnv?.id,
             };
           });
+          if (this.#workflow) this.#workflow.launchPinned = true;
           return this.client.postQualityGateResults(this.#requireLaunchId(), gates, (percent) => {
             if (!completed && percent >= 100) {
               completed = true;

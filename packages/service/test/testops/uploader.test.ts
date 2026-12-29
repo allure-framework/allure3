@@ -487,11 +487,72 @@ describe("TestOpsUploader", () => {
       },
     );
 
-    it.each([{ projectId: 1 }, { jobId: 1 }, { jobRunId: 1 }, { launchId: 1 }, { id: 0 }, { id: 1.5 }])(
+    it("reuses the first session on a verified launch reassignment and uploads to the new launch", async () => {
+      const { client, uploader, createSession } = createWorker();
+      const moved = { ...binding, launchId: 321 };
+      const lookup = vi.spyOn(client, "getJobRunByUid").mockResolvedValue(moved);
+      const post = vi.spyOn(client, "postGlobalErrors").mockResolvedValue(undefined);
+      const session = { ...moved, id: 8 };
+      createSession.mockResolvedValue(session);
+      await uploader.startUpload(workflowCi, options);
+
+      const prepared = await uploader.prepareUploadSession({ os: "linux" }, true);
+      await uploader.uploadGlobalErrors([{ message: "error" }]);
+
+      expect(lookup).toHaveBeenCalledWith({ jobUid: workflowCi.jobUid, jobRunUid: workflowCi.jobRunUid });
+      expect(createSession).toHaveBeenCalledOnce();
+      expect(prepared).toEqual({ ready: true, session });
+      expect(uploader.launchId).toBe(moved.launchId);
+      expect(uploader.launchUrl).toBe(client.launchUrlFor(moved.launchId));
+      expect(post).toHaveBeenCalledWith(moved.launchId, binding.jobRunId, expect.any(Array), expect.any(Function));
+    });
+
+    it("rejects a second launch change during first-session recovery", async () => {
+      const { client, uploader, createSession } = createWorker();
+      const moved = { ...binding, launchId: 321 };
+      const lookup = vi.spyOn(client, "getJobRunByUid").mockResolvedValue({ ...binding, launchId: 654 });
+      createSession.mockResolvedValue({ ...moved, id: 8 });
+      await uploader.startUpload(workflowCi, options);
+
+      await expect(uploader.environmentSession("qa", {})).rejects.toThrow("Invalid TestOps workflow binding");
+
+      expect(lookup).toHaveBeenCalledOnce();
+      expect(uploader.launchId).toBe(binding.launchId);
+    });
+
+    it("pins the launch after the first environment session", async () => {
+      const { client, uploader, createSession } = createWorker();
+      const moved = { ...binding, launchId: 321 };
+      const lookup = vi.spyOn(client, "getJobRunByUid").mockResolvedValue(moved);
+      await uploader.startUpload(workflowCi, options);
+      await uploader.environmentSession("prod", {});
+      createSession.mockResolvedValue({ ...moved, id: 9 });
+
+      await expect(uploader.environmentSession("qa", {})).rejects.toThrow("Invalid TestOps workflow binding");
+
+      expect(lookup).not.toHaveBeenCalled();
+    });
+
+    it("pins the launch when categories are written before the first environment session", async () => {
+      const { client, uploader, createSession } = createWorker();
+      const moved = { ...binding, launchId: 321 };
+      vi.spyOn(client, "createLaunchCategoriesBulk").mockResolvedValue([]);
+      const lookup = vi.spyOn(client, "getJobRunByUid").mockResolvedValue(moved);
+      createSession.mockResolvedValue({ ...moved, id: 8 });
+      await uploader.startUpload(workflowCi, options);
+      await uploader.createLaunchCategories([{ externalId: "a", name: "A" }]);
+
+      await expect(uploader.environmentSession("qa", {})).rejects.toThrow("Invalid TestOps workflow binding");
+
+      expect(lookup).not.toHaveBeenCalled();
+    });
+
+    it.each([{ projectId: 1 }, { jobId: 1 }, { jobRunId: 1 }, { launchId: 0 }, { id: 0 }, { id: 1.5 }])(
       "rejects a foreign session: %j",
       async (override) => {
-        const { uploader, createSession } = createWorker();
-        const foreign = { ...binding, id: 8, ...override };
+        const { client, uploader, createSession } = createWorker();
+        const lookup = vi.spyOn(client, "getJobRunByUid").mockResolvedValue(binding);
+        const foreign = { ...binding, launchId: 321, id: 8, ...override };
         createSession.mockResolvedValueOnce(foreign).mockResolvedValueOnce(foreign);
         await uploader.startUpload(workflowCi, options);
 
@@ -500,6 +561,7 @@ describe("TestOpsUploader", () => {
 
         expect(prepared.ready).toBe(false);
         await expect(environmentSession).rejects.toThrow();
+        expect(lookup).not.toHaveBeenCalled();
         await expect(uploader.environmentSession("qa", {})).resolves.toEqual({ ...binding, id: 8 });
       },
     );
