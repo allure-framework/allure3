@@ -337,7 +337,7 @@ test("finishes the pending update before refreshing the same report again", asyn
 
 test("reloads a previous viewer that ignores the changed report id", async ({ page }) => {
   server = await serve({ port, servePath });
-  await page.goto(url);
+  await openSample(page);
   await page.evaluate(() => {
     Object.defineProperty(window, "localStorage", {
       get() {
