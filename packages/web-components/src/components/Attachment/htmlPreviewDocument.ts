@@ -53,8 +53,8 @@ const createResizeScript = (token: string) => `
     }
     return Math.min(bottom, document.documentElement.clientHeight);
   };
-  // content that gets shorter together with the iframe follows the viewport height, such as 50vh, and would shrink
-  // on every resize, so the iframe goes back to the height it had before and stays at least that tall
+  // content whose height changes when the iframe shrinks depends on the viewport height, such as 50vh or a max-height
+  // media query, and would keep resizing, so the iframe goes back to the height it had before and stays at least that tall
   let previous;
   let floor = 0;
   const measure = () => {
@@ -64,7 +64,7 @@ const createResizeScript = (token: string) => `
     const overflow = root.scrollHeight > viewport ? root.scrollHeight : lowestBottom();
     const heights = [body?.scrollHeight ?? 0, body?.offsetHeight ?? 0, root.offsetHeight, overflow];
     const height = Math.ceil(Math.max(...heights));
-    if (previous && viewport < previous.viewport && height < previous.height) {
+    if (previous && viewport < previous.viewport && height !== previous.height) {
       floor = previous.viewport;
     }
     previous = { viewport, height };
@@ -81,6 +81,8 @@ const createResizeScript = (token: string) => `
     }
   };
   window.addEventListener("load", schedule);
+  // a resize of the iframe does not reach the observer when the content keeps its height
+  window.addEventListener("resize", schedule);
   document.addEventListener("DOMContentLoaded", schedule);
   if ("ResizeObserver" in window) {
     const observer = new ResizeObserver(schedule);
