@@ -249,6 +249,8 @@ Allure 3 uses an `allurerc.ts`, `allurerc.mts`, `allurerc.cts`, `allurerc.mjs`, 
 
 ### Example Configuration File
 
+Node resolves `import { defineConfig } from "allure"` relative to the configuration file. If you run a global CLI and see duplicate history entries or file conflicts, update the project’s `allure` dependency. Older versions can start a second CLI when imported.
+
 ```js
 import { defineConfig } from "allure";
 
