@@ -522,6 +522,12 @@ export class TestOpsUploader {
               ),
             );
           }
+
+          const missing = pending.filter(({ id }) => !this.hasUploadedTestResult(id));
+          if (missing.length) {
+            this.logger.debug({ unacknowledgedResultIds: missing.map(({ id }) => id) });
+            throw new Error(`TestOps did not acknowledge ${missing.length} of ${pending.length} test results`);
+          }
         },
         this.#retryHooks(label),
       );

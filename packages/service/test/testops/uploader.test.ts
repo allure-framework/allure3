@@ -271,6 +271,39 @@ describe("TestOpsUploader", () => {
     expect(info).toHaveBeenCalledWith("Uploaded 101 test results");
   });
 
+  it("reports incomplete acknowledgements and keeps the launch open without replaying the batch", async () => {
+    const client = createClient();
+    const logger = new Logger("TestOpsUploader", "silent");
+    const error = vi.spyOn(logger, "error");
+    const uploader = new TestOpsUploader(client, logger, false);
+    const options = resultOptions();
+    vi.spyOn(client, "getExistingJob").mockResolvedValue(undefined);
+    vi.spyOn(client, "registerJobRun").mockResolvedValue({ projectId: 1, launchId: 1, jobRunId: 7 });
+    const post = vi.spyOn(client, "postTestResultsChunk").mockResolvedValue(
+      new Map([
+        ["a", 12],
+        ["unknown", 99],
+      ]),
+    );
+    const complete = vi.spyOn(client, "completeJobRun").mockResolvedValue(undefined);
+    vi.spyOn(client, "checkLaunchProgress").mockResolvedValue(true);
+    const close = vi.spyOn(client, "closeLaunch").mockResolvedValue(undefined);
+    await uploader.startUpload(github, launch);
+
+    await uploader.uploadTestResults([result("a"), result("b")], [], options);
+    await uploader.finishUpload(github, "passed", true);
+
+    expect(error).toHaveBeenCalledWith(
+      "Failed to upload test results: TestOps did not acknowledge 1 of 2 test results",
+    );
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(options.attachmentsResolver).toHaveBeenCalledExactlyOnceWith(result("a"));
+    expect(uploader.hasUploadedTestResult("a")).toBe(true);
+    expect(uploader.hasUploadedTestResult("b")).toBe(false);
+    expect(complete).toHaveBeenCalledTimes(1);
+    expect(close).not.toHaveBeenCalled();
+  });
+
   it("retries only the result missing a remote ID on the next snapshot", async () => {
     const client = createClient();
     const uploader = createUploader(client);
