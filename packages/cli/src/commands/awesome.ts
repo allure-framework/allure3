@@ -7,6 +7,7 @@ import { default as AwesomePlugin, type AwesomePluginOptions } from "@allurerepo
 import { Command, Option } from "clipanion";
 import { red } from "yoctocolors";
 
+import { logGenerationResult } from "../utils/logs.js";
 import { resolveAndFindResultsDirs } from "../utils/resultsPatterns.js";
 
 export class AwesomeCommand extends Command {
@@ -91,7 +92,7 @@ export class AwesomeCommand extends Command {
 
   async execute() {
     const cwd = await realpath(this.cwd ?? process.cwd());
-    const before = new Date().getTime();
+    const startedAt = Date.now();
     const hideLabels = this.hideLabels?.length ? this.hideLabels : undefined;
     const config = await readConfig(cwd, this.config, {
       plugins: {},
@@ -142,8 +143,6 @@ export class AwesomeCommand extends Command {
 
     await allureReport.done();
 
-    const after = new Date().getTime();
-
-    console.log(`the report successfully generated (${after - before}ms)`);
+    logGenerationResult(config.dump, startedAt);
   }
 }

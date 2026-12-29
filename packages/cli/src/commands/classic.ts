@@ -7,6 +7,7 @@ import ClassicPlugin, { type ClassicPluginOptions } from "@allurereport/plugin-c
 import { Command, Option } from "clipanion";
 import { red } from "yoctocolors";
 
+import { logGenerationResult } from "../utils/logs.js";
 import { resolveAndFindResultsDirs } from "../utils/resultsPatterns.js";
 
 export class ClassicCommand extends Command {
@@ -75,7 +76,7 @@ export class ClassicCommand extends Command {
 
   async execute() {
     const cwd = await realpath(this.cwd ?? process.cwd());
-    const before = new Date().getTime();
+    const startedAt = Date.now();
     const defaultClassicOptions = {
       singleFile: this.singleFile ?? false,
       reportLanguage: this.reportLanguage,
@@ -115,8 +116,6 @@ export class ClassicCommand extends Command {
 
     await allureReport.done();
 
-    const after = new Date().getTime();
-
-    console.log(`the report successfully generated (${after - before}ms)`);
+    logGenerationResult(config.dump, startedAt);
   }
 }
