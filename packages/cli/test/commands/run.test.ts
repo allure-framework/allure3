@@ -530,7 +530,7 @@ describe("run command", () => {
     supervisorExitCodeMock.mockResolvedValueOnce(0);
     (readConfig as Mock).mockResolvedValueOnce({
       output: "./allure-report",
-      open: false,
+      open: true,
       dump: "./snapshots/stage_1",
       plugins: [],
     });
@@ -542,6 +542,7 @@ describe("run command", () => {
         dump: "./snapshots/stage_1",
       }),
     );
+    expect(serve).not.toHaveBeenCalled();
     expect(exitCode).toEqual(0);
   });
 

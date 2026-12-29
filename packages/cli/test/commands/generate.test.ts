@@ -221,6 +221,16 @@ describe("generate command", () => {
     expect(serve).not.toHaveBeenCalled();
   });
 
+  it.each([0, 1])("does not open the previous report when writing a dump (exit code %i)", async (exitCode) => {
+    (readConfig as Mock).mockResolvedValue({ output: "report", dump: "archive", open: true });
+    (generate as Mock).mockResolvedValue({ exitCode });
+
+    const code = await run(GenerateCommand, ["generate", "--open", "results"]);
+
+    expect(serve).not.toHaveBeenCalled();
+    expect(code).toBe(exitCode);
+  });
+
   it("should call serve when open flag is true", async () => {
     (readConfig as Mock).mockResolvedValue({ output: "foo", open: true });
     (generate as Mock).mockResolvedValue({ exitCode: 0 });

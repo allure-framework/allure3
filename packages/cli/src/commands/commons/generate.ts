@@ -40,7 +40,12 @@ export const generate = async (params: {
     return;
   }
 
-  if (params.clean) {
+  if (params.config.dump) {
+    if (params.clean) {
+      // eslint-disable-next-line no-console
+      console.warn(yellow("Ignoring --clean because this run writes a dump archive instead of a report."));
+    }
+  } else if (params.clean) {
     try {
       // the report reads these files later, so they must be resolved before the output is removed,
       // with the same base and glob options as the core, so only files the report really reads are protected
@@ -67,9 +72,7 @@ export const generate = async (params: {
       exit(1);
       return;
     }
-  }
-
-  if (!params.clean && params.config.output && (await isOutputDirectoryNotEmpty(params.cwd, params.config.output))) {
+  } else if (params.config.output && (await isOutputDirectoryNotEmpty(params.cwd, params.config.output))) {
     // a previous report left in the output changes how the new one is laid out (e.g. it ends up in a nested
     // directory next to the stale root index), so the history of the new report looks missing
     // eslint-disable-next-line no-console
