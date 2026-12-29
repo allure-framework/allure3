@@ -40,8 +40,6 @@ export interface FullConfig
       | "qualityGate"
     >,
     FullConfigRequiredFromConfig {
-  /** Absolute path of the configuration file selected by readConfig, including automatic discovery. */
-  configPath?: string;
   port: Config["port"] | undefined;
   allowedEnvironments?: Config["allowedEnvironments"];
   dynamicEnvironments?: DynamicEnvironmentResolver;

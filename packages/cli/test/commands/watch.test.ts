@@ -63,7 +63,7 @@ vi.mock("node:process", async (importOriginal) => {
     exit: exitFn,
   };
 });
-vi.mock("../../src/commands/commons/cleanReportOutput.js", () => ({ cleanLiveOutput: vi.fn() }));
+vi.mock("../../src/utils/cleanOutput.js", () => ({ cleanOutputDirectory: vi.fn() }));
 vi.mock("node:fs/promises", async (importOriginal) => ({
   ...(await importOriginal()),
   realpath: vi.fn().mockResolvedValue("/cwd"),
@@ -74,7 +74,6 @@ vi.mock("@allurereport/core", async () => {
 
   return {
     AllureReport: AllureReportMock,
-    isFileNotFoundError: vi.fn().mockReturnValue(false),
     readConfig: vi.fn(),
   };
 });

@@ -13,10 +13,10 @@ import { PathResultFile } from "@allurereport/reader-api";
 import { serve } from "@allurereport/static-server";
 import { Command, Option } from "clipanion";
 
+import { cleanOutputDirectory } from "../utils/cleanOutput.js";
 import { resolveResultsPatterns } from "../utils/resultsPatterns.js";
 import { serverOptionsFromConfig } from "../utils/serverOptions.js";
 import { boundedTerminationSignal, notifySignals, waitForAbort } from "../utils/signals.js";
-import { cleanLiveOutput } from "./commons/cleanReportOutput.js";
 import { createLiveIngestionFailureHandler } from "./commons/liveIngestionFailure.js";
 import { allureResultsDirectoriesGlobWatcher } from "./commons/resultsDiscovery.js";
 
@@ -64,7 +64,8 @@ export class WatchCommand extends Command {
   });
 
   output = Option.String("--output,-o", {
-    description: "The output directory name. Absolute paths are accepted as well (default: allure-report)",
+    description:
+      "Report directory to clear before starting the server. Keep input files separate (default: ./allure-report)",
   });
 
   reportName = Option.String("--report-name,--name", {
@@ -114,7 +115,12 @@ export class WatchCommand extends Command {
     const resultsPatterns = resolveResultsPatterns(this.resultsDir ?? [], config.resultsDir);
     const useDynamicNameDiscovery = resultsPatterns.length === 0;
 
-    await cleanLiveOutput(cwd, config, resultsPatterns);
+    try {
+      await cleanOutputDirectory({ cwd, output: config.output });
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : String(error));
+      return 1;
+    }
 
     // FIXME: do we need to start the server when there's no servable reports in the config?
     const server = await serve({

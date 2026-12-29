@@ -12,6 +12,7 @@ import { AllureTestOpsClient } from "@allurereport/service";
 import { serve } from "@allurereport/static-server";
 import { Command, Option, UsageError } from "clipanion";
 
+import { cleanOutputDirectory } from "../utils/cleanOutput.js";
 import {
   environmentNameOption,
   environmentOption,
@@ -22,7 +23,6 @@ import { createChildAllureCliEnvironment, getActiveAllureCliCommand } from "../u
 import { parseRunCommand, resolveResultsPatterns } from "../utils/resultsPatterns.js";
 import { serverOptionsFromConfig } from "../utils/serverOptions.js";
 import { isQuiet } from "../utils/verbosity.js";
-import { cleanLiveOutput } from "./commons/cleanReportOutput.js";
 import { executeAllureRun, executeNestedAllureCommand } from "./commons/run.js";
 
 const missingRunCommandUsageError = () =>
@@ -71,11 +71,11 @@ export class RunCommand extends Command {
   });
 
   output = Option.String("--output,-o", {
-    description: "Report directory to clear before running tests. Ignored in dump mode (default: ./allure-report)",
+    description: "Report directory to clear before running tests. Keep input files separate (default: ./allure-report)",
   });
 
   open = Option.Boolean("--open", {
-    description: "Open the report in the default browser after generation. Ignored in dump mode (default: false)",
+    description: "Open the report in the default browser after generation (default: false)",
   });
 
   port = Option.String("--port", {
@@ -165,7 +165,7 @@ export class RunCommand extends Command {
     return this.ignoreLogs ? "inherit" : "pipe";
   }
 
-  private async fetchMutedTests(useCiEnv: boolean) {
+  private async fetchMutedTests() {
     let testPlanPath: string | undefined;
     let mutedPlanDirectory: string | undefined;
 
@@ -180,7 +180,10 @@ export class RunCommand extends Command {
       }
     };
 
-    if (useCiEnv) {
+    const skipEnabled =
+      this.skipMutedTests ?? (readAllureCiEnv().ALLURE_SKIP_MUTED_TESTS ?? env.ALLURE_SKIP_MUTED_TESTS) === "true";
+
+    if (skipEnabled && env.ALLURE_TESTPLAN_PATH === undefined) {
       try {
         applyAllureCiEnv();
         const accessToken = env.ALLURE_TOKEN;
@@ -269,19 +272,12 @@ export class RunCommand extends Command {
     const resolvedEnvironment = resolveCommandEnvironment(config, environmentOptions);
     const withQualityGate = !!config.qualityGate && config.qualityGate.enabled !== false;
 
-    const ciEnv = readAllureCiEnv();
-    const skipEnabled =
-      this.skipMutedTests ?? (ciEnv.ALLURE_SKIP_MUTED_TESTS ?? env.ALLURE_SKIP_MUTED_TESTS) === "true";
-    const useCiEnv = skipEnabled && env.ALLURE_TESTPLAN_PATH === undefined;
-
-    // Dump mode does not generate a site. Leave any existing report in place.
-    if (!config.dump) {
-      await cleanLiveOutput(cwd, config, resultsPatterns, {
-        ALLURE_TESTPLAN_PATH: useCiEnv ? ciEnv.ALLURE_TESTPLAN_PATH : env.ALLURE_TESTPLAN_PATH,
-        ALLURE_RESULTS_DIR: (useCiEnv ? ciEnv.ALLURE_RESULTS_DIR : undefined) ?? env.ALLURE_RESULTS_DIR,
-      });
+    try {
+      await cleanOutputDirectory({ cwd, output: config.output });
+    } catch (error) {
+      runLogger.error(error instanceof Error ? error.message : String(error));
+      return 1;
     }
-
     const allureReport = new AllureReport({
       ...config,
       environment: resolvedEnvironment?.id,
@@ -303,7 +299,7 @@ export class RunCommand extends Command {
       ],
     });
     const environmentVariables = createChildAllureCliEnvironment("run");
-    const { testPlanPath, cleanupMutedPlan } = await this.fetchMutedTests(useCiEnv);
+    const { testPlanPath, cleanupMutedPlan } = await this.fetchMutedTests();
     if (testPlanPath) {
       environmentVariables.ALLURE_TESTPLAN_PATH = testPlanPath;
     }
@@ -332,7 +328,7 @@ export class RunCommand extends Command {
 
     runLogger.info(`Completed with exit code ${finalExitCode} after ${formatDuration(Date.now() - before)}`);
 
-    if (config.open && !config.dump) {
+    if (config.open) {
       await serve({
         ...serverOptionsFromConfig(config),
         servePath: config.output,

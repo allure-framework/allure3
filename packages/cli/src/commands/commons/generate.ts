@@ -1,4 +1,4 @@
-import { exit } from "node:process";
+import { cwd as processCwd, exit } from "node:process";
 
 import { createReportContext, type ReportContext } from "@allurereport/ci";
 import type { FullConfig } from "@allurereport/core";
@@ -6,11 +6,10 @@ import { AllureReport, filterFailedQualityGateResults, stringifyQualityGateResul
 import { KnownError } from "@allurereport/service";
 import { red, yellow } from "yoctocolors";
 
-import { isOutputDirectoryNotEmpty } from "../../utils/cleanOutput.js";
+import { cleanOutputDirectory, isOutputDirectoryNotEmpty } from "../../utils/cleanOutput.js";
 import { findFilesByGlobs } from "../../utils/fileSystem.js";
 import { logError } from "../../utils/logs.js";
 import { resolveAndFindResultsDirs, resolveResultsPatterns } from "../../utils/resultsPatterns.js";
-import { cleanReportOutput } from "./cleanReportOutput.js";
 
 export type GenerateResult = {
   summary?: ReportContext;
@@ -41,17 +40,26 @@ export const generate = async (params: {
     return;
   }
 
-  if (params.config.dump) {
-    if (params.clean) {
-      // eslint-disable-next-line no-console
-      console.warn(yellow("Ignoring --clean because this run writes a dump archive instead of a report."));
-    }
-  } else if (params.clean) {
+  if (params.clean) {
     try {
-      // Preserve generate --clean's existing protection for the known issues export.
-      await cleanReportOutput(params.cwd, params.config, {
+      // the report reads these files later, so they must be resolved before the output is removed,
+      // with the same base and glob options as the core, so only files the report really reads are protected
+      const globalAttachments = await findFilesByGlobs(
+        params.config.cwd ?? processCwd(),
+        params.config.globalAttachments ?? [],
+        { dot: false, windowsPathsNoEscape: false },
+      );
+
+      await cleanOutputDirectory({
+        output: params.config.output,
+        cwd: params.cwd,
         resultsDirs: resultDirectories,
-        inputs: [...dumpFiles, params.config.resolutions?.knownIssuesPath],
+        inputs: [
+          ...dumpFiles,
+          ...globalAttachments,
+          params.config.historyPath,
+          params.config.resolutions?.knownIssuesPath,
+        ].filter((path): path is string => !!path),
       });
     } catch (error) {
       // eslint-disable-next-line no-console
@@ -59,7 +67,9 @@ export const generate = async (params: {
       exit(1);
       return;
     }
-  } else if (params.config.output && (await isOutputDirectoryNotEmpty(params.cwd, params.config.output))) {
+  }
+
+  if (!params.clean && params.config.output && (await isOutputDirectoryNotEmpty(params.cwd, params.config.output))) {
     // a previous report left in the output changes how the new one is laid out (e.g. it ends up in a nested
     // directory next to the stale root index), so the history of the new report looks missing
     // eslint-disable-next-line no-console
