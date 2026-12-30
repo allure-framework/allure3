@@ -191,6 +191,28 @@ describe("run command integration", () => {
     await rm(tempDir, { recursive: true, force: true });
   });
 
+  it.each(["run", "watch"])(
+    "refuses to clear the working directory before %s starts",
+    async (command) => {
+      const cwd = await mkdtemp(join(tempDir, "unsafe-output-"));
+      const marker = join(cwd, "keep.txt");
+      await writeFile(marker, "keep");
+      const args = command === "run" ? ["--", process.execPath, "-e", "require('fs').writeFileSync('ran', 'yes')"] : [];
+      const result = await runCommandWithExitCode(process.execPath, [cliPath, command, "--output", ".", ...args], {
+        cwd,
+        timeout: 15000,
+      });
+
+      await attachCommandOutput(command, result);
+      expect(result.exitCode).toBe(1);
+      expect(result.stdout + result.stderr).toContain("working directory");
+      expect(await readFile(marker, "utf8")).toBe("keep");
+      expect(await pathExists(join(cwd, "ran"))).toBe(false);
+      expect(result.stdout).not.toContain("Press Ctrl+C to exit");
+    },
+    20000,
+  );
+
   it("persists a global error when SIGINT interrupts allure run", async () => {
     const fixtureDir = join(tempDir, "sigint-global-error");
     const outputDir = join(fixtureDir, "report");
