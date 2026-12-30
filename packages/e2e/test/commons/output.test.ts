@@ -127,11 +127,17 @@ test.describe("output", () => {
     try {
       await page.goto(server.url);
       await expect(tree.leafStatusPassedLocator).toBeVisible();
+      const previous = `${server.url}/#testresult/${md5(Status.PASSED)}`;
+      await page.goto(previous);
+      await expect(page.getByTestId("test-result-info-title")).toHaveText("Login");
+      await page.goto(server.url);
 
       await generate(Status.FAILED);
       await page.reload();
       await expect(tree.leafStatusFailedLocator).toBeVisible();
       await expect(tree.leafLocator).toHaveCount(1);
+      await page.goto(previous);
+      await expect(page.getByText(/Failed to fetch/).first()).toBeVisible();
     } finally {
       await server.shutdown();
     }

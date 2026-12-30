@@ -712,6 +712,17 @@ describe("report", () => {
       await expect(readFile(widget, "utf8")).resolves.toBe("user data");
     });
 
+    it("preserves user changes to a widget no longer in the report", async ({ onTestFinished }) => {
+      const output = await mkdtemp(join(tmpdir(), "allure3-modified-widget-"));
+      onTestFinished(() => rm(output, { recursive: true, force: true }));
+      await generateReport(output, new AwesomePlugin({}), undefined, "passed", true);
+      const widget = join(output, "widgets", "metrics.json");
+      await writeFile(widget, "replacement");
+      const next = await generateReport(output);
+      await expect(readFile(join(output, "index.html"), "utf8")).resolves.toContain(next);
+      await expect(readFile(widget, "utf8")).resolves.toBe("replacement");
+    });
+
     it("protects a file that replaced a retired widget", async ({ onTestFinished }) => {
       const output = await mkdtemp(join(tmpdir(), "allure3-retired-widget-"));
 
@@ -721,7 +732,7 @@ describe("report", () => {
 
       const widget = join(output, "widgets", "metrics.json");
 
-      await rm(widget);
+      await expect(readFile(widget)).rejects.toMatchObject({ code: "ENOENT" });
       await writeFile(widget, "replacement");
       const next = await generateReport(output, new AwesomePlugin({}), undefined, "passed", true);
       await expect(readFile(join(output, "custom", "index.html"), "utf8")).resolves.toContain(next);
@@ -734,7 +745,7 @@ describe("report", () => {
         const output = await mkdtemp(join(tmpdir(), "allure3-retry-"));
 
         onTestFinished(() => rm(output, { recursive: true, force: true }));
-        const previous = await generateReport(output, new AwesomePlugin({}), undefined, "passed");
+        const previous = await generateReport(output, new AwesomePlugin({}), undefined, "passed", true);
         const config = await resolveConfig({ output });
 
         config.plugins = [{ id: "custom", enabled: true, options: {}, plugin: new AwesomePlugin({}) }];
@@ -754,6 +765,7 @@ describe("report", () => {
         await expect(report.done()).rejects.toMatchObject({ code: "ENOENT" });
         await expect(readFile(join(output, "index.html"), "utf8")).resolves.toContain(previous);
         await expect(readFile(join(output, "summary.json"), "utf8")).resolves.toContain(previous);
+        await expect(readFile(join(output, "widgets", "metrics.json"), "utf8")).resolves.toContain("duration");
         expect(JSON.parse(await readFile(join(output, "widgets", "statistic.json"), "utf8"))).toMatchObject({
           passed: 1,
         });

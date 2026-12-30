@@ -10,7 +10,7 @@ import { mapConcurrently } from "@allurereport/plugin-api/internal/report";
 import { resolvePathUnderOutputRoot } from "./safeOutputPath.js";
 
 type Fingerprints = Record<string, string>;
-type Move = { file: string; replace: boolean; children?: string[] };
+type Move = { file: string; action: "add" | "replace" | "retire"; children?: string[] };
 
 const concurrency = 32;
 const manifestPath = (output: string, reportId: string) => join(output, `allure-${reportId}.json`);
@@ -70,13 +70,13 @@ const groupMoves = async (output: string, source: string, moves: Move[], directo
 
   for (const [dir, group] of Map.groupBy(moves, ({ file }) => dirname(file))) {
     // Either directory can contain user files. Only swap two directories made up entirely of replacements.
-    if (dir !== "." && group.length > concurrency && group.every(({ replace }) => replace)) {
+    if (dir !== "." && group.length > concurrency && group.every(({ action }) => action === "replace")) {
       const names = new Set(group.map(({ file }) => basename(file)));
       const [current, staged] = await Promise.all([readdir(join(output, dir)), readdir(join(source, dir))]);
       const matches = (entries: string[]) => names.size === entries.length && entries.every((name) => names.has(name));
 
       if (matches(current) && matches(staged)) {
-        result.push({ file: dir, replace: true, children: current });
+        result.push({ file: dir, action: "replace", children: current });
         directories.delete(dir);
         continue;
       }
@@ -104,14 +104,16 @@ const installReport = async (output: string, source: string, moves: Move[], repo
       async (move) => {
         const target = join(output, move.file);
 
-        if (move.replace) {
+        if (move.action !== "add") {
           const copy = join(backup, String(backupIndex++));
 
           await rename(target, copy);
           saved.set(move, copy);
         }
-        await rename(join(source, move.file), target);
-        moved.push(move.file);
+        if (move.action !== "retire") {
+          await rename(join(source, move.file), target);
+          moved.push(move.file);
+        }
       },
       concurrency,
     );
@@ -173,21 +175,39 @@ export const planRootRefresh = async (output: string, pluginId: string, files: F
     addDirectory(dirname(dir));
     directories.add(dir);
   };
-  const paths = Object.keys(files).map((key) => {
+  const addPath = (key: string) => {
     const file = relative(output, resolvePathUnderOutputRoot(output, key));
-
     addDirectory(dirname(file));
     return { file, key };
-  });
+  };
+  const paths = Object.keys(files).map(addPath);
+  const required = new Set(directories);
+  const retained: Fingerprints = Object.create(null);
+  for (const key of Object.keys(previous)) {
+    if (Object.hasOwn(files, key)) {
+      continue;
+    }
+    // Readers can request old cards and widgets directly. Static assets stay until --clean.
+    if (
+      key.endsWith(".json") &&
+      (key.startsWith("data/test-results/") || key.startsWith("widgets/")) &&
+      !key.includes("\\") &&
+      !key.split("/").some((part) => !part || part === "." || part === "..")
+    ) {
+      paths.push(addPath(key));
+    } else {
+      retained[key] = previous[key];
+    }
+  }
   const missing: string[] = [];
 
   for (const dir of directories) {
     const path = join(output, dir);
     const stats = await statIfPresent(path);
 
-    if (!stats) {
+    if (!stats && required.has(dir)) {
       missing.push(path);
-    } else if (!stats.isDirectory()) {
+    } else if (stats && !stats.isDirectory()) {
       return keepNested(path);
     }
   }
@@ -200,23 +220,28 @@ export const planRootRefresh = async (output: string, pluginId: string, files: F
       const target = join(output, file);
       const stats = await statIfPresent(target);
 
+      const retire = !Object.hasOwn(files, key);
+      if (retire && !stats) {
+        return;
+      }
       if (stats) {
         const expected = previous[key];
-
         if (
           !stats.isFile() ||
           typeof expected !== "string" ||
           !(await matchesFingerprint(target, stats.size, expected))
         ) {
-          return target;
+          return retire ? undefined : target;
         }
         if (key !== "index.html" && key !== "summary.json" && files[key] === expected) {
           unchanged.push(file);
           return;
         }
       }
-      if (key !== "index.html") {
-        moves.push({ file, replace: !!stats });
+      if (retire) {
+        moves.push({ file, action: "retire" });
+      } else if (key !== "index.html") {
+        moves.push({ file, action: stats ? "replace" : "add" });
       }
     },
     concurrency,
@@ -233,12 +258,14 @@ export const planRootRefresh = async (output: string, pluginId: string, files: F
     for (const path of missing) {
       await mkdir(path);
     }
-    // An optional widget can disappear and return later. Keep its last fingerprint until it is written again.
-    await installReport(output, source, grouped, reportId, { ...previous, ...files });
+    await installReport(output, source, grouped, reportId, { ...retained, ...files });
     await unlink(manifest);
     await mapConcurrently(unchanged, (file) => unlink(join(source, file)), concurrency);
 
-    for (const dir of [...directories].reverse().concat(".")) {
+    for (const dir of [...directories]
+      .filter((dir) => required.has(dir))
+      .reverse()
+      .concat(".")) {
       await rmdir(join(source, dir)).catch((error: NodeJS.ErrnoException) => {
         if (error.code !== "ENOTEMPTY") {
           throw error;
