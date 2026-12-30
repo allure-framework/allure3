@@ -1,6 +1,6 @@
 import type { AllureQualityGateResult, CiDescriptor } from "@allurereport/core-api";
 import { TestResult } from "@allurereport/core-api";
-import type { AllureStore, PluginState } from "@allurereport/plugin-api";
+import type { AllureStore, PluginContext, PluginState } from "@allurereport/plugin-api";
 import { epic, feature, label, story } from "allure-js-commons";
 import { beforeEach, describe, expect, test, vi } from "vite-plus/test";
 
@@ -25,6 +25,29 @@ beforeEach(async () => {
 });
 
 describe("Quality Gate upload", () => {
+  test.each([false, true])(
+    "returns before reading gates without eligible tests (global error: %s)",
+    async (hasGlobalError) => {
+      const { createSessionRequest, uploadGlobalErrorsRequest, uploadQualityGateResultsRequest } = mockRequests();
+      const plugin = new TestOpsPlugin({
+        accessToken: "test",
+        endpoint: "http://example.com",
+        projectId: "12345",
+        launchName: "Test Launch",
+      });
+      const store = mockAllureStore();
+      store.allGlobalErrors.mockResolvedValue(hasGlobalError ? [{ message: "global error" }] : []);
+      store.qualityGateResults.mockResolvedValue([{ key: "coverage", status: "failed", source: { type: "rule" } }]);
+
+      await plugin.start({} as PluginContext, store as unknown as AllureStore);
+
+      expect(createSessionRequest).toHaveBeenCalledTimes(hasGlobalError ? 1 : 0);
+      expect(uploadGlobalErrorsRequest).toHaveBeenCalledTimes(hasGlobalError ? 1 : 0);
+      expect(store.qualityGateResults).not.toHaveBeenCalled();
+      expect(uploadQualityGateResultsRequest).not.toHaveBeenCalled();
+    },
+  );
+
   test("should upload only failed and unique quality gate results", async () => {
     const { uploadQualityGateResultsRequest } = mockRequests();
     const plugin = new TestOpsPlugin({
@@ -63,6 +86,14 @@ describe("Quality Gate upload", () => {
         key: "coverage",
         status: "failed",
         source: { type: "rule" },
+        environment: "Chrome",
+        details: { message: "Coverage below threshold" },
+      } as AllureQualityGateResult,
+      {
+        key: "coverage",
+        status: "failed",
+        source: { type: "rule" },
+        environment: "Chrome",
         details: { message: "Coverage below threshold (duplicate)" },
       } as AllureQualityGateResult,
       {
@@ -102,7 +133,7 @@ describe("Quality Gate upload", () => {
         items: [
           {
             name: "coverage",
-            message: "Coverage below threshold (duplicate)",
+            message: "Coverage below threshold",
           },
           {
             name: "critical-tests",
