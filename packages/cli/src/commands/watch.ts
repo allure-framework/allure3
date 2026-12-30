@@ -64,8 +64,7 @@ export class WatchCommand extends Command {
   });
 
   output = Option.String("--output,-o", {
-    description:
-      "Report directory to clear before starting the server. Keep input files separate (default: ./allure-report)",
+    description: "Directory in which to generate Allure reports (default: ./allure-report)",
   });
 
   reportName = Option.String("--report-name,--name", {
@@ -129,6 +128,15 @@ export class WatchCommand extends Command {
       live: false,
       open: false,
     });
+    const configuredIds = new Set(config.plugins?.map(({ id }) => id));
+    const internalPluginId = (name: string) => {
+      let id = name;
+      for (let i = 2; configuredIds.has(id); i++) {
+        id = `${name}-${i}`;
+      }
+      return id;
+    };
+
     const allureReport = new AllureReport({
       ...config,
       plugins: [
@@ -147,13 +155,13 @@ export class WatchCommand extends Command {
               },
             ]),
         {
-          id: "watch log",
+          id: internalPluginId("watch log"),
           enabled: true,
           options: {},
           plugin: new ProgressPlugin({ preserve: this.preserve }),
         },
         {
-          id: "server reload",
+          id: internalPluginId("server reload"),
           enabled: true,
           options: {},
           plugin: new ServerReloadPlugin({

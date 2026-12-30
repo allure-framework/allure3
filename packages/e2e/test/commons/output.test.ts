@@ -1,10 +1,12 @@
-import { readdir } from "node:fs/promises";
+import { mkdir, readdir, readFile } from "node:fs/promises";
 
+import { md5, type ReportTestResult } from "@allurereport/plugin-api";
 import AwesomePlugin from "@allurereport/plugin-awesome";
+import ClassicPlugin from "@allurereport/plugin-classic";
 import { expect, test } from "@playwright/test";
 import { epic, feature, label, Stage, Status, story } from "allure-js-commons";
 
-import { AwesomePluginWithoutSummary, type ReportBootstrap, bootstrapReport } from "../utils/index.js";
+import { AwesomePluginWithoutSummary, type ReportBootstrap, bootstrapReport, generateReport } from "../utils/index.js";
 
 test.describe("output", () => {
   let bootstrap: ReportBootstrap;
@@ -19,6 +21,79 @@ test.describe("output", () => {
     await feature("report-output");
     await story("output");
     await label("coverage", "report-output");
+  });
+
+  test("keeps parameters only on their own attempt in Awesome and Classic", async () => {
+    const info = test.info();
+    const resultsDir = info.outputPath("results");
+    const reportDir = info.outputPath("report");
+    const failure = { message: "Mismatch", trace: "stack", actual: "one", expected: "two" };
+    await mkdir(resultsDir, { recursive: true });
+    await generateReport({
+      rootDir: info.outputDir,
+      resultsDir,
+      reportDir,
+      reportConfig: {
+        plugins: [
+          { id: "awesome", enabled: true, plugin: new AwesomePlugin({}), options: {} },
+          { id: "classic", enabled: true, plugin: new ClassicPlugin({}), options: {} },
+        ],
+      },
+      rawTestResults: ["first", "last"].map((uuid, index) => ({
+        uuid,
+        name: "Login",
+        fullName: "Login",
+        stage: Stage.FINISHED,
+        status: index === 0 ? Status.FAILED : Status.PASSED,
+        statusDetails: index === 0 ? failure : {},
+        start: 1000 + index * 100,
+        stop: 1050 + index * 100,
+        parameters: [
+          { name: "attempt", value: uuid, excluded: true },
+          { name: "token", value: `secret-${uuid}`, mode: "masked", excluded: true },
+          { name: "internal", value: `private-${uuid}`, mode: "hidden", excluded: true },
+        ],
+        steps: [
+          {
+            name: "Authenticate",
+            stage: Stage.FINISHED,
+            status: Status.PASSED,
+            statusDetails: {},
+            steps: [],
+            attachments: [],
+            parameters: [{ name: "step token", value: `secret-step-${uuid}`, mode: "masked" }],
+          },
+        ],
+      })),
+    });
+
+    for (const plugin of ["awesome", "classic"]) {
+      for (const [current, other] of [
+        ["first", "last"],
+        ["last", "first"],
+      ]) {
+        const path = info.outputPath("report", plugin, "data", "test-results", `${md5(current)}.json`);
+        const json = await readFile(path, "utf8");
+        expect.soft(json, `${plugin} / ${current}`).not.toMatch(/(?:secret|private)-(?:step-)?(?:first|last)/);
+        const reportTestResult: ReportTestResult = JSON.parse(json);
+        expect.soft(reportTestResult.parameters).toMatchObject([
+          { name: "attempt", value: current },
+          { name: "token", value: "<masked>" },
+        ]);
+        expect
+          .soft(reportTestResult.steps)
+          .toMatchObject([{ parameters: [{ name: "step token", value: "<masked>" }] }]);
+        expect(reportTestResult.retries).toHaveLength(1);
+        const { error, ...retry } = reportTestResult.retries![0];
+        expect.soft(retry).toEqual({
+          id: md5(other),
+          status: other === "first" ? Status.FAILED : Status.PASSED,
+          stop: other === "first" ? 1050 : 1150,
+          duration: 50,
+        });
+        expect.soft(error ?? {}).toEqual(other === "first" ? failure : {});
+      }
+    }
   });
 
   test("should generate single report in the report output directory without sub-directories", async () => {

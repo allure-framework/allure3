@@ -1,12 +1,15 @@
 import { createDictionary } from "@allurereport/core-api";
 import {
+  applySubtreeToggleState,
   buildFilterPredicate,
   collectExpandableSubtreeNodes,
   errorMessageFromUnknown,
   fetchReportJsonData,
   getReportStorageKey,
   loadFromLocalStorage,
+  readLocalStorage,
   type SubtreeNodeState,
+  type SubtreeToggleState,
   writeLocalStorage,
 } from "@allurereport/web-commons";
 import { batch, computed, effect, signal } from "@preact/signals";
@@ -57,12 +60,22 @@ export const collapsedTrees = signal(
 );
 export const expandedTrees = signal(new Set(loadFromLocalStorage<string[]>(getReportStorageKey("expandedTrees"), [])));
 
+const savedSubtreeSets = new WeakSet<Set<string>>();
+const saveTreeIds = (key: "expandedTrees" | "collapsedTrees", ids: Iterable<string>) =>
+  writeLocalStorage(getReportStorageKey(key), JSON.stringify([...ids]));
+
 effect(() => {
-  writeLocalStorage(getReportStorageKey("collapsedTrees"), JSON.stringify([...collapsedTrees.value]));
+  const ids = collapsedTrees.value;
+  if (!savedSubtreeSets.delete(ids)) {
+    saveTreeIds("collapsedTrees", ids);
+  }
 });
 
 effect(() => {
-  writeLocalStorage(getReportStorageKey("expandedTrees"), JSON.stringify([...expandedTrees.value]));
+  const ids = expandedTrees.value;
+  if (!savedSubtreeSets.delete(ids)) {
+    saveTreeIds("expandedTrees", ids);
+  }
 });
 
 export const isTreeOpened = (id: string, openedByDefault = true): boolean => {
@@ -100,6 +113,78 @@ export const toggleTree = (id: string, openedByDefault = true) => {
 
 export const setTreeOpened = (id: string, shouldBeOpened: boolean, openedByDefault = true) => {
   setTreeStoredState(id, shouldBeOpened, openedByDefault);
+};
+
+export const setSubtreeState = (
+  nodes: SubtreeNodeState[],
+  state: SubtreeToggleState,
+  toScopedId: (id: string) => string,
+) => {
+  // In first-level mode the root opens before its descendants close. That first write can change the space left.
+  const root = nodes[0];
+  if (state === "first" && root?.isRoot) {
+    const id = toScopedId(root.id);
+    if (!isTreeOpened(id, root.openedByDefault)) {
+      setTreeOpened(id, true, root.openedByDefault);
+    }
+  }
+
+  let collapsed: Set<string> | undefined;
+  let expanded: Set<string> | undefined;
+  let firstRemoval: { id: string; prefixSize: number } | undefined;
+
+  applySubtreeToggleState(nodes, state, {
+    toScopedId,
+    isOpened: (id, openedByDefault) =>
+      openedByDefault ? !(collapsed ?? collapsedTrees.peek()).has(id) : (expanded ?? expandedTrees.peek()).has(id),
+    setOpened: (id, shouldOpen, openedByDefault) => {
+      const overrides = openedByDefault
+        ? (collapsed ??= new Set(collapsedTrees.peek()))
+        : (expanded ??= new Set(expandedTrees.peek()));
+
+      if (shouldOpen === openedByDefault) {
+        firstRemoval ??= { id, prefixSize: (openedByDefault ? expanded : collapsed)?.size ?? 0 };
+        overrides.delete(id);
+      } else {
+        overrides.add(id);
+      }
+    },
+  });
+
+  const growing = state === "all" ? expanded : collapsed;
+  if (growing) {
+    const growingKey = state === "all" ? "expandedTrees" : "collapsedTrees";
+    const shrinkingKey = state === "all" ? "collapsedTrees" : "expandedTrees";
+    const previous = state === "all" ? collapsedTrees.peek() : expandedTrees.peek();
+
+    // After a failed save or a change in another tab, the first removal can take more space
+    // than the stored set. Save through that removal in order. Every later removal frees space.
+    let saved = true;
+    if (firstRemoval && readLocalStorage(getReportStorageKey(shrinkingKey)) !== JSON.stringify([...previous])) {
+      const { id, prefixSize } = firstRemoval;
+      saved =
+        (!prefixSize || saveTreeIds(growingKey, [...growing].slice(0, prefixSize))) &&
+        saveTreeIds(
+          shrinkingKey,
+          [...previous].filter((item) => item !== id),
+        );
+    }
+
+    if (!saved || !saveTreeIds(growingKey, growing)) {
+      applySubtreeToggleState(nodes, state, { toScopedId, isOpened: isTreeOpened, setOpened: setTreeOpened });
+      return;
+    }
+    savedSubtreeSets.add(growing);
+  }
+
+  batch(() => {
+    if (collapsed) {
+      collapsedTrees.value = collapsed;
+    }
+    if (expanded) {
+      expandedTrees.value = expanded;
+    }
+  });
 };
 
 let latestTreeRequest = 0;

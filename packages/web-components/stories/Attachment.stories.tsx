@@ -6,9 +6,11 @@ import {
   AttachmentEmpty,
   AttachmentImage,
   AttachmentTable,
+  AttachmentVideo,
   HtmlPreview,
   HttpAttachment,
   MarkdownPreview,
+  MermaidPreview,
 } from "@/components/Attachment";
 
 const attachmentItem = (name: string, ext: string, contentType: string): AttachmentTestStepResult => ({
@@ -128,4 +130,31 @@ export const Http: Story = {
 
 export const Empty: Story = {
   render: () => <AttachmentEmpty>Preview is not available for this attachment</AttachmentEmpty>,
+};
+
+export const Video: Story = {
+  render: () => (
+    <AttachmentVideo
+      attachment={{ src: new URL("./Attachment.sample.mp4", import.meta.url).href }}
+      item={attachmentItem("recording", ".mp4", "video/mp4")}
+    />
+  ),
+};
+
+export const VideoLoading: Story = {
+  render: () => <AttachmentVideo attachment={null} item={attachmentItem("recording", ".mp4", "video/mp4")} />,
+};
+
+export const Mermaid: Story = {
+  render: () => (
+    <MermaidPreview
+      attachment={{
+        text: "flowchart LR\n  A[Test run] --> B{Passed?}\n  B -->|yes| C[Publish report]\n  B -->|no| D[Retry]\n  D --> A",
+      }}
+    />
+  ),
+};
+
+export const MermaidInvalid: Story = {
+  render: () => <MermaidPreview attachment={{ text: "flowchart LR\n  A --> -->" }} />,
 };

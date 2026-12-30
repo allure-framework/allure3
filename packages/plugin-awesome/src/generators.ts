@@ -68,7 +68,12 @@ import {
   preciseTreeLabels,
   processTree,
 } from "@allurereport/plugin-api";
-import { convertFixtureResult, mapConcurrently, writeConcurrently } from "@allurereport/plugin-api/internal/report";
+import {
+  convertFixtureResult,
+  convertRetry,
+  mapConcurrently,
+  writeConcurrently,
+} from "@allurereport/plugin-api/internal/report";
 import {
   createSingleFileScripts,
   copyReportStaticAssets,
@@ -156,6 +161,29 @@ const createBreadcrumbs = (convertedTr: ReportTestResult) => {
   }, [] as string[][]);
 };
 
+// Every list of retries holds the other attempts, the latest first, so only the list of the final one has all the positions.
+const getAttemptNumber = async (
+  tr: TestResult,
+  retriesByTrId: TestResultRelatedData["retriesByTrId"],
+  store: AllureStore,
+) => {
+  const retries = retriesByTrId.get(tr.id) ?? [];
+
+  if (!retries.length) {
+    return undefined;
+  }
+
+  if (!tr.isRetry) {
+    return retries.length + 1;
+  }
+
+  const finalId = retries[0].id;
+  // a filter can leave the final attempt out of the report
+  const earlierAttempts = retriesByTrId.get(finalId) ?? (await store.retriesByTrId(finalId));
+
+  return earlierAttempts.length - earlierAttempts.findIndex(({ id }) => id === tr.id);
+};
+
 export const generateTestResults = async (
   _writer: AwesomeDataWriter,
   store: AllureStore,
@@ -172,6 +200,7 @@ export const generateTestResults = async (
   let convertedTrs: ReportTestResult[] = [];
   const related = options.related ?? (await store.relatedByTestResultIds(trs.map(({ id }) => id)));
   const resolutionIssuesByTrId = related.resolutionIssuesByTrId;
+  const includedIds = new Set(trs.map(({ id }) => id));
 
   for (const tr of trs) {
     const trFixtures = related.fixturesByTrId.get(tr.id) ?? [];
@@ -188,8 +217,11 @@ export const generateTestResults = async (
       ...item,
       url: options.resolveHistoryUrl?.(item.url, options.pluginId, item.id) ?? "",
     }));
-    convertedTr.retries = related.retriesByTrId.get(tr.id) ?? [];
+    convertedTr.retries = (related.retriesByTrId.get(tr.id) ?? []).map((retry) =>
+      includedIds.has(retry.id) ? convertRetry(retry) : { ...convertRetry(retry), excluded: true },
+    );
     convertedTr.retriesCount = convertedTr.retries.length;
+    convertedTr.attempt = await getAttemptNumber(tr, related.retriesByTrId, store);
     convertedTr.retry = convertedTr.retriesCount > 0;
     convertedTr.retriesStatusChange = hasRetriesStatusChange(tr, convertedTr.retries);
     convertedTr.isRetry = tr.isRetry;
@@ -787,6 +819,7 @@ export const generateStaticFiles = async (
     allureVersion: string;
     reportFiles: ReportFiles;
     reportDataFiles: ReportFile[];
+    omitEnvGroups?: boolean;
     requiredAssetFeatures?: readonly string[];
     reportUuid: string;
     reportName: string;
@@ -879,6 +912,7 @@ export const generateStaticFiles = async (
     reportLanguage,
     groupBy: groupBy?.length ? groupBy : [],
     cacheKey: reportInfo.createdAt.toString(),
+    hasEnvGroups: payload.omitEnvGroups ? false : undefined,
     layout,
     allureVersion,
     defaultSection,
@@ -888,6 +922,7 @@ export const generateStaticFiles = async (
     overviewHref,
   };
 
+  let index: Buffer;
   try {
     const html = compiledTemplate({
       headTags: headTags.join("\n"),
@@ -901,18 +936,17 @@ export const generateStaticFiles = async (
       singleFile: payload.singleFile,
     });
 
-    await reportFiles.addFile("index.html", injectReportDataScript(html, reportDataFiles));
-
-    return reportInfo;
+    index = injectReportDataScript(html, reportDataFiles);
   } catch (err) {
-    if (err instanceof RangeError) {
-      // eslint-disable-next-line no-console
-      console.error("The report is too large to be generated in the single file mode!");
-      process.exit(1);
+    if (payload.singleFile && err instanceof RangeError) {
+      throw new Error("The report is too large to be generated in the single file mode!", { cause: err });
     }
 
     throw err;
   }
+
+  await reportFiles.addFile("index.html", index);
+  return reportInfo;
 };
 
 export const generateAllCharts = async (

@@ -1,5 +1,5 @@
 import { type ExecFileException, type ExecFileOptionsWithStringEncoding, execFile, spawn } from "node:child_process";
-import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, cp, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import process from "node:process";
@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
 import { formatProcessLogAttachmentName } from "@allurereport/plugin-agent";
+import type { PluginSummary } from "@allurereport/plugin-api";
 import AdmZip from "adm-zip";
 import { attachment, epic, feature, label, step, story } from "allure-js-commons";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vite-plus/test";
@@ -19,7 +20,7 @@ const repoRoot = resolve(commandsDir, "../../../..");
 const yarnRcPath = join(repoRoot, ".yarnrc.yml");
 const requiredPackageEntryPoints = {
   "@allurereport/plugin-log": join(repoRoot, "packages", "plugin-log", "dist", "index.js"),
-  "allure": join(repoRoot, "packages", "cli", "dist", "index.js"),
+  "allure": join(repoRoot, "packages", "cli", "dist", "cli.js"),
 };
 const cliPath = join(repoRoot, "packages", "cli", "cli.js");
 const simpleResultFixture = join(repoRoot, "packages", "reader", "test", "resources", "allure2data", "simple.json");
@@ -69,6 +70,17 @@ const pathExists = async (filePath: string) => {
   } catch {
     return false;
   }
+};
+
+const readOverview = async (output: string): Promise<PluginSummary[]> => {
+  const html = await readFile(join(output, "index.html"), "utf8");
+  const summaries = html.match(/window\.reportSummaries\s*=\s*(\[.*\])/);
+
+  if (!summaries) {
+    throw new Error("Missing report summaries in the overview");
+  }
+
+  return JSON.parse(summaries[1]);
 };
 
 const attachCommandOutput = async (name: string, output: { stdout: string; stderr: string }) => {
@@ -574,6 +586,212 @@ export default class BufferedPlugin {
     35_000,
   );
 
+  it("rejects duplicate normalized plugin IDs before cleaning the previous report", async () => {
+    const cwd = await mkdtemp(join(tempDir, "duplicate-plugins-"));
+    const results = join(cwd, "results");
+    const output = join(cwd, "report");
+    await mkdir(results);
+    await writeFile(join(results, "simple-result.json"), await readFile(simpleResultFixture));
+    await mkdir(output);
+    await writeFile(join(output, "index.html"), "previous report");
+    await writeJson(join(cwd, "allurerc.json"), {
+      plugins: { "awesome": {}, "@company/awesome": { import: "classic" } },
+    });
+
+    const result = await runCommandWithExitCode(
+      process.execPath,
+      [cliPath, "generate", results, "--output", output, "--clean"],
+      { cwd, timeout: 15_000 },
+    );
+    await attachCommandOutput("duplicate plugin IDs", result);
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr + result.stdout).toContain('Duplicate plugin ID "awesome"');
+    expect(await readFile(join(output, "index.html"), "utf8")).toBe("previous report");
+  }, 20_000);
+
+  it.each([
+    { plugin: "awesome", code: 0, fatal: false },
+    { plugin: "classic", code: 0, fatal: false },
+    { plugin: "classic", code: 7, fatal: false },
+    { plugin: "classic", code: 7, fatal: true },
+  ])(
+    "fails run when $plugin cannot write a report (worker exit $code, fatal prepare $fatal)",
+    async ({ plugin, code, fatal }) => {
+      const cwd = await mkdtemp(join(tempDir, "run-output-conflict-"));
+      const config = join(cwd, "config.json");
+      const runner = join(cwd, "runner.cjs");
+      const extra = join(cwd, "extra.mjs");
+      if (fatal) {
+        await writeFile(
+          extra,
+          `
+          import { PluginFatalError } from ${JSON.stringify(import.meta.resolve("@allurereport/plugin-api"))};
+          export default class {
+            prepare() { throw new PluginFatalError("metrics push failed"); }
+          }
+        `,
+        );
+      }
+      await writeJson(config, {
+        output: join(cwd, "out"),
+        plugins: { [plugin]: {}, ...(fatal && { extra: { import: extra } }) },
+      });
+      await writeFile(
+        runner,
+        `
+      const fs = require("node:fs");
+      fs.mkdirSync("allure-results", { recursive: true });
+      fs.copyFileSync(process.argv[2], "allure-results/simple-result.json");
+      fs.mkdirSync("out/${plugin}/data", { recursive: true });
+      fs.writeFileSync("out/${plugin}/data/test-results", "conflict");
+      process.exitCode = ${code};
+    `,
+      );
+      const result = await runCommandWithExitCode(
+        process.execPath,
+        [cliPath, "run", "--config", config, "--", process.execPath, runner, simpleResultFixture],
+        { cwd, timeout: 20_000 },
+      );
+      await attachCommandOutput("run with a report write error", result);
+      expect(result.stderr).toMatch(/EEXIST.*test-results/);
+      if (fatal) {
+        expect(result.stderr).toContain("metrics push failed");
+      }
+      expect(result.exitCode).toBe(code === 0 ? 1 : code);
+      expect(await pathExists(join(cwd, "out/index.html"))).toBe(false);
+    },
+    25_000,
+  );
+
+  it.each([
+    { command: "awesome", plugin: "awesome", other: "off", conflict: "cards" },
+    { command: "classic", plugin: "classic", other: "off", conflict: "cards" },
+    { command: "allure2", plugin: "allure2", other: "off", conflict: "site" },
+    { command: "dashboard", plugin: "dashboard", other: "off", conflict: "site" },
+    { command: "generate", plugin: "classic", other: "off", conflict: "cards" },
+    { command: "generate", plugin: "awesome", other: "off", conflict: "cards" },
+    { command: "generate", plugin: "classic", other: "before", conflict: "cards" },
+    { command: "generate", plugin: "awesome", other: "after", conflict: "cards" },
+    { command: "generate", plugin: "awesome", other: "after", conflict: "stale" },
+    { command: "generate", plugin: "awesome", other: "after", conflict: "site" },
+  ])(
+    "$command fails when $plugin cannot write its report (other report $other, conflict $conflict)",
+    async ({ command, plugin, other, conflict }) => {
+      const healthy = plugin === "classic" ? "awesome" : "classic";
+      const cwd = await mkdtemp(join(tempDir, "output-conflict-"));
+      const results = join(cwd, "results");
+      const config = join(cwd, "config.json");
+      await mkdir(results, { recursive: true });
+      await writeFile(join(results, "simple-result.json"), await readFile(simpleResultFixture));
+      if (command === "generate") {
+        await writeJson(config, {
+          plugins: {
+            ...(other === "before" && { [healthy]: {} }),
+            site: { import: plugin },
+            ...(other === "after" && { [healthy]: {} }),
+          },
+        });
+      } else {
+        await writeJson(config, {});
+      }
+
+      for (const blocked of [false, true]) {
+        await step(blocked ? `generate with a ${conflict} conflict` : "generate a working report", async () => {
+          const output = join(cwd, blocked ? "blocked" : "control");
+          if (blocked) {
+            const dir = join(output, command === "generate" ? "site" : command);
+            const file = conflict === "site" ? dir : join(dir, "data", "test-results");
+            await mkdir(dirname(file), { recursive: true });
+            await writeFile(file, "conflict");
+            if (conflict === "stale") {
+              await writeFile(join(dir, "index.html"), "previous report");
+            }
+          }
+
+          const result = await runCommandWithExitCode(
+            process.execPath,
+            [cliPath, command, results, "--config", config, "--output", output],
+            { cwd, timeout: 15_000 },
+          );
+          await attachCommandOutput(command, result);
+          expect(result.exitCode).toBe(blocked ? 1 : 0);
+          const site = other === "off" ? output : join(output, "site");
+          if (blocked && conflict === "stale") {
+            expect(await readFile(join(site, "index.html"), "utf8")).toBe("previous report");
+          } else {
+            expect(await pathExists(join(site, "index.html"))).toBe(!blocked);
+          }
+          if (other !== "off") {
+            const html = await readFile(join(output, healthy, "index.html"), "utf8");
+            expect(html).toContain('"overviewHref":"../index.html"');
+            const summaries = await readOverview(output);
+            expect(summaries.find(({ pluginId }) => pluginId === healthy)?.href).toBe(`${healthy}/`);
+            const failedReport = summaries.find(({ pluginId }) => pluginId === "site");
+            expect(failedReport?.stats.total).toBe(1);
+            expect(failedReport?.remoteHref ?? failedReport?.href).toBe(blocked ? undefined : "site/");
+          }
+          if (blocked) {
+            expect(result.stderr).toMatch(conflict === "site" ? /ENOTDIR|EEXIST/ : /EEXIST.*test-results/);
+            expect(result.stdout).not.toContain("successfully generated");
+          } else if (command !== "generate") {
+            expect(result.stdout).toContain("successfully generated");
+          }
+        });
+      }
+    },
+    35_000,
+  );
+
+  it("imports the config API without running the caller's command line", async () => {
+    const consumer = `
+      import { defineConfig } from "allure";
+      console.log(defineConfig({ name: "consumer" }).name);
+    `;
+
+    const result = await runCommand(process.execPath, [
+      "--input-type=module",
+      "--eval",
+      consumer,
+      "--",
+      "consumer",
+      "--version",
+    ]);
+
+    expect(result.stdout.trim()).toBe("consumer");
+    expect(result.stderr).toBe("");
+  });
+
+  it("generates a single report when the config imports a separate installation of allure", async () => {
+    const cwd = join(tempDir, "project-with-allure");
+    const local = join(cwd, "node_modules", "allure");
+    const results = join(cwd, "allure-results");
+
+    await cp(join(dirname(cliPath), "dist"), join(local, "dist"), { recursive: true });
+    await copyFile(join(dirname(cliPath), "package.json"), join(local, "package.json"));
+    await symlink(join(repoRoot, "node_modules"), join(local, "node_modules"), "junction");
+    await mkdir(results);
+    await copyFile(simpleResultFixture, join(results, "simple-result.json"));
+    await writeFile(
+      join(cwd, "allurerc.mjs"),
+      `import { defineConfig } from "allure";
+      export default defineConfig({ historyPath: "./history.jsonl" });`,
+    );
+
+    const result = await runCommandWithExitCode(process.execPath, [cliPath, "generate", "allure-results"], {
+      cwd,
+      env: { HOME: cwd, USERPROFILE: cwd },
+      timeout: 15_000,
+    });
+
+    await attachCommandOutput("generate with a separate installation", result);
+    expect(result.exitCode).toBe(0);
+    expect(await pathExists(join(cwd, "allure-report", "index.html"))).toBe(true);
+    const history = await readFile(join(cwd, "history.jsonl"), "utf8");
+    const entries = history.trim().split("\n");
+    expect(entries).toHaveLength(1);
+    expect(Object.values(JSON.parse(entries[0]).testResults)).toMatchObject([{ status: "passed" }]);
+  }, 20_000);
+
   it("runs the built generate command with a TypeScript config", async () => {
     const fixtureDir = join(tempDir, "typescript-config-generate");
     const resultsDir = join(fixtureDir, "allure-results");
@@ -620,6 +838,47 @@ export default config;
       expect(stderr).toBe("");
     });
   }, 240_000);
+
+  it("reports the output of awesome when dump is configured", async () => {
+    const cwd = join(tempDir, "awesome-dump");
+    const config = join(cwd, "allurerc.json");
+    const results = join(cwd, "allure-results");
+    const args = [cliPath, "awesome", results, "-o", "report"];
+
+    await mkdir(results, { recursive: true });
+    await writeFile(join(results, "one-result.json"), await readFile(simpleResultFixture));
+
+    await step("generate the report without a dump", async () => {
+      await writeJson(config, {});
+      const result = await runCommand(process.execPath, args, { cwd });
+      await attachCommandOutput("report", result);
+      expect(await pathExists(join(cwd, "report", "index.html"))).toBe(true);
+      expect(result.stdout).toContain("the report successfully generated");
+      expect(result.stdout + result.stderr).not.toContain("Created a ZIP dump");
+    });
+
+    await step("write a dump while the previous report is still present", async () => {
+      await writeJson(config, { dump: "archive" });
+      const result = await runCommand(process.execPath, args, { cwd });
+      await attachCommandOutput("dump", result);
+      const archive = new AdmZip(join(cwd, "archive.zip"));
+      expect(archive.readAsText("test-results.json")).toContain("Passed test");
+      expect(result.stdout).toContain("Created a ZIP dump");
+      expect(result.stdout + result.stderr).not.toContain("report successfully generated");
+    });
+
+    await step("fail to write the dump when its parent is a file", async () => {
+      await writeJson(config, { dump: "archive.zip/blocked" });
+      const result = await runCommandWithExitCode(process.execPath, args, { cwd });
+      await attachCommandOutput("failed dump", result);
+      const output = result.stdout + result.stderr;
+      expect(result.exitCode).toBe(1);
+      expect(output).toMatch(/ENOTDIR|EEXIST|ENOENT/);
+      expect(output).toMatch(/archive\.zip[\\/]blocked/);
+      expect(output).not.toContain("Created a ZIP dump");
+      expect(output).not.toContain("report successfully generated");
+    });
+  }, 35_000);
 
   it("stores per-environment quality gates in dumps without revalidating the combined report", async () => {
     const fixtureDir = join(tempDir, "generate-quality-gate-dumps");

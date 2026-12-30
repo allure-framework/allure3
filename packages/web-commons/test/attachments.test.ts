@@ -1,3 +1,5 @@
+import { Blob as NodeBlob } from "node:buffer";
+
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { attachmentType, blobAttachment, isPreviewableContentType } from "../src/attachments.js";
@@ -46,6 +48,34 @@ describe("blobAttachment", () => {
     delete (globalThis as any).allureReportDataReady;
     delete (globalThis as any).allureReportData;
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("preserves the bytes and MIME type of a large embedded trace", async () => {
+    const trace = Buffer.alloc(1024 * 1024, 0xff);
+    const fetch = vi.spyOn(globalThis, "fetch");
+
+    trace.set([0x50, 0x4b, 0x03, 0x04]);
+    Object.assign(globalThis, {
+      allureReportDataReady: true,
+      allureReportData: { "data/attachments/trace.zip": trace.toString("base64") },
+    });
+    vi.stubGlobal("Blob", NodeBlob);
+    vi.stubGlobal(
+      "Uint8Array",
+      class extends Uint8Array {
+        static fromBase64(value: string) {
+          return new Uint8Array(Buffer.from(value, "base64"));
+        }
+      },
+    );
+
+    const blob = await blobAttachment("trace", ".zip", "application/vnd.allure.playwright-trace");
+
+    expect(blob.type).toBe("application/zip");
+    expect(blob.size).toBe(trace.length);
+    expect(Buffer.from(await blob.arrayBuffer()).equals(trace)).toBe(true);
+    expect(fetch).toHaveBeenCalledExactlyOnceWith("data:application/zip;base64,");
   });
 
   it.each(["application/vnd.allure.playwright-trace", " Application/Vnd.Allure.Playwright-Trace ; version=1"])(

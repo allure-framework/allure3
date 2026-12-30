@@ -32,6 +32,12 @@ const meta: Meta<typeof Counter> = {
 export default meta;
 type Story = StoryObj<typeof Counter>;
 
+export const Zero: Story = {
+  args: {
+    count: 0,
+  },
+};
+
 export const Small: Story = {
   args: {
     size: "s",

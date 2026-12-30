@@ -3,6 +3,7 @@ import { type CiDescriptor, CiType, GitProvider } from "@allurereport/core-api";
 import { getEnv } from "../utils.js";
 
 const GITLAB_DEFAULT_SERVER_URL = "https://gitlab.com";
+const GITLAB_DEFAULT_PAGES_DOMAIN = "gitlab.io";
 
 const stripTrailingSlashes = (value: string): string => value.replace(/\/+$/, "");
 
@@ -25,6 +26,26 @@ const getGraphqlApiUrl = (): string => {
   const restApiUrl = getRestApiUrl();
 
   return restApiUrl.replace(/\/api\/v4$/, "/api/graphql");
+};
+
+/**
+ * Mirrors how GitLab builds the root namespace URL that serves job artifacts.
+ * CI_PAGES_URL can't be used as is: it may point to a unique domain or include the project path,
+ * but it is the only variable that carries the protocol, port and namespace position of the Pages server.
+ * @see https://gitlab.com/gitlab-org/gitlab/-/blob/master/lib/gitlab/pages/url_builder.rb
+ */
+const getPagesNamespaceUrl = (namespace: string): string => {
+  const pagesDomain = getEnv("CI_PAGES_DOMAIN") || GITLAB_DEFAULT_PAGES_DOMAIN;
+  const pagesUrl = getEnv("CI_PAGES_URL");
+  const { protocol, hostname, port } = new URL(pagesUrl || getServerUrl());
+  const portSuffix = pagesUrl && port ? `:${port}` : "";
+
+  // self-managed instances can serve every namespace from the Pages domain itself
+  if (pagesUrl && hostname === pagesDomain.toLowerCase()) {
+    return `${protocol}//${pagesDomain}${portSuffix}/${namespace}`;
+  }
+
+  return `${protocol}//${namespace}.${pagesDomain}${portSuffix}`;
 };
 
 export type GitlabCiDescriptor = CiDescriptor & {
@@ -189,9 +210,8 @@ export const gitlab: GitlabCiDescriptor = {
   },
 
   get jobArtifactsUrlBase(): string {
-    return (
-      `${new URL(getServerUrl()).protocol}//${getEnv("CI_PROJECT_ROOT_NAMESPACE_SLUG")}.${getEnv("CI_PAGES_DOMAIN") || "gitlab.io"}` +
-      `/-/${getEnv("CI_PROJECT_NAME")}/-/jobs/${this.currentJobId}/artifacts`
-    );
+    const [namespace, ...projectPath] = getEnv("CI_PROJECT_PATH").split("/");
+
+    return `${getPagesNamespaceUrl(namespace.toLowerCase())}/-/${projectPath.join("/")}/-/jobs/${this.currentJobId}/artifacts`;
   },
 };

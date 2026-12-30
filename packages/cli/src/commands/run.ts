@@ -71,8 +71,7 @@ export class RunCommand extends Command {
   });
 
   output = Option.String("--output,-o", {
-    description:
-      "Report directory (default: ./allure-report). Cleared before running tests unless writing a dump. Keep input files separate.",
+    description: "Directory in which to generate Allure reports (default: ./allure-report)",
   });
 
   open = Option.Boolean("--open", {
@@ -310,7 +309,7 @@ export class RunCommand extends Command {
 
     let finalExitCode: number;
     try {
-      const { globalExitCode } = await executeAllureRun({
+      const { globalExitCode, generationFailed } = await executeAllureRun({
         allureReport,
         cwd,
         command,
@@ -326,6 +325,9 @@ export class RunCommand extends Command {
         resultsPatterns,
       });
       finalExitCode = globalExitCode.actual ?? globalExitCode.original;
+      if (generationFailed) {
+        return finalExitCode || 1;
+      }
     } finally {
       await cleanupMutedPlan();
     }

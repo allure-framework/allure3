@@ -36,7 +36,7 @@ export const Dashboard = () => {
 
           const charts = Object.entries(currentChartsData).map(([chartId, value]) => {
             return (
-              <GridItem key={chartId} className={styles["overview-grid-item"]}>
+              <GridItem key={chartId} className={styles["overview-grid-item"]} data-chart-type={value.type}>
                 <ChartWidget chartData={value} t={t} empty={empty} />
               </GridItem>
             );

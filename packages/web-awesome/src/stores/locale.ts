@@ -1,8 +1,8 @@
-import { formatDuration } from "@allurereport/core-api";
 import {
   DEFAULT_LOCALE,
   LANG_LOCALE,
   type LangLocale,
+  formatDurationValue,
   getLocaleDateTimeOverride,
   getReportOptions,
   writeLocalStorage,
@@ -139,9 +139,7 @@ export const waitForI18next = i18next
         return ensureAtSeparator(formatted, i18next.t("ui:at"), formatter.formatToParts(value));
       },
     );
-    i18next.services.formatter!.add("format_duration", (value: number) => {
-      return formatDuration(value);
-    });
+    i18next.services.formatter!.add("format_duration", formatDurationValue);
   });
 
 export const useI18n = (namespace: (typeof namespaces)[number]) => {

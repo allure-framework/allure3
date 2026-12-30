@@ -16,7 +16,7 @@ export const isNew = (history: TrWithStatus[] = []) => history.length === 0;
  * @param htr - The history test result to check.
  * @returns `true` if the history test result has a significant status, `false` otherwise.
  */
-const hasSignificantStatus = (htr: TrWithStatus) => !NON_SIGNIFICANT_HISTORY_STATUSES.includes(htr.status);
+export const hasSignificantStatus = (htr: TrWithStatus) => !NON_SIGNIFICANT_HISTORY_STATUSES.includes(htr.status);
 
 /**
  * @description Gets the most recent significant status from test history.

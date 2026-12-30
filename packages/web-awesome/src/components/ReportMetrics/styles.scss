@@ -144,6 +144,7 @@ summary.sectionTitle {
 }
 
 .tableWrap {
+  container-type: inline-size;
   width: 100%;
   overflow-x: auto;
   border-radius: 6px;
@@ -304,6 +305,10 @@ summary.sectionTitle {
 }
 
 .expandedContent {
+  position: sticky;
+  inset-inline-start: 0;
+  max-width: 100cqw;
+  box-sizing: border-box;
   display: grid;
   padding: 12px;
   border-radius: 6px;
@@ -316,6 +321,10 @@ summary.sectionTitle {
 
   .table {
     min-width: 0;
+  }
+
+  .historyTable {
+    min-width: 520px;
   }
 }
 
@@ -396,4 +405,64 @@ summary.sectionTitle {
   .metrics {
     padding: 16px;
   }
+}
+
+.comparison {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 40px;
+  margin-bottom: 12px;
+
+  > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .emptyInline {
+    width: auto;
+    align-items: center;
+  }
+}
+
+.caption,
+.baseline {
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+
+.baseline {
+  display: block;
+  font-weight: 600;
+}
+
+.samples {
+  margin-bottom: 12px;
+
+  summary {
+    cursor: pointer;
+    color: var(--color-intent-primary-text);
+    font-weight: 600;
+  }
+
+  td {
+    overflow-wrap: anywhere;
+  }
+
+  td.numericCell {
+    white-space: normal;
+  }
+
+  th:first-child {
+    width: 70%;
+  }
+}
+
+.summaryTable th,
+.currentTable th,
+.historyTable th {
+  overflow-wrap: anywhere;
+}
+
+.table td[colspan] {
+  white-space: normal;
 }

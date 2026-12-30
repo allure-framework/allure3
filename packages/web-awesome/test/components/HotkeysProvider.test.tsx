@@ -28,11 +28,11 @@ vi.mock("@/stores/layout", async (importOriginal) => ({
 import { HotkeysProvider } from "@/components/HotkeysProvider";
 import { toggleLayout } from "@/stores/layout";
 
-const press = (init: KeyboardEventInit): KeyboardEvent => {
+const press = (init: KeyboardEventInit, target: HTMLElement = document.body): KeyboardEvent => {
   // cancelable, or preventDefault() would do nothing and every key would look allowed
   const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
 
-  document.body.dispatchEvent(event);
+  target.dispatchEvent(event);
 
   return event;
 };
@@ -48,6 +48,20 @@ describe("HotkeysProvider", () => {
 
   afterEach(() => {
     cleanup();
+  });
+
+  it.each(["Enter", " "])("reserves %j for native activation only on opted-in buttons", (key) => {
+    const { getByText } = render(
+      <div>
+        <button type="button" data-native-activation="">
+          Variables
+        </button>
+        <button type="button">Tree item</button>
+      </div>,
+    );
+
+    expect(press({ key }, getByText("Variables")).defaultPrevented).toBe(false);
+    expect(press({ key }, getByText("Tree item")).defaultPrevented).toBe(true);
   });
 
   it.each([

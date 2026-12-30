@@ -12,6 +12,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import type { ResultFile } from "../src/resultFile.js";
 import {
   convertFixtureResult,
+  convertRetry,
   generateAttachmentsFiles,
   categoryMatch,
   generateHistoryDataPoints,
@@ -90,24 +91,40 @@ describe("report writing", () => {
     expect(events).toEqual(["start 0", "start 1", "finish 0", "cleanup"]);
   });
 
-  it("rejects without starting later batches or waiting for the remaining writes", async () => {
+  it("waits for pending writes and keeps the first failure without starting another batch", async () => {
     const error = new Error("write failed");
-    let release!: () => void;
-    const write = vi.fn(async (item: number) => {
+    const events: string[] = [];
+    const write = async (item: number) => {
+      events.push(`start ${item}`);
       if (item === 0) {
-        throw error;
+        await setImmediate();
+        events.push("finish 0");
+        throw new Error("late failure");
       }
-      await new Promise<void>((resolve) => {
-        release = resolve;
-      });
-    });
+      throw error;
+    };
 
-    try {
-      await expect(writeConcurrently([0, 1, 2], write, 2)).rejects.toBe(error);
-      expect(write.mock.calls.map(([item]) => item)).toEqual([0, 1]);
-    } finally {
-      release();
-    }
+    const writing = writeConcurrently([0, 1, 2], write, 2).finally(() => events.push("cleanup"));
+    await expect(writing).rejects.toBe(error);
+    expect(events).toEqual(["start 0", "start 1", "finish 0", "cleanup"]);
+  });
+});
+
+describe("report retry projection", () => {
+  it("keeps the attempt link, timing and error details without embedding the full result", () => {
+    const error = { message: "Mismatch", trace: "stack", expected: "a", actual: "b" };
+    const retry = {
+      id: "retry",
+      status: "failed" as const,
+      stop: 42,
+      duration: 0,
+      error,
+      parameters: [{ name: "token", value: "secret", masked: true }],
+      steps: [],
+      retries: [],
+    };
+
+    expect(convertRetry(retry)).toEqual({ id: "retry", status: "failed", stop: 42, duration: 0, error });
   });
 });
 
