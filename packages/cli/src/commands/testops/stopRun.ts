@@ -53,7 +53,15 @@ export class TestOpsStopRunCommand extends Command {
 
     try {
       const { testops } = await readRawConfig(process.cwd(), this.config);
-      const { target, params } = resolveStopRunTarget(testops, this.jobRunId);
+      const resolved = resolveStopRunTarget(testops, this.jobRunId);
+      if ("missing" in resolved) {
+        for (const setting of resolved.missing) {
+          this.context.stderr.write(`Warning: Allure TestOps ${setting} is missing. Skipping stop-run.\n`);
+        }
+        return 0;
+      }
+
+      const { target, params } = resolved;
       const result = await stopTestOpsRun(new TestOpsClient(params), target, status, this.closeLaunch);
       const closure = result.closeRequested ? "; launch closure requested" : "";
       this.context.stdout.write(`TestOps job run ${result.jobRunId} stopped${closure}. Launch: ${result.launchUrl}\n`);

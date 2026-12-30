@@ -23,18 +23,23 @@ const parseId = (value: string, name: string): number => {
 export const resolveStopRunTarget = (
   config: TestOpsConfig | undefined,
   jobRunId?: string,
-): { target: StopRunTarget; params: TestOpsClientParams } => {
+): { target: StopRunTarget; params: TestOpsClientParams } | { missing: string[] } => {
   applyAllureCiEnv();
   const { endpoint, accessToken, projectId } = resolvePluginOptions({
     endpoint: config?.endpoint,
     accessToken: config?.accessToken,
     projectId: config?.projectId,
   });
+  const missing: string[] = [];
+  if (!accessToken.trim()) missing.push("access token");
+  if (!endpoint.trim()) missing.push("endpoint");
+  if (!String(projectId).trim()) missing.push("project ID");
+  if (missing.length) return { missing };
+
   const url = URL.parse(endpoint);
   if (!url || !["http:", "https:"].includes(url.protocol) || url.username || url.password) {
-    throw new StopRunError("Invalid or missing TestOps endpoint");
+    throw new StopRunError("Invalid TestOps endpoint");
   }
-  if (!accessToken.trim()) throw new StopRunError("Missing TestOps access token");
   parseId(projectId, "TestOps project ID");
   // Resolve launch links relative to the deployment directory, not its parent.
   const baseUrl = url.pathname.endsWith("/") ? endpoint : `${url.origin}${url.pathname}/`;

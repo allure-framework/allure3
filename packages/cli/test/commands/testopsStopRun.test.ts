@@ -33,6 +33,20 @@ afterEach(() => {
 });
 
 describe("testops stop-run", () => {
+  it.each([
+    ["ALLURE_TOKEN", "access token"],
+    ["ALLURE_ENDPOINT", "endpoint"],
+    ["ALLURE_PROJECT_ID", "project ID"],
+  ])("warns and skips when %s is missing", async (variable, setting) => {
+    vi.stubEnv(variable, "");
+
+    const { exitCode, stderr } = await execute("--status", "passed", "--close-launch");
+
+    expect(stderr).toContain(`Allure TestOps ${setting} is missing`);
+    expect(stopTestOpsRun).not.toHaveBeenCalled();
+    expect(exitCode).toBe(0);
+  });
+
   it.each(["", fileURLToPath(new URL("../../../core/README.md", import.meta.url))])(
     "rejects unsupported config %j before using ambient credentials",
     async (path) => {

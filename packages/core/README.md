@@ -249,6 +249,8 @@ After **all workers for a run** finish, report their outcome, not the cleanup jo
 `allure testops stop-run` needs no result files, upload opt-in or sharing configuration. Supply
 `testops.endpoint`, `testops.accessToken` and `testops.projectId` in the configuration (use
 `--config` / `-c` for a custom path), or set `ALLURE_ENDPOINT`, `ALLURE_TOKEN` and `ALLURE_PROJECT_ID`.
+If any of these settings are missing, the command warns about each missing setting and exits
+with code 0 without contacting TestOps.
 
 The command selects one existing run in this order:
 

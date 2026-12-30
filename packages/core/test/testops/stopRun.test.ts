@@ -36,9 +36,10 @@ describe("resolveStopRunTarget", () => {
   it.each(["https://example.org/testops", "https://example.org/testops/"])(
     "preserves the deployment directory for %s",
     (endpoint) => {
-      const { params } = resolveStopRunTarget({ ...config, endpoint }, "456");
+      const result = resolveStopRunTarget({ ...config, endpoint }, "456");
+      if ("missing" in result) throw new Error("Expected complete TestOps settings");
 
-      const link = new TestOpsClient(params).launchUrlFor(987);
+      const link = new TestOpsClient(result.params).launchUrlFor(987);
 
       expect(link).toBe("https://example.org/testops/launch/987");
     },
@@ -90,24 +91,28 @@ describe("resolveStopRunTarget", () => {
     expect(resolve).toThrow(/job run id/i);
   });
 
-  it.each([
-    { endpoint: "" },
-    { endpoint: "https://user:secret@example.org" },
-    { accessToken: "" },
-    { projectId: "0" },
-    { projectId: "1.5" },
-  ])("rejects invalid credentials %j", (change) => {
-    const resolve = () => resolveStopRunTarget({ ...config, ...change }, "456");
+  it.each([{ endpoint: "https://user:secret@example.org" }, { projectId: "0" }, { projectId: "1.5" }])(
+    "rejects invalid credentials %j",
+    (change) => {
+      const resolve = () => resolveStopRunTarget({ ...config, ...change }, "456");
 
-    expect(resolve).toThrow(/endpoint|token|project/i);
+      expect(resolve).toThrow(/endpoint|token|project/i);
+    },
+  );
+
+  it("reports all missing settings before attempting CI detection", () => {
+    const result = resolveStopRunTarget({ endpoint: " " });
+
+    expect(detect).not.toHaveBeenCalled();
+    expect(result).toEqual({ missing: ["access token", "endpoint", "project ID"] });
   });
 
   it.each([undefined, false])("selects pipeline not shard with sharing %s", (shareLaunchPerPipeline) => {
     const options = { ...config, enabled: false, shareLaunchPerPipeline };
 
-    const { target } = resolveStopRunTarget(options);
+    const result = resolveStopRunTarget(options);
 
-    expect(target).toEqual({ jobUid: "pipeline", jobRunUid: "run" });
+    expect(result).toMatchObject({ target: { jobUid: "pipeline", jobRunUid: "run" } });
   });
 
   it("applies encoded UID overrides before resolving identity", () => {
@@ -116,9 +121,9 @@ describe("resolveStopRunTarget", () => {
     );
     vi.stubEnv("ALLURE_CI_ENV", encoded);
 
-    const { target } = resolveStopRunTarget(config);
+    const result = resolveStopRunTarget(config);
 
-    expect(target).toEqual({ jobUid: "custom", jobRunUid: "0007" });
+    expect(result).toMatchObject({ target: { jobUid: "custom", jobRunUid: "0007" } });
   });
 
   it.each([
