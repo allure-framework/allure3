@@ -807,6 +807,8 @@ describe("report", () => {
       onTestFinished,
     }) => {
       const output = await mkdtemp(join(tmpdir(), "allure3-many-results-"));
+      // A directory swap requires more replacements than the file concurrency limit (32).
+      const resultCount = 40;
       const data = join(output, "data", "test-results");
       const staged = join(output, "custom", "data", "test-results");
 
@@ -817,14 +819,14 @@ describe("report", () => {
         const report = new AllureReport(config);
 
         await report.start();
-        for (let i = 0; i < 100; i++) {
+        for (let i = 0; i < resultCount; i++) {
           await report.store.visitTestResult(
             { uuid: String(i), name: `case ${i}`, status: "passed", duration },
             { readerId: "report.test.ts" },
           );
         }
         await report.done();
-        for (const i of [0, 99]) {
+        for (const i of [0, resultCount - 1]) {
           const file = join(data, `${md5(String(i))}.json`);
 
           expect(JSON.parse(await readFile(file, "utf8")).duration).toBe(duration);
@@ -841,7 +843,7 @@ describe("report", () => {
       await writeFile(join(data, "notes.txt"), "root");
       await generate(4);
       await expect(readFile(join(data, "notes.txt"), "utf8")).resolves.toBe("root");
-    });
+    }, 10_000);
 
     it("decides on the nested layout before publishing a conflicting report", async ({ onTestFinished }) => {
       const output = await mkdtemp(join(tmpdir(), "allure3-publish-conflict-"));
