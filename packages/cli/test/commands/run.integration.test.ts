@@ -1,5 +1,5 @@
 import { type ExecFileException, type ExecFileOptionsWithStringEncoding, execFile, spawn } from "node:child_process";
-import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, cp, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import process from "node:process";
@@ -19,7 +19,7 @@ const repoRoot = resolve(commandsDir, "../../../..");
 const yarnRcPath = join(repoRoot, ".yarnrc.yml");
 const requiredPackageEntryPoints = {
   "@allurereport/plugin-log": join(repoRoot, "packages", "plugin-log", "dist", "index.js"),
-  "allure": join(repoRoot, "packages", "cli", "dist", "index.js"),
+  "allure": join(repoRoot, "packages", "cli", "dist", "cli.js"),
 };
 const cliPath = join(repoRoot, "packages", "cli", "cli.js");
 const simpleResultFixture = join(repoRoot, "packages", "reader", "test", "resources", "allure2data", "simple.json");
@@ -500,6 +500,56 @@ export default class BufferedPlugin {
     },
     35_000,
   );
+
+  it("imports the config API without running the caller's command line", async () => {
+    const consumer = `
+      import { defineConfig } from "allure";
+      console.log(defineConfig({ name: "consumer" }).name);
+    `;
+
+    const result = await runCommand(process.execPath, [
+      "--input-type=module",
+      "--eval",
+      consumer,
+      "--",
+      "consumer",
+      "--version",
+    ]);
+
+    expect(result.stdout.trim()).toBe("consumer");
+    expect(result.stderr).toBe("");
+  });
+
+  it("generates a single report when the config imports a separate installation of allure", async () => {
+    const cwd = join(tempDir, "project-with-allure");
+    const local = join(cwd, "node_modules", "allure");
+    const results = join(cwd, "allure-results");
+
+    await cp(join(dirname(cliPath), "dist"), join(local, "dist"), { recursive: true });
+    await copyFile(join(dirname(cliPath), "package.json"), join(local, "package.json"));
+    await symlink(join(repoRoot, "node_modules"), join(local, "node_modules"), "junction");
+    await mkdir(results);
+    await copyFile(simpleResultFixture, join(results, "simple-result.json"));
+    await writeFile(
+      join(cwd, "allurerc.mjs"),
+      `import { defineConfig } from "allure";
+      export default defineConfig({ historyPath: "./history.jsonl" });`,
+    );
+
+    const result = await runCommandWithExitCode(process.execPath, [cliPath, "generate", "allure-results"], {
+      cwd,
+      env: { HOME: cwd, USERPROFILE: cwd },
+      timeout: 15_000,
+    });
+
+    await attachCommandOutput("generate with a separate installation", result);
+    expect(result.exitCode).toBe(0);
+    expect(await pathExists(join(cwd, "allure-report", "index.html"))).toBe(true);
+    const history = await readFile(join(cwd, "history.jsonl"), "utf8");
+    const entries = history.trim().split("\n");
+    expect(entries).toHaveLength(1);
+    expect(Object.values(JSON.parse(entries[0]).testResults)).toMatchObject([{ status: "passed" }]);
+  }, 20_000);
 
   it("runs the built generate command with a TypeScript config", async () => {
     const fixtureDir = join(tempDir, "typescript-config-generate");
