@@ -8,6 +8,7 @@ import { Command, Option } from "clipanion";
 import { red } from "yoctocolors";
 
 import { resolveCommandEnvironment } from "../utils/environment.js";
+import { logGenerationResult } from "../utils/logs.js";
 import { resolveAndFindResultsDirs } from "../utils/resultsPatterns.js";
 
 export class LogCommand extends Command {
@@ -66,7 +67,7 @@ export class LogCommand extends Command {
 
   async execute() {
     const cwd = await realpath(this.cwd ?? process.cwd());
-    const before = new Date().getTime();
+    const startedAt = Date.now();
     const defaultLogOptions = {
       allSteps: this.allSteps ?? false,
       withTrace: this.withTrace ?? false,
@@ -115,8 +116,6 @@ export class LogCommand extends Command {
 
     await allureReport.done();
 
-    const after = new Date().getTime();
-
-    console.log(`the report successfully generated (${after - before}ms)`);
+    logGenerationResult(config.dump, startedAt);
   }
 }

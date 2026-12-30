@@ -1,5 +1,5 @@
 import { type ExecFileException, type ExecFileOptionsWithStringEncoding, execFile, spawn } from "node:child_process";
-import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, cp, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import process from "node:process";
@@ -19,7 +19,7 @@ const repoRoot = resolve(commandsDir, "../../../..");
 const yarnRcPath = join(repoRoot, ".yarnrc.yml");
 const requiredPackageEntryPoints = {
   "@allurereport/plugin-log": join(repoRoot, "packages", "plugin-log", "dist", "index.js"),
-  "allure": join(repoRoot, "packages", "cli", "dist", "index.js"),
+  "allure": join(repoRoot, "packages", "cli", "dist", "cli.js"),
 };
 const cliPath = join(repoRoot, "packages", "cli", "cli.js");
 const simpleResultFixture = join(repoRoot, "packages", "reader", "test", "resources", "allure2data", "simple.json");
@@ -501,6 +501,56 @@ export default class BufferedPlugin {
     35_000,
   );
 
+  it("imports the config API without running the caller's command line", async () => {
+    const consumer = `
+      import { defineConfig } from "allure";
+      console.log(defineConfig({ name: "consumer" }).name);
+    `;
+
+    const result = await runCommand(process.execPath, [
+      "--input-type=module",
+      "--eval",
+      consumer,
+      "--",
+      "consumer",
+      "--version",
+    ]);
+
+    expect(result.stdout.trim()).toBe("consumer");
+    expect(result.stderr).toBe("");
+  });
+
+  it("generates a single report when the config imports a separate installation of allure", async () => {
+    const cwd = join(tempDir, "project-with-allure");
+    const local = join(cwd, "node_modules", "allure");
+    const results = join(cwd, "allure-results");
+
+    await cp(join(dirname(cliPath), "dist"), join(local, "dist"), { recursive: true });
+    await copyFile(join(dirname(cliPath), "package.json"), join(local, "package.json"));
+    await symlink(join(repoRoot, "node_modules"), join(local, "node_modules"), "junction");
+    await mkdir(results);
+    await copyFile(simpleResultFixture, join(results, "simple-result.json"));
+    await writeFile(
+      join(cwd, "allurerc.mjs"),
+      `import { defineConfig } from "allure";
+      export default defineConfig({ historyPath: "./history.jsonl" });`,
+    );
+
+    const result = await runCommandWithExitCode(process.execPath, [cliPath, "generate", "allure-results"], {
+      cwd,
+      env: { HOME: cwd, USERPROFILE: cwd },
+      timeout: 15_000,
+    });
+
+    await attachCommandOutput("generate with a separate installation", result);
+    expect(result.exitCode).toBe(0);
+    expect(await pathExists(join(cwd, "allure-report", "index.html"))).toBe(true);
+    const history = await readFile(join(cwd, "history.jsonl"), "utf8");
+    const entries = history.trim().split("\n");
+    expect(entries).toHaveLength(1);
+    expect(Object.values(JSON.parse(entries[0]).testResults)).toMatchObject([{ status: "passed" }]);
+  }, 20_000);
+
   it("runs the built generate command with a TypeScript config", async () => {
     const fixtureDir = join(tempDir, "typescript-config-generate");
     const resultsDir = join(fixtureDir, "allure-results");
@@ -547,6 +597,47 @@ export default config;
       expect(stderr).toBe("");
     });
   }, 240_000);
+
+  it("reports the output of awesome when dump is configured", async () => {
+    const cwd = join(tempDir, "awesome-dump");
+    const config = join(cwd, "allurerc.json");
+    const results = join(cwd, "allure-results");
+    const args = [cliPath, "awesome", results, "-o", "report"];
+
+    await mkdir(results, { recursive: true });
+    await writeFile(join(results, "one-result.json"), await readFile(simpleResultFixture));
+
+    await step("generate the report without a dump", async () => {
+      await writeJson(config, {});
+      const result = await runCommand(process.execPath, args, { cwd });
+      await attachCommandOutput("report", result);
+      expect(await pathExists(join(cwd, "report", "index.html"))).toBe(true);
+      expect(result.stdout).toContain("the report successfully generated");
+      expect(result.stdout + result.stderr).not.toContain("Created a ZIP dump");
+    });
+
+    await step("write a dump while the previous report is still present", async () => {
+      await writeJson(config, { dump: "archive" });
+      const result = await runCommand(process.execPath, args, { cwd });
+      await attachCommandOutput("dump", result);
+      const archive = new AdmZip(join(cwd, "archive.zip"));
+      expect(archive.readAsText("test-results.json")).toContain("Passed test");
+      expect(result.stdout).toContain("Created a ZIP dump");
+      expect(result.stdout + result.stderr).not.toContain("report successfully generated");
+    });
+
+    await step("fail to write the dump when its parent is a file", async () => {
+      await writeJson(config, { dump: "archive.zip/blocked" });
+      const result = await runCommandWithExitCode(process.execPath, args, { cwd });
+      await attachCommandOutput("failed dump", result);
+      const output = result.stdout + result.stderr;
+      expect(result.exitCode).toBe(1);
+      expect(output).toMatch(/ENOTDIR|EEXIST|ENOENT/);
+      expect(output).toMatch(/archive\.zip[\\/]blocked/);
+      expect(output).not.toContain("Created a ZIP dump");
+      expect(output).not.toContain("report successfully generated");
+    });
+  }, 35_000);
 
   it("stores per-environment quality gates in dumps without revalidating the combined report", async () => {
     const fixtureDir = join(tempDir, "generate-quality-gate-dumps");

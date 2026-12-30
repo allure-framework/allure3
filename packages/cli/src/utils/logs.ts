@@ -1,3 +1,4 @@
+import * as console from "node:console";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -37,7 +38,6 @@ export const logError = async (
   message: string,
   error: Error,
   log: (formattedMessage: string) => void = (formattedMessage) => {
-    // eslint-disable-next-line no-console
     console.error(red(formattedMessage));
   },
 ) => {
@@ -58,4 +58,10 @@ export const logError = async (
   await writeFile(logFilePath, logs, "utf-8");
 
   log(`${message}. Check logs for more details: ${logFilePath}`);
+};
+
+export const logGenerationResult = (dump: string | undefined, startedAt: number) => {
+  const message = dump ? "Created a ZIP dump of the test results" : "the report successfully generated";
+
+  console.log(`${message} (${Date.now() - startedAt}ms)`);
 };

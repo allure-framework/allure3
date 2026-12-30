@@ -7,6 +7,7 @@ import SlackPlugin, { type SlackPluginOptions } from "@allurereport/plugin-slack
 import { Command, Option, UsageError } from "clipanion";
 import { red } from "yoctocolors";
 
+import { logGenerationResult } from "../utils/logs.js";
 import { resolveAndFindResultsDirs } from "../utils/resultsPatterns.js";
 
 export class SlackCommand extends Command {
@@ -69,7 +70,7 @@ export class SlackCommand extends Command {
     }
 
     const cwd = await realpath(this.cwd ?? process.cwd());
-    const before = new Date().getTime();
+    const startedAt = Date.now();
     const defaultSlackOptions = {
       token: this.token,
       channel: this.channel,
@@ -103,8 +104,6 @@ export class SlackCommand extends Command {
 
     await allureReport.done();
 
-    const after = new Date().getTime();
-
-    console.log(`the report successfully generated (${after - before}ms)`);
+    logGenerationResult(config.dump, startedAt);
   }
 }
