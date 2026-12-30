@@ -7,6 +7,7 @@ import Allure2Plugin, { type Allure2PluginOptions } from "@allurereport/plugin-a
 import { Command, Option } from "clipanion";
 import { red } from "yoctocolors";
 
+import { logGenerationResult } from "../utils/logs.js";
 import { resolveAndFindResultsDirs } from "../utils/resultsPatterns.js";
 
 export class Allure2Command extends Command {
@@ -75,7 +76,7 @@ export class Allure2Command extends Command {
 
   async execute() {
     const cwd = await realpath(this.cwd ?? process.cwd());
-    const before = new Date().getTime();
+    const startedAt = Date.now();
     const defaultAllure2Options = {
       singleFile: this.singleFile ?? false,
       reportLanguage: this.reportLanguage,
@@ -113,10 +114,11 @@ export class Allure2Command extends Command {
       await allureReport.readDirectory(directory);
     }
 
-    await allureReport.done();
+    const { failed } = await allureReport.done();
+    if (failed) {
+      return 1;
+    }
 
-    const after = new Date().getTime();
-
-    console.log(`the report successfully generated (${after - before}ms)`);
+    logGenerationResult(config.dump, startedAt);
   }
 }

@@ -1,12 +1,35 @@
 import * as console from "node:console";
-import { basename, dirname, resolve } from "node:path";
+import { randomUUID } from "node:crypto";
+import { mkdir, open, rename, rm } from "node:fs/promises";
+import { format, parse } from "node:path";
 import { cwd as processCwd, exit } from "node:process";
 
-import { AllureReport, readRawConfig, resolveConfig } from "@allurereport/core";
+import { AllureReport, readRawConfig } from "@allurereport/core";
+import { type TestPlan, createFilteredTestPlan } from "@allurereport/core-api";
 import { Command, Option } from "clipanion";
 import { red } from "yoctocolors";
 
 import { resolveAndFindResultsDirs } from "../utils/resultsPatterns.js";
+
+const writeTestPlan = async (output: string, plan: TestPlan) => {
+  // Keep ".." intact so the filesystem follows any preceding directory symlinks first.
+  const { dir, root } = parse(output);
+  if (dir) {
+    await mkdir(dir, { recursive: true });
+  }
+
+  const temporary = format({ dir, root, base: `.allure-testplan-${randomUUID()}.tmp` });
+  const content = JSON.stringify(plan);
+  const file = await open(temporary, "wx");
+
+  try {
+    await file.writeFile(content).finally(() => file.close());
+    await rename(temporary, output);
+  } catch (error) {
+    await rm(temporary, { force: true }).catch((cleanupError) => console.warn(cleanupError));
+    throw error;
+  }
+};
 
 export class TestPlanCommand extends Command {
   static paths = [["testplan"]];
@@ -41,7 +64,7 @@ export class TestPlanCommand extends Command {
   });
 
   mutedOnly = Option.Boolean("--muted-only", false, {
-    description: "Generate only the excludedTests array, including when it is empty",
+    description: "Generate a test plan containing only muted tests. Skip generation when there are none",
   });
 
   async execute() {
@@ -50,36 +73,29 @@ export class TestPlanCommand extends Command {
     const { resultDirectories, patterns } = await resolveAndFindResultsDirs(cwd, this.resultsDir, rawConfig.resultsDir);
 
     if (!resultDirectories.length) {
-      console.error(red(`No test results directories found matching pattern: ${patterns}`));
+      console.error(red(`No test results directories found matching pattern: ${patterns.join(", ")}`));
       exit(1);
       return;
     }
 
-    const before = new Date().getTime();
-    const resolved = resolve(this.output ?? "./testplan.json");
-    const output = dirname(resolved);
-    const fileName = basename(resolved);
-    const config = await resolveConfig({
-      output: output,
-      plugins: {
-        "@allurereport/plugin-testplan": {
-          options: { fileName, mutedOnly: this.mutedOnly },
-        },
-      },
-    });
+    const output = this.output ?? "testplan.json";
+    const results = await AllureReport.readTestResults(resultDirectories);
+    const plan = createFilteredTestPlan(results, { mutedOnly: this.mutedOnly });
 
-    const allureReport = new AllureReport(config);
-
-    await allureReport.start();
-
-    for (const directory of resultDirectories) {
-      await allureReport.readDirectory(directory);
+    if (!plan) {
+      const msg = this.mutedOnly ? "no muted tests found" : "no tests included in test plan";
+      console.log(`${msg}, skipping the generation`);
+      return;
     }
 
-    await allureReport.done();
+    try {
+      await writeTestPlan(output, plan);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.error(red(`Could not write test plan to ${output}: ${message}`));
+      return 1;
+    }
 
-    const after = new Date().getTime();
-
-    console.log(`the report successfully generated (${after - before}ms)`);
+    console.log(`test plan written to ${output}`);
   }
 }

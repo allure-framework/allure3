@@ -192,7 +192,7 @@ describe("awesome command", () => {
       historyPath: undefined,
       hideLabels: ["owner", "tag"],
     });
-    const reportConfig = (AllureReport as Mock).mock.calls[0]?.[0];
+    const reportConfig = vi.mocked(AllureReport).mock.calls[0][0];
 
     expect(reportConfig.plugins).toEqual(
       expect.arrayContaining([

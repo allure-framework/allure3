@@ -14,6 +14,7 @@ export class GenerateCommand extends Command {
     description: "Generates the report in the specified directory.",
     details:
       "This command generates a report from the provided Allure Results directories. " +
+      "When the configuration writes a dump archive, --clean and --open are ignored. " +
       "When a quality gate is configured, the command validates the loaded results and finishes writing the report or dump before returning its status. " +
       "Use --distinct-quality-gate-exit-code to distinguish a failed gate (2) from an unsuccessful generation (1).",
     examples: [
@@ -137,14 +138,14 @@ export class GenerateCommand extends Command {
       clean: this.clean,
     });
 
-    if (!result) {
-      return;
+    if (!result || result.generationFailed) {
+      return result?.exitCode;
     }
 
-    if (config.open) {
+    if (config.open && !config.dump && result.servePath) {
       await serve({
         ...serverOptionsFromConfig(config),
-        servePath: config.output,
+        servePath: result.servePath,
         open: true,
       });
     }

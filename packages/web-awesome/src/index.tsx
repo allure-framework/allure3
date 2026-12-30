@@ -1,4 +1,3 @@
-import "preact/debug";
 import { ensureReportDataReady, getReportOptions, testPlatform } from "@allurereport/web-commons";
 import { Spinner, SvgIcon, allureIcons } from "@allurereport/web-components/core";
 
@@ -19,7 +18,7 @@ import { SectionSwitcher } from "@/components/SectionSwitcher";
 import { fetchEnvStats, fetchReportStats, getLocale, waitForI18next } from "@/stores";
 import { fetchCategoriesData } from "@/stores/categories";
 import { fetchPieChartData } from "@/stores/chart";
-import { currentEnvironment, environmentsStore, fetchEnvironments } from "@/stores/env";
+import { currentEnvironment, environmentsStore, fetchEnvironments, invalidateTestEnvGroups } from "@/stores/env";
 import { fetchEnvInfo } from "@/stores/envInfo";
 import { fetchGlobals } from "@/stores/globals";
 import { isLayoutLoading, layoutStore } from "@/stores/layout";
@@ -101,6 +100,7 @@ window.__allureLiveReload = async (reportUuid) => {
     const testResultId = currentTrId.value;
 
     if (isTestResultRoute.value && testResultId) {
+      invalidateTestEnvGroups();
       await Promise.all([
         fetchTestResult(testResultId, { force: true }),
         refreshEnvironmentData(),

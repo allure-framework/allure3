@@ -8,6 +8,7 @@ import { useI18n } from "@/stores";
 import { navigateToTestResult } from "@/stores/router";
 import { testResultNavStore } from "@/stores/testResults";
 import { getTestResultTabForTestResultId } from "@/stores/testResultTabs";
+import { getFinalTestResultId } from "@/utils/attempts";
 
 import * as styles from "./styles.scss";
 
@@ -192,7 +193,9 @@ export const TrNavigation = (props: Props) => {
     return null;
   }
 
-  const isHidden = !!testResult?.isRetry;
+  const navId = getFinalTestResultId(testResult) ?? testResult.id;
+  // the final result of an earlier attempt can be left out of the report
+  const isHidden = testResult.isRetry && !trData.value.includes(navId);
   const hasFullName = !!testResult?.fullName;
   const hasCopyMenu = hasFullName || !!testResult.testCase?.id || !!testResult.retryHash;
 
@@ -210,7 +213,7 @@ export const TrNavigation = (props: Props) => {
           retryHash={testResult.retryHash}
         />
       )}
-      {!isHidden && <Controls currentId={testResult.id} />}
+      {!isHidden && <Controls currentId={navId} />}
     </div>
   );
 };

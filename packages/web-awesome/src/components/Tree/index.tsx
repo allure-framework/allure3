@@ -9,13 +9,14 @@ import { collapsedEnvironments, currentEnvironment, environmentNameById, environ
 import { flatTree, getFlatTreeNode, setTreeFocusId, treeFocusId, treeScrollPaneToTopPending } from "@/stores/keyboard";
 import { useI18n } from "@/stores/locale";
 import { navigateToTestResult } from "@/stores/router";
-import { currentTrId } from "@/stores/testResult";
+import { currentFinalTrId } from "@/stores/testResults";
 import {
   collapsedTrees,
   filteredTree,
   isTreeOpened,
   noTests,
   noTestsFound,
+  setSubtreeState,
   toggleTree,
   treeStore,
 } from "@/stores/tree";
@@ -37,7 +38,7 @@ export const TreeList = () => {
   const { t: tControls } = useI18n("controls");
   const { t: tEnvironments } = useI18n("environments");
   const { t: tooltip } = useI18n("transitions");
-  const trId = currentTrId.value;
+  const trId = currentFinalTrId.value;
   const focusedId = treeFocusId.value;
 
   const currentTreeStatus = treeStatus.value;
@@ -144,6 +145,7 @@ export const TreeList = () => {
                 statistic={soleStatistic}
                 collapsedTrees={collapsedTrees.value}
                 toggleTree={toggleTree}
+                onSubtreeToggle={setSubtreeState}
                 isGroupOpened={isTreeOpened}
                 navigateTo={treeNavigateTo}
                 tree={treeLocalizer(filteredTree.value[soleId])}
@@ -167,6 +169,7 @@ export const TreeList = () => {
                 statistic={statsByEnvStore.value.data[currentEnvironment.value]}
                 collapsedTrees={collapsedTrees.value}
                 toggleTree={toggleTree}
+                onSubtreeToggle={setSubtreeState}
                 isGroupOpened={isTreeOpened}
                 navigateTo={treeNavigateTo}
                 tree={treeLocalizer(currentTree)}
@@ -229,6 +232,7 @@ export const TreeList = () => {
                         reportStatistic={reportStatsStore.value.data}
                         collapsedTrees={collapsedTrees.value}
                         toggleTree={toggleTree}
+                        onSubtreeToggle={setSubtreeState}
                         isGroupOpened={isTreeOpened}
                         statusFilter={currentTreeStatus}
                         navigateTo={treeNavigateTo}

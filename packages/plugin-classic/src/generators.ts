@@ -36,7 +36,7 @@ import {
   createTreeByLabels,
   processTree,
 } from "@allurereport/plugin-api";
-import { convertFixtureResult, writeConcurrently } from "@allurereport/plugin-api/internal/report";
+import { convertFixtureResult, convertRetry, writeConcurrently } from "@allurereport/plugin-api/internal/report";
 import {
   copyReportStaticAssets,
   getReportStaticAsset,
@@ -155,7 +155,7 @@ export const generateTestResults = async (
       ...item,
       url: resolveClassicHistoryUrl(item, options.pluginId ?? "", options.resolveHistoryUrl),
     }));
-    convertedTr.retries = related.retriesByTrId.get(tr.id) ?? [];
+    convertedTr.retries = related.retriesByTrId.get(tr.id)?.map(convertRetry) ?? [];
     convertedTr.retry = convertedTr.retries.length > 0;
     convertedTr.isRetry = tr.isRetry;
     convertedTr.setup = convertedTrFixtures.filter((f) => f.type === "before");
@@ -360,6 +360,7 @@ export const generateStaticFiles = async (
     runSummary,
   };
 
+  let index: Buffer;
   try {
     const html = compiledTemplate({
       headTags: headTags.join("\n"),
@@ -373,16 +374,16 @@ export const generateStaticFiles = async (
       singleFile: payload.singleFile,
     });
 
-    await reportFiles.addFile("index.html", injectReportDataScript(html, reportDataFiles));
+    index = injectReportDataScript(html, reportDataFiles);
   } catch (err) {
-    if (err instanceof RangeError) {
-      // eslint-disable-next-line no-console
-      console.error("The report is too large to be generated in the single file mode!");
-      process.exit(1);
+    if (payload.singleFile && err instanceof RangeError) {
+      throw new Error("The report is too large to be generated in the single file mode!", { cause: err });
     }
 
     throw err;
   }
+
+  await reportFiles.addFile("index.html", index);
 };
 
 export const generateTreeByCategories = async (

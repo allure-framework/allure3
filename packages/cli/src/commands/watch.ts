@@ -1,10 +1,9 @@
 import * as console from "node:console";
 import { realpath } from "node:fs/promises";
-import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
 
-import { AllureReport, isFileNotFoundError, readConfig } from "@allurereport/core";
+import { AllureReport, readConfig } from "@allurereport/core";
 import type { Watcher } from "@allurereport/directory-watcher";
 import { allureResultsDirectoriesWatcher, newFilesInDirectoryWatcher } from "@allurereport/directory-watcher";
 import Awesome from "@allurereport/plugin-awesome";
@@ -14,6 +13,7 @@ import { PathResultFile } from "@allurereport/reader-api";
 import { serve } from "@allurereport/static-server";
 import { Command, Option } from "clipanion";
 
+import { cleanOutputDirectory } from "../utils/cleanOutput.js";
 import { resolveResultsPatterns } from "../utils/resultsPatterns.js";
 import { serverOptionsFromConfig } from "../utils/serverOptions.js";
 import { boundedTerminationSignal, notifySignals, waitForAbort } from "../utils/signals.js";
@@ -64,7 +64,7 @@ export class WatchCommand extends Command {
   });
 
   output = Option.String("--output,-o", {
-    description: "The output directory name. Absolute paths are accepted as well (default: allure-report)",
+    description: "Directory in which to generate Allure reports (default: ./allure-report)",
   });
 
   reportName = Option.String("--report-name,--name", {
@@ -115,11 +115,10 @@ export class WatchCommand extends Command {
     const useDynamicNameDiscovery = resultsPatterns.length === 0;
 
     try {
-      await rm(config.output, { recursive: true });
-    } catch (e) {
-      if (!isFileNotFoundError(e)) {
-        console.error("could not clean output directory", e);
-      }
+      await cleanOutputDirectory({ cwd, output: config.output });
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : String(error));
+      return 1;
     }
 
     // FIXME: do we need to start the server when there's no servable reports in the config?
@@ -129,6 +128,15 @@ export class WatchCommand extends Command {
       live: false,
       open: false,
     });
+    const configuredIds = new Set(config.plugins?.map(({ id }) => id));
+    const internalPluginId = (name: string) => {
+      let id = name;
+      for (let i = 2; configuredIds.has(id); i++) {
+        id = `${name}-${i}`;
+      }
+      return id;
+    };
+
     const allureReport = new AllureReport({
       ...config,
       plugins: [
@@ -147,13 +155,13 @@ export class WatchCommand extends Command {
               },
             ]),
         {
-          id: "watch log",
+          id: internalPluginId("watch log"),
           enabled: true,
           options: {},
           plugin: new ProgressPlugin({ preserve: this.preserve }),
         },
         {
-          id: "server reload",
+          id: internalPluginId("server reload"),
           enabled: true,
           options: {},
           plugin: new ServerReloadPlugin({

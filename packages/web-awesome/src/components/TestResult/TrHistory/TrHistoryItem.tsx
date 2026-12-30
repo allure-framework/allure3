@@ -1,4 +1,5 @@
 import { type HistoryTestResult, formatDuration } from "@allurereport/core-api";
+import { hasErrorDiff, normalizeErrorText } from "@allurereport/web-commons";
 import {
   ArrowButton,
   IconButton,
@@ -18,6 +19,13 @@ import * as styles from "@/components/TestResult/TrHistory/styles.scss";
 
 type Props = {
   historyTr: HistoryTestResult;
+};
+
+const historyErrorText = (local?: string, nested?: string) => {
+  if (normalizeErrorText(local)) {
+    return local;
+  }
+  return normalizeErrorText(nested) ? nested : undefined;
 };
 
 const getDate = (historyTr: HistoryTestResult) => {
@@ -48,6 +56,9 @@ const HistoryDate = (props: { date: string | undefined }) => {
 export const TrHistoryItem: FunctionalComponent<Props> = (props) => {
   const { historyTr } = props;
   const { status, error, duration, url } = historyTr;
+  const message = historyErrorText(historyTr.message, error?.message);
+  const trace = historyErrorText(historyTr.trace, error?.trace);
+  const hasError = Boolean(message || trace || hasErrorDiff(error));
   const [isOpened, setIsOpen] = useState(false);
   const historyDate = getDate(historyTr);
   const formattedDuration = duration ? formatDuration(duration) : undefined;
@@ -97,9 +108,10 @@ export const TrHistoryItem: FunctionalComponent<Props> = (props) => {
   return (
     <div data-testid={"test-result-history-item"}>
       <div className={styles["test-result-history-item-header"]}>
-        {Boolean(error) && (
+        {hasError && (
           <ArrowButton
             aria-label={"toggle history error"}
+            aria-expanded={isOpened}
             isOpened={isOpened}
             icon={allureIcons.arrowsChevronDown}
             onClick={() => setIsOpen((value) => !value)}
@@ -113,9 +125,9 @@ export const TrHistoryItem: FunctionalComponent<Props> = (props) => {
           <div className={styles["test-result-history-item-wrap"]}>{renderItemContent()}</div>
         )}
       </div>
-      {isOpened && error && (
+      {isOpened && hasError && (
         <div>
-          <TrError {...error} status={status} />
+          <TrError {...error} message={message} trace={trace} showMessage={Boolean(message)} status={status} />
         </div>
       )}
     </div>

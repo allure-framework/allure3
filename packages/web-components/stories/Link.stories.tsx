@@ -34,6 +34,16 @@ export const AnchorLink: Story = {
   },
 };
 
+export const LongText: Story = {
+  render: (args) => (
+    <div style={{ width: "220px" }}>
+      <Link {...args} href="https://example.com">
+        Open the full report for the nightly regression run on the staging environment
+      </Link>
+    </div>
+  ),
+};
+
 export const ButtonLink: Story = {
   args: {
     href: undefined,

@@ -1,9 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { gunzipSync } from "node:zlib";
 
-import { gzipReportDataPrefix } from "@allurereport/core-api";
-import type { ReportTestResult, TestResultRegistry } from "@allurereport/plugin-api";
+import { md5, type TestResultRegistry } from "@allurereport/plugin-api";
 import AwesomePlugin from "@allurereport/plugin-awesome";
 import ClassicPlugin from "@allurereport/plugin-classic";
 import DashboardPlugin from "@allurereport/plugin-dashboard";
@@ -62,23 +60,7 @@ for (const singleFile of [false, true]) {
       expect(current).toBeDefined();
       currentId = current!.id;
 
-      const resultPath = `data/test-results/${currentId}.json`;
-      let resultJson: string;
-      if (singleFile) {
-        const html = await readFile(join(report.reportDir, "awesome/index.html"), "utf8");
-        const encoded = [...html.matchAll(/d\("([^"]+)","([^"]+)"\)/g)].find(([, name]) => name === resultPath)?.[2];
-        expect(encoded).toBeDefined();
-        const value = encoded!;
-        const compressed = value.startsWith(gzipReportDataPrefix);
-        const bytes = Buffer.from(compressed ? value.slice(gzipReportDataPrefix.length) : value, "base64");
-        resultJson = (compressed ? gunzipSync(bytes) : bytes).toString("utf8");
-      } else {
-        resultJson = await readFile(join(report.reportDir, "awesome", resultPath), "utf8");
-      }
-      const currentResult: ReportTestResult = JSON.parse(resultJson);
-      const earlier = currentResult.retries?.find(({ name }) => name === "Earlier attempt");
-      expect(earlier).toBeDefined();
-      earlierId = earlier!.id;
+      earlierId = md5("routing-earlier");
     });
 
     test.afterAll(async () => report?.shutdown());

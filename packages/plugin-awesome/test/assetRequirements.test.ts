@@ -1,4 +1,4 @@
-import type { GlobalAttachmentLink, TestStepResult } from "@allurereport/core-api";
+import type { AttachmentTestStepResult, GlobalAttachmentLink } from "@allurereport/core-api";
 import type { PluginGlobals, ReportTestResult } from "@allurereport/plugin-api";
 import { feature, story } from "allure-js-commons";
 import { beforeEach, expect, it } from "vite-plus/test";
@@ -9,7 +9,7 @@ beforeEach(async () => {
   await feature("selective-single-file-assets");
   await story("attachment-requirements");
 });
-const attachment = (contentType: string): TestStepResult => ({
+const attachment = (contentType: string): AttachmentTestStepResult => ({
   type: "attachment",
   link: {
     id: "attachment",
@@ -23,19 +23,13 @@ const attachment = (contentType: string): TestStepResult => ({
 });
 const empty = { setup: [], teardown: [], steps: [], history: [], attachments: [] } as unknown as ReportTestResult;
 const globals: PluginGlobals = { errors: [], attachments: [] };
-it("retains source viewers and nested/fixture/retry attachments", () => {
+it("retains source viewers and nested, fixture and result attachments", () => {
   const test = {
     ...empty,
     steps: [{ type: "step", name: "nested", status: "passed", parameters: [], steps: [attachment("text/markdown")] }],
     setup: [{ id: "setup", name: "setup", type: "before", status: "passed", steps: [attachment("text/html")] }],
     teardown: [{ id: "teardown", name: "teardown", type: "after", status: "passed", steps: [attachment("text/csv")] }],
-    retries: [
-      {
-        ...empty,
-        sourceMetadata: { readerId: "test", metadata: {} },
-        steps: [attachment("application/vnd.allure.diagrams.mermaid")],
-      },
-    ],
+    attachments: [attachment("application/vnd.allure.diagrams.mermaid")],
   } satisfies ReportTestResult;
   expect(collectViewerAssetFeatures([test], [{ contentType: "application/vnd.allure.http+json" }], globals)).toEqual([
     "attachment-code",
@@ -82,7 +76,7 @@ it.each([
   ],
   ["setup error", { setup: [{ steps: [], error: comparison }] }],
   ["teardown error", { teardown: [{ steps: [], error: comparison }] }],
-  ["retry error", { retries: [{ steps: [], error: comparison }] }],
+  ["retry error", { retries: [{ id: "retry", status: "failed", error: comparison }] }],
   ["historical error", { history: [{ error: comparison }] }],
 ])("retains comparison assets when only %s requires them", (_name, result) => {
   const test = { ...empty, ...result } as ReportTestResult;

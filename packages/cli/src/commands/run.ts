@@ -5,13 +5,14 @@ import process from "node:process";
 
 import { applyAllureCiEnv, readAllureCiEnv } from "@allurereport/ci";
 import { Logger } from "@allurereport/cli-commons";
-import { AllureReport, isFileNotFoundError, readConfig } from "@allurereport/core";
+import { AllureReport, readConfig } from "@allurereport/core";
 import { formatDuration, type TestPlan } from "@allurereport/core-api";
 import Awesome from "@allurereport/plugin-awesome";
 import { AllureTestOpsClient } from "@allurereport/service";
 import { serve } from "@allurereport/static-server";
 import { Command, Option, UsageError } from "clipanion";
 
+import { cleanOutputDirectory } from "../utils/cleanOutput.js";
 import {
   environmentNameOption,
   environmentOption,
@@ -70,11 +71,11 @@ export class RunCommand extends Command {
   });
 
   output = Option.String("--output,-o", {
-    description: "The output file name, allure.csv by default. Accepts absolute paths (default: ./allure-report)",
+    description: "Directory in which to generate Allure reports (default: ./allure-report)",
   });
 
   open = Option.Boolean("--open", {
-    description: "Open the report in the default browser after generation (default: false)",
+    description: "Open the report in the default browser after generation. Ignored in dump mode (default: false)",
   });
 
   port = Option.String("--port", {
@@ -271,13 +272,15 @@ export class RunCommand extends Command {
     const resolvedEnvironment = resolveCommandEnvironment(config, environmentOptions);
     const withQualityGate = !!config.qualityGate && config.qualityGate.enabled !== false;
 
-    try {
-      await rm(config.output, { recursive: true });
-    } catch (e) {
-      if (!isFileNotFoundError(e)) {
-        runLogger.error(`Could not clean output directory: ${e instanceof Error ? e.message : String(e)}`);
+    if (!config.dump) {
+      try {
+        await cleanOutputDirectory({ cwd, output: config.output });
+      } catch (error) {
+        runLogger.error(error instanceof Error ? error.message : String(error));
+        return 1;
       }
     }
+
     const allureReport = new AllureReport({
       ...config,
       environment: resolvedEnvironment?.id,
@@ -306,7 +309,7 @@ export class RunCommand extends Command {
 
     let finalExitCode: number;
     try {
-      const { globalExitCode } = await executeAllureRun({
+      const { globalExitCode, generationFailed } = await executeAllureRun({
         allureReport,
         cwd,
         command,
@@ -322,13 +325,16 @@ export class RunCommand extends Command {
         resultsPatterns,
       });
       finalExitCode = globalExitCode.actual ?? globalExitCode.original;
+      if (generationFailed) {
+        return finalExitCode || 1;
+      }
     } finally {
       await cleanupMutedPlan();
     }
 
     runLogger.info(`Completed with exit code ${finalExitCode} after ${formatDuration(Date.now() - before)}`);
 
-    if (config.open) {
+    if (config.open && !config.dump) {
       await serve({
         ...serverOptionsFromConfig(config),
         servePath: config.output,

@@ -11,7 +11,7 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(50% - 12px)), 1fr));
 
   @media (max-width: 480px) {
-    &:has([data-value-trends]) {
+    &:has([data-value-trends], [data-chart-type="durations"]) {
       grid-template-columns: minmax(0, 1fr);
     }
   }

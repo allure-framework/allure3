@@ -1,7 +1,8 @@
 import { ReportFetchError, errorMessageFromUnknown, fetchReportJsonData } from "@allurereport/web-commons";
-import { signal } from "@preact/signals";
+import { computed, signal } from "@preact/signals";
 
 import { type ReportTestResult } from "../../types";
+import { getFinalTestResultId } from "../utils/attempts";
 import { currentEnvironment } from "./env";
 import { currentTrId } from "./testResult";
 import { type StoreSignalState } from "./types";
@@ -16,6 +17,12 @@ export const testResultStore = signal<StoreSignalState<TrStoreState>>({
   loading: true,
   error: undefined,
   data: undefined,
+});
+
+export const currentFinalTrId = computed(() => {
+  const testResultId = currentTrId.value;
+
+  return testResultId && (getFinalTestResultId(testResultStore.value.data?.[testResultId]) ?? testResultId);
 });
 
 export const testResultNavStore = signal<StoreSignalState<TrNavStoreState>>({

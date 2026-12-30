@@ -378,8 +378,10 @@ describe("generate function", () => {
     AllureReportMock.prototype.readDirectory.mockImplementationOnce(async () => {
       events.push("readDirectory");
     });
-    AllureReportMock.prototype.done.mockImplementationOnce(async () => {
+    AllureReportMock.prototype.done.mockImplementationOnce(async function (this: { summaryFiles: string[] }) {
+      this.summaryFiles = ["/report/summary.json"];
       events.push("done");
+      return { failed: false };
     });
     vi.mocked(createReportContext).mockImplementationOnce(async () => {
       events.push("summary");
@@ -393,7 +395,10 @@ describe("generate function", () => {
       collectSummary: true,
     });
 
-    expect(createReportContext).toHaveBeenCalledWith("./report", { onError: expect.any(Function) });
+    expect(createReportContext).toHaveBeenCalledWith("./report", {
+      summaryFiles: ["/report/summary.json"],
+      onError: expect.any(Function),
+    });
     expect(result).toEqual({ summary, exitCode: 0 });
     expect(events).toEqual(["readDirectory", "done", "summary"]);
   });

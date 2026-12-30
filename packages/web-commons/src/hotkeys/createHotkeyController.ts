@@ -25,6 +25,9 @@ const bindingMatchesScope = (binding: HotkeyBinding, activeScope: HotkeyScope): 
   return scopes.includes(activeScope);
 };
 
+const usesNativeActivation = (target: EventTarget | null): target is HTMLButtonElement =>
+  target instanceof HTMLButtonElement && target.hasAttribute("data-native-activation");
+
 const runBinding = (event: KeyboardEvent, binding: HotkeyBinding, activeScope: HotkeyScope) => {
   if (!bindingMatchesScope(binding, activeScope)) {
     return false;
@@ -36,6 +39,9 @@ const runBinding = (event: KeyboardEvent, binding: HotkeyBinding, activeScope: H
 
   if (binding.preventDefault !== false) {
     event.preventDefault();
+    if (usesNativeActivation(event.target)) {
+      event.target.blur();
+    }
   }
 
   if (binding.stopPropagation) {
@@ -53,6 +59,11 @@ export const createHotkeyController = (options: HotkeyControllerOptions) => {
     }
 
     if (event.isComposing) {
+      return;
+    }
+
+    // Native buttons handle Enter and Space themselves, including Space on keyup.
+    if (usesNativeActivation(event.target) && (event.key === "Enter" || event.key === " ")) {
       return;
     }
 

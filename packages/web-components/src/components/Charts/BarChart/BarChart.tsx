@@ -46,6 +46,7 @@ type BarChartProps<T extends BarDatum> = {
   formatIndexBy?: (value: T, indexBy: Extract<keyof T, string>) => string;
   renderBottomTick?: (props: AxisTickProps<number | string>) => any;
   bottomTickSize?: number;
+  minBottomTickSpacing?: number;
   onBarClick?: (value: { data: T }) => void;
   padding?: number;
   hasValueFn?: (data: T) => boolean;
@@ -90,6 +91,7 @@ export const BarChart = <T extends BarDatum>(props: BarChartProps<T>) => {
     layout = "vertical",
     formatTrendValue,
     valueTrends,
+    minBottomTickSpacing = valueTrends ? 52 : undefined,
   } = props;
   const legendMap = useMemo(() => new Map(legend.map((item) => [item.id, item])), [legend]);
   const barKeys = useMemo(
@@ -245,12 +247,15 @@ export const BarChart = <T extends BarDatum>(props: BarChartProps<T>) => {
             indexScale={{ type: "band", round: !valueTrends }}
             layers={[
               "grid",
-              valueTrends
+              minBottomTickSpacing
                 ? ({ xScale, yScale, innerWidth, innerHeight }: BarCustomLayerProps<T>) => {
-                    // Thin date ticks on narrow cards while keeping the current run labeled.
                     const domain = xScale.domain() as (string | number)[];
-                    const step = xScale.type === "band" ? Math.ceil(52 / Math.max(xScale.step(), 1)) : 1;
-                    const tickValues = domain.filter((_, i) => (domain.length - 1 - i) % step === 0);
+                    const step =
+                      xScale.type === "band" ? Math.ceil(minBottomTickSpacing / Math.max(xScale.step(), 1)) : 1;
+                    // Keep the current run labeled on trends and center the remaining labels on histograms.
+                    const remainder = (domain.length - 1) % step;
+                    const offset = valueTrends ? remainder : Math.floor(remainder / 2);
+                    const tickValues = domain.filter((_, i) => i % step === offset);
 
                     return (
                       <Axes
@@ -290,7 +295,7 @@ export const BarChart = <T extends BarDatum>(props: BarChartProps<T>) => {
                   {...layerProps}
                   hasValueFn={hasValueFn}
                   inspectionLabel={
-                    (valueTrends || renderTooltipContent) && formatIndexBy
+                    (minBottomTickSpacing || renderTooltipContent) && formatIndexBy
                       ? (item) => formatIndexBy(item, indexBy)
                       : undefined
                   }
@@ -325,8 +330,8 @@ export const BarChart = <T extends BarDatum>(props: BarChartProps<T>) => {
             enableTotals={false}
             axisTop={null}
             axisRight={null}
-            axisBottom={valueTrends ? null : axisBottom}
-            axisLeft={valueTrends ? null : axisLeft}
+            axisBottom={minBottomTickSpacing ? null : axisBottom}
+            axisLeft={minBottomTickSpacing ? null : axisLeft}
             animate={!REDUCE_MOTION}
             motionConfig={CHART_MOTION_CONFIG}
             onClick={onBarClick}

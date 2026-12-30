@@ -184,13 +184,13 @@ __metadata:
     "@vitest/runner": "npm:^4.1.12"
     "@vitest/snapshot": "npm:^5.1.1"
     allure-js-commons: "npm:^3.16.0"
-    allure-node-performance: "npm:^3.16.0"
+    allure-node-performance: "npm:^3.17.0"
     allure-vitest: "npm:^3.16.0"
     axios: "npm:^1.22.0"
     glob: "npm:^15.0.0"
     handlebars: "npm:^4.7.10"
     lodash-es: "npm:^4.18.1"
-    node-stream-zip: "npm:^1.16.0"
+    node-stream-zip: "npm:^1.17.0"
     p-limit: "npm:^7.3.3"
     rimraf: "npm:^6.1.3"
     tslib: "npm:^2.7.0"
@@ -7908,12 +7908,26 @@ __metadata:
   languageName: node
   linkType: hard
 
-"allure-node-performance@npm:^3.16.0":
-  version: 3.16.0
-  resolution: "allure-node-performance@npm:3.16.0"
+"allure-js-commons@npm:3.17.0":
+  version: 3.17.0
+  resolution: "allure-js-commons@npm:3.17.0"
   dependencies:
-    allure-js-commons: "npm:3.16.0"
-  checksum: 10c0/ce35cc3b1f902c899cf66b9bcdd69f223c70a656298f16a05ed27b4e87fbab7893162a917eff68606f48cc8368bb010189ea2fe26b19cdf0319dc3596fc4550a
+    md5: "npm:^2.3.0"
+  peerDependencies:
+    allure-playwright: 3.17.0
+  peerDependenciesMeta:
+    allure-playwright:
+      optional: true
+  checksum: 10c0/fc04ac5b221d323c15f78c0b2f65543acf1eecc0420fd2ec6f13d7e377efa65f9b4ea4b91110219ac88d5d6742a71fd82d6555a0dddb481dfd928f8945f5b8a4
+  languageName: node
+  linkType: hard
+
+"allure-node-performance@npm:^3.17.0":
+  version: 3.17.0
+  resolution: "allure-node-performance@npm:3.17.0"
+  dependencies:
+    allure-js-commons: "npm:3.17.0"
+  checksum: 10c0/d275c9473d3255359b73a588579c65796a2b0d1881c27859c87509e6803eab8479bdf47c763393ca1b848fd44c6cb2a87b60105cc2d2698d6e4cd620d080c5d7
   languageName: node
   linkType: hard
 
@@ -9984,17 +9998,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"dom-serializer@npm:^1.0.1":
-  version: 1.4.1
-  resolution: "dom-serializer@npm:1.4.1"
-  dependencies:
-    domelementtype: "npm:^2.0.1"
-    domhandler: "npm:^4.2.0"
-    entities: "npm:^2.0.0"
-  checksum: 10c0/67d775fa1ea3de52035c98168ddcd59418356943b5eccb80e3c8b3da53adb8e37edb2cc2f885802b7b1765bf5022aec21dfc32910d7f9e6de4c3148f095ab5e0
-  languageName: node
-  linkType: hard
-
 "dom-serializer@npm:^2.0.0":
   version: 2.0.0
   resolution: "dom-serializer@npm:2.0.0"
@@ -10006,6 +10009,17 @@ __metadata:
   languageName: node
   linkType: hard
 
+"dom-serializer@npm:^3.2.0":
+  version: 3.2.0
+  resolution: "dom-serializer@npm:3.2.0"
+  dependencies:
+    domelementtype: "npm:^3.0.0"
+    domhandler: "npm:^6.0.0"
+    entities: "npm:^9.0.0"
+  checksum: 10c0/d89848a87798b7fa8040b1df1115a63a8f88ea59a06b476fa9eaf187240d11a44fff3400a5a65e33ae463e485af632037bf82f1aa3c78997992ef1ae52b56eb1
+  languageName: node
+  linkType: hard
+
 "domelementtype@npm:^2.0.1, domelementtype@npm:^2.2.0, domelementtype@npm:^2.3.0":
   version: 2.3.0
   resolution: "domelementtype@npm:2.3.0"
@@ -10013,7 +10027,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"domhandler@npm:^4.0.0, domhandler@npm:^4.2.0, domhandler@npm:^4.2.2, domhandler@npm:^4.3.1":
+"domelementtype@npm:^3.0.0":
+  version: 3.0.0
+  resolution: "domelementtype@npm:3.0.0"
+  checksum: 10c0/26e8ef992769c4f9bce941eb0cff7ce2ba3f1b3bf77710bb4b029055030625892e83da326cc36b1e444cf3bfdea7d1954791ee2227746387465da9929d16d954
+  languageName: node
+  linkType: hard
+
+"domhandler@npm:^4.0.0, domhandler@npm:^4.2.2, domhandler@npm:^4.3.1":
   version: 4.3.1
   resolution: "domhandler@npm:4.3.1"
   dependencies:
@@ -10031,6 +10052,15 @@ __metadata:
   languageName: node
   linkType: hard
 
+"domhandler@npm:^6.0.0":
+  version: 6.0.1
+  resolution: "domhandler@npm:6.0.1"
+  dependencies:
+    domelementtype: "npm:^3.0.0"
+  checksum: 10c0/8655204dd9612b55813d5880e3e87e134d6dfb2de4bd80f342b3c97f41b167576a8c66c0449c2423999953aedfcda290f7be253a6f9bf71e815afa85f939d44e
+  languageName: node
+  linkType: hard
+
 "dompurify@npm:^3.5.0":
   version: 3.5.0
   resolution: "dompurify@npm:3.5.0"
@@ -10043,25 +10073,25 @@ __metadata:
   languageName: node
   linkType: hard
 
-"domutils@npm:^2.5.2, domutils@npm:^2.8.0":
-  version: 2.8.0
-  resolution: "domutils@npm:2.8.0"
+"domutils@npm:4.1.2":
+  version: 4.1.2
+  resolution: "domutils@npm:4.1.2"
   dependencies:
-    dom-serializer: "npm:^1.0.1"
-    domelementtype: "npm:^2.2.0"
-    domhandler: "npm:^4.2.0"
-  checksum: 10c0/d58e2ae01922f0dd55894e61d18119924d88091837887bf1438f2327f32c65eb76426bd9384f81e7d6dcfb048e0f83c19b222ad7101176ad68cdc9c695b563db
+    dom-serializer: "npm:^3.2.0"
+    domelementtype: "npm:^3.0.0"
+    domhandler: "npm:^6.0.0"
+  checksum: 10c0/7b4cb177e54fccb128a0569e3c3161b981cc62fe561ffe9abce4726611ff282ba6c49491e8be417a6a3de9e655c2bbbecf9315267e52ca06c7527b9ac0d12aae
   languageName: node
   linkType: hard
 
-"domutils@npm:^3.0.1, domutils@npm:^3.1.0, domutils@npm:^3.2.2":
-  version: 3.2.2
-  resolution: "domutils@npm:3.2.2"
+"domutils@patch:domutils@npm%3A4.1.2#./.yarn/patches/domutils-npm-4.1.2-b1323785d6.patch::locator=%40allurereport%2Fmonorepo%40workspace%3A.":
+  version: 4.1.2
+  resolution: "domutils@patch:domutils@npm%3A4.1.2#./.yarn/patches/domutils-npm-4.1.2-b1323785d6.patch::version=4.1.2&hash=e3d975&locator=%40allurereport%2Fmonorepo%40workspace%3A."
   dependencies:
-    dom-serializer: "npm:^2.0.0"
-    domelementtype: "npm:^2.3.0"
-    domhandler: "npm:^5.0.3"
-  checksum: 10c0/47938f473b987ea71cd59e59626eb8666d3aa8feba5266e45527f3b636c7883cca7e582d901531961f742c519d7514636b7973353b648762b2e3bedbf235fada
+    dom-serializer: "npm:^3.2.0"
+    domelementtype: "npm:^3.0.0"
+    domhandler: "npm:^6.0.0"
+  checksum: 10c0/a19a0fc2b3fe707e645fac0f7f63d305f6ea7a3a2d2f096bff0510bf69c5386a1165895f7aa0736815f9512d0616625f8e7267d49269516644c4ca7108885433
   languageName: node
   linkType: hard
 
@@ -10295,16 +10325,12 @@ __metadata:
   linkType: hard
 
 "es-toolkit@npm:^1.45.1":
-  version: 1.52.0
-  resolution: "es-toolkit@npm:1.52.0"
+  version: 1.54.0
+  resolution: "es-toolkit@npm:1.54.0"
   dependenciesMeta:
-    "@trivago/prettier-plugin-sort-imports@4.3.0":
-      unplugged: true
-    prettier-plugin-sort-re-exports@0.0.1:
-      unplugged: true
     vitepress-plugin-sandpack@1.1.4:
       unplugged: true
-  checksum: 10c0/465988c0a6b84b6d1d171287cbbe40c3247a1f94acea210ae14bc66b7d90c93e6839bd6937cbaf2a1d206669f3179eb26141a89d9125969a4b8e58cb7d86a2ca
+  checksum: 10c0/9f286c21f58f74a1085dfe404999a3faa0795bfd21ccd8676131326e4b51d65831b652015f2a4a5e61154eab4a86b84e2d2a384167d68e869d21345044ee800b
   languageName: node
   linkType: hard
 
@@ -13367,10 +13393,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"node-stream-zip@npm:^1.16.0":
-  version: 1.16.0
-  resolution: "node-stream-zip@npm:1.16.0"
-  checksum: 10c0/3e201e39b42b46c2e543bd11c71821aa675a98d6cb4901840bd952281696599c9c29c630cd00e8da9bee4b02879fee2d0194a225b359d48a3bf966bdd63d8648
+"node-stream-zip@npm:^1.17.0":
+  version: 1.17.0
+  resolution: "node-stream-zip@npm:1.17.0"
+  checksum: 10c0/97f9fdf47be1df75bb129b9373f08ffe1853710628845e69c23688483ed431acb524a4d1682afda5706db8b70eafc1202d72aa423c4638b281b86a55acae9d78
   languageName: node
   linkType: hard
 

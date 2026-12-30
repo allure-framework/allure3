@@ -8,8 +8,19 @@
 }
 
 .screen-diff__overlay {
-  position: relative;
+  display: grid;
+  grid-template-columns: max-content;
+  justify-items: start;
   cursor: col-resize;
+  direction: ltr;
+}
+
+.screen-diff__overlay > * {
+  grid-area: 1 / 1;
+}
+
+.screen-diff__overlay > .screen-diff__image {
+  align-self: start;
 }
 
 .screen-diff__container {
@@ -17,11 +28,7 @@
 }
 
 .screen-diff__image-over {
-  top: 0;
-  left: 0;
-  bottom: 0;
   background: var(--color-bg-primary);
-  position: absolute;
   overflow: hidden;
   border-inline-end: 1px solid var(--color-border-medium);
 }

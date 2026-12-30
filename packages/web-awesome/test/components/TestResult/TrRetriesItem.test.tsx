@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { TrRetriesItem } from "@/components/TestResult/TrRetriesView/TrRetriesItem";
 
-import type { ReportTestResult } from "../../../types";
+import type { ReportRetry } from "../../../types";
 
 vi.mock("@allurereport/web-components/core", () => ({
   ArrowButton: () => <button data-testid="test-result-retries-item-arrow-button" type="button" />,
@@ -14,10 +14,12 @@ vi.mock("@allurereport/web-components/core", () => ({
   Text: (props: { "children": ComponentChildren; "data-testid"?: string }) => (
     <span data-testid={props["data-testid"]}>{props.children}</span>
   ),
+  Tag: (props: { children: ComponentChildren }) => <span>{props.children}</span>,
+  TooltipWrapper: (props: { children: ComponentChildren }) => <>{props.children}</>,
   TreeItemIcon: () => <span data-testid="retry-status" />,
   allureIcons: {
     lineArrowsChevronDown: "chevron",
-    lineGeneralLinkExternal: "external",
+    lineArrowsArrowLeft: "arrow",
   },
 }));
 
@@ -34,8 +36,7 @@ vi.mock("@/stores/locale", () => ({
           t: (key: string) => (key === "comparison" ? "Comparison" : key),
         }
       : {
-          t: (_key: string, params: { attempt: number; total: number }) =>
-            `Attempt ${params.attempt} of ${params.total}`,
+          t: (key: string, params?: { attempt: number }) => (params ? `Attempt ${params.attempt}` : key),
         },
 }));
 
@@ -47,32 +48,11 @@ vi.mock("@/utils/time", () => ({
   timestampToDate: (value: number) => `date:${value}`,
 }));
 
-const makeRetry = (overrides: Partial<ReportTestResult> = {}): ReportTestResult =>
-  ({
-    id: "retry-id",
-    name: "retry",
-    status: "failed",
-    fullName: "retry.fullName",
-    flaky: false,
-    muted: false,
-    known: false,
-    isRetry: true,
-    labels: [],
-    groupedLabels: {},
-    parameters: [],
-    links: [],
-    steps: [],
-    error: undefined,
-    environment: "default",
-    setup: [],
-    teardown: [],
-    history: [],
-    retries: [],
-    breadcrumbs: [],
-    titlePath: [],
-    attachments: [],
-    ...overrides,
-  }) as ReportTestResult;
+const makeRetry = (overrides: Partial<ReportRetry> = {}): ReportRetry => ({
+  id: "retry-id",
+  status: "failed",
+  ...overrides,
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -83,7 +63,6 @@ describe("components > TestResult > TrRetriesItem", () => {
     render(
       <TrRetriesItem
         attempt={1}
-        totalAttempts={2}
         testResultItem={makeRetry({
           stop: 1000,
           duration: 500,
@@ -103,11 +82,17 @@ describe("components > TestResult > TrRetriesItem", () => {
     expect(screen.getByTestId("test-result-error")).toHaveTextContent("Expected true to be false");
   });
 
+  it("should keep the place of the arrow when there are no error details", () => {
+    render(<TrRetriesItem attempt={1} testResultItem={makeRetry({ status: "passed" })} />);
+
+    expect(screen.queryByTestId("test-result-retries-item-arrow-button")).not.toBeInTheDocument();
+    expect(screen.getByTestId("test-result-retries-item-arrow-placeholder")).toBeInTheDocument();
+  });
+
   it("should use first meaningful trace line when message is missing", () => {
     render(
       <TrRetriesItem
         attempt={1}
-        totalAttempts={2}
         testResultItem={makeRetry({
           error: {
             trace: "\n\nAssertionError: timeout\n    at test.ts:1",
@@ -123,7 +108,6 @@ describe("components > TestResult > TrRetriesItem", () => {
     render(
       <TrRetriesItem
         attempt={1}
-        totalAttempts={2}
         testResultItem={makeRetry({
           error: {
             message: "   ",
@@ -143,7 +127,6 @@ describe("components > TestResult > TrRetriesItem", () => {
     render(
       <TrRetriesItem
         attempt={1}
-        totalAttempts={2}
         testResultItem={makeRetry({
           error: {
             actual: "actual value",

@@ -85,6 +85,11 @@
   overflow: hidden;
 }
 
+// a group that can't be opened takes as much space as the button, so the path doesn't move when the environment changes
+.test-result-breadcrumb-text .test-result-breadcrumb-title {
+  padding-inline: 4px;
+}
+
 .above {
   margin-bottom: 12px;
   display: flex;

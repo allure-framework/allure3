@@ -92,6 +92,7 @@ vi.mock("node:process", async (importOriginal) => ({
   ...(await importOriginal()),
   exit: (...args: unknown[]) => exitMock(...args),
 }));
+vi.mock("../../src/utils/cleanOutput.js", () => ({ cleanOutputDirectory: vi.fn() }));
 vi.mock("node:fs/promises", async (importOriginal) => ({
   ...(await importOriginal()),
   realpath: vi.fn().mockResolvedValue("/cwd"),
@@ -133,7 +134,6 @@ vi.mock("@allurereport/core", async () => {
     filterFailedQualityGateResults: vi.fn((results: { status: string }[]) =>
       results.filter(({ status }) => status === "failed"),
     ),
-    isFileNotFoundError: vi.fn().mockReturnValue(false),
   };
 });
 vi.mock("../../src/commands/commons/resultsDiscovery.js", () => ({
@@ -530,7 +530,7 @@ describe("run command", () => {
     supervisorExitCodeMock.mockResolvedValueOnce(0);
     (readConfig as Mock).mockResolvedValueOnce({
       output: "./allure-report",
-      open: false,
+      open: true,
       dump: "./snapshots/stage_1",
       plugins: [],
     });
@@ -542,6 +542,7 @@ describe("run command", () => {
         dump: "./snapshots/stage_1",
       }),
     );
+    expect(serve).not.toHaveBeenCalled();
     expect(exitCode).toEqual(0);
   });
 
@@ -1440,6 +1441,18 @@ describe("run command", () => {
     expect(exitCode).toEqual(1);
   });
 
+  it("keeps the worker failure and skips --open when report finalization rejects", async () => {
+    const { AllureReportMock } = await import("../utils.js");
+    (readConfig as Mock).mockResolvedValueOnce({ output: "./allure-report", open: true, plugins: [] });
+    supervisorExitCodeMock.mockResolvedValueOnce(7);
+    (AllureReportMock.prototype.done as Mock).mockRejectedValueOnce(new KnownError("prepare failed"));
+
+    const exitCode = await run(RunCommand, ["run", "--open", "--", "npm", "test"]);
+
+    expect(serve).not.toHaveBeenCalled();
+    expect(exitCode).toBe(7);
+  });
+
   it("keeps a nonzero worker exit when dump preparation fails", async () => {
     const { AllureReportMock } = await import("../utils.js");
     (readConfig as Mock).mockResolvedValueOnce({ output: "./allure-report", dump: "shard-1", plugins: [] });
@@ -1584,7 +1597,7 @@ describe("with skipping muted tests", () => {
     vi.mocked(serve).mockReset();
     mutedGetMock.mockReset().mockResolvedValue([{ id: "123", selector: "suite.spec.ts#test" }]);
     const { AllureReportMock } = await import("../utils.js");
-    AllureReportMock.prototype.done.mockReset().mockResolvedValue(undefined);
+    AllureReportMock.prototype.done.mockReset().mockResolvedValue({ failed: false });
   });
 
   afterEach(async () => {
@@ -1592,7 +1605,7 @@ describe("with skipping muted tests", () => {
     vi.mocked(writeFile).mockReset().mockResolvedValue(undefined);
     vi.mocked(rm).mockReset().mockResolvedValue(undefined);
     const { AllureReportMock } = await import("../utils.js");
-    AllureReportMock.prototype.done.mockReset().mockResolvedValue(undefined);
+    AllureReportMock.prototype.done.mockReset().mockResolvedValue({ failed: false });
   });
 
   it("does not prepare a muted plan by default", async () => {
@@ -1768,6 +1781,7 @@ describe("with skipping muted tests", () => {
     const { AllureReportMock } = await import("../utils.js");
     AllureReportMock.prototype.done.mockImplementationOnce(async () => {
       expect(rm).not.toHaveBeenCalledWith(ownedDir, expect.anything());
+      return { failed: false };
     });
 
     await execute();
