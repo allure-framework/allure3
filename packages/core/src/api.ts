@@ -3,6 +3,7 @@ import type {
   DynamicEnvironmentResolver,
   EnvironmentsConfig,
   LabelMatcher,
+  LivePublishConfig,
   ResolvedAllureServiceConfig,
 } from "@allurereport/core-api";
 import type { Plugin, ReportFiles, Config, QualityGateConfig } from "@allurereport/plugin-api";
@@ -49,6 +50,11 @@ export interface FullConfig
   realTime?: any;
   qualityGate?: QualityGateConfig;
   allureService?: ResolvedAllureServiceConfig;
+  /**
+   * Publishes intermediate states of the report between start() and done().
+   * Only commands that run tests should set it: other ones have all the results from the beginning.
+   */
+  livePublish?: LivePublishConfig;
   hideLabels?: LabelMatcher[];
   categories?: CategoriesConfig;
   environments?: EnvironmentsConfig;

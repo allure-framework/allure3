@@ -66,6 +66,7 @@ const expectRawUpload = (expected: { endpoint: string; body: unknown; size: numb
 };
 
 const { AllureServiceClient: AllureServiceClientClass } = await import("../src/service.js");
+const { UnknownError } = await import("../src/utils/http.js");
 
 vi.mock("node:fs", () => ({
   createReadStream: vi.fn(),
@@ -218,6 +219,15 @@ describe("AllureServiceClient", () => {
         },
       });
       expect(res.href).toBe(reportUrl.url);
+    });
+
+    it("should pass the abort signal to the request", async () => {
+      HttpClientMock.prototype.post.mockResolvedValue({ url: `${fixtures.url}/${fixtures.report}` });
+      const { signal } = new AbortController();
+
+      await serviceClient.createReport({ reportName: fixtures.reportName, signal });
+
+      expect(HttpClientMock.prototype.post).toHaveBeenCalledWith("/api/reports", expect.objectContaining({ signal }));
     });
   });
 
@@ -490,6 +500,23 @@ describe("AllureServiceClient", () => {
 
       expect(stat).not.toHaveBeenCalled();
       expect(HttpClientMock.prototype.put).not.toHaveBeenCalled();
+    });
+
+    it("limits upload attempts for one call", async () => {
+      const unavailable = new UnknownError("unavailable", undefined, {
+        details: { method: "put", endpoint: "/files", status: 503, retryAfter: "0" },
+      });
+      (createReadStream as MockedFunction<typeof createReadStream>).mockReturnValue({ destroy: vi.fn() } as never);
+      HttpClientMock.prototype.put.mockRejectedValue(unavailable);
+
+      const upload = serviceClient.uploadReport({
+        reportUuid: fixtures.report,
+        files: { "index.html": "index.html" },
+        uploadMaxAttempts: 1,
+      });
+
+      await expect(upload).rejects.toThrow("attempts 1");
+      expect(HttpClientMock.prototype.put).toHaveBeenCalledTimes(1);
     });
 
     it("uploads files through shared helper", async () => {

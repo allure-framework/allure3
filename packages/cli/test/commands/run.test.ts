@@ -572,6 +572,22 @@ describe("run command", () => {
     expect(exitCode).toEqual(0);
   });
 
+  it("should turn on live publishing configured for the service", async () => {
+    const { AllureReportMock } = await import("../utils.js");
+    (readConfig as Mock).mockResolvedValueOnce({
+      output: "./allure-report",
+      open: false,
+      allureService: { accessToken: "token", live: { interval: 7_000 } },
+      plugins: [],
+    });
+
+    const exitCode = await run(RunCommand, ["run", "--", "npm", "test"]);
+
+    expect(AllureReportMock).toHaveBeenCalledWith(expect.objectContaining({ livePublish: { interval: 7_000 } }));
+    expect(console.warn).not.toHaveBeenCalled();
+    expect(exitCode).toEqual(0);
+  });
+
   it("should evaluate a configured quality gate when writing a dump", async () => {
     const { AllureReportMock } = await import("../utils.js");
     const qualityGate = {

@@ -83,8 +83,14 @@ export class AllureServiceClient extends AllureServiceApiClient {
    * Creates a new report and returns the URL
    * @param payload
    */
-  async createReport(payload: { reportName: string; reportUuid?: string; repo?: string; branch?: string }) {
-    const { reportName, reportUuid, repo, branch } = payload;
+  async createReport(payload: {
+    reportName: string;
+    reportUuid?: string;
+    repo?: string;
+    branch?: string;
+    signal?: AbortSignal;
+  }) {
+    const { reportName, reportUuid, repo, branch, signal } = payload;
     const { url } = await this.#client.post<{ url: string }>("/api/reports", {
       body: {
         reportName,
@@ -92,6 +98,7 @@ export class AllureServiceClient extends AllureServiceApiClient {
         repo,
         branch,
       },
+      ...(signal ? { signal } : {}),
     });
 
     return new URL(url, this.#url);
@@ -264,7 +271,12 @@ export class AllureServiceClient extends AllureServiceApiClient {
     return createReportFileUrl(this.#url, payload.reportUuid, remotePath);
   }
 
-  async uploadReport(payload: UploadReportPayload) {
+  /**
+   * Uploads report files and shared assets
+   * Use `uploadMaxAttempts` to override the configured limit for a single call
+   * @param payload
+   */
+  async uploadReport(payload: UploadReportPayload & { uploadMaxAttempts?: number }) {
     const uploadedAssets = this.#uploadedAssets.get(payload.reportUuid) ?? new Set<string>();
 
     this.#uploadedAssets.set(payload.reportUuid, uploadedAssets);
@@ -272,7 +284,7 @@ export class AllureServiceClient extends AllureServiceApiClient {
     return uploadStorageReport({
       ...payload,
       uploadConcurrency: resolveUploadConcurrency(this.config.uploadConcurrency),
-      uploadMaxAttempts: this.config.uploadMaxAttempts,
+      uploadMaxAttempts: payload.uploadMaxAttempts ?? this.config.uploadMaxAttempts,
       uploadMaxSimultaneousFailures: this.config.uploadMaxSimultaneousFailures,
       uploadedAssets,
       upload: (file, signal) => this.#uploadPreparedFile(payload.reportUuid, file, signal),

@@ -52,4 +52,22 @@ describe("Allure Service configuration", () => {
 
     await expect(resolution).rejects.toThrow("allureService.accessToken");
   });
+
+  it.each([
+    { live: true, interval: 5_000 },
+    { live: {}, interval: 5_000 },
+    { live: { interval: 10_000 }, interval: 10_000 },
+    { live: { interval: 10 }, interval: 5_000 },
+    { live: { interval: Number.MAX_SAFE_INTEGER }, interval: 2_147_483_647 },
+  ])("resolves live publishing $live to the interval $interval", async ({ live, interval }) => {
+    const config = await resolve({ accessToken: "literal-token", live });
+
+    expect(config.allureService?.live).toEqual({ interval });
+  });
+
+  it.each([false, undefined, null, "false", "${{ env.LIVE }}"])("keeps live publishing off for %j", async (live) => {
+    const config = await resolve({ accessToken: "literal-token", live: live as boolean | undefined });
+
+    expect(config.allureService).not.toHaveProperty("live");
+  });
 });
