@@ -98,6 +98,13 @@ beforeEach(async () => {
 });
 
 describe("log command", () => {
+  it("returns a failure when the log plugin fails", async () => {
+    (glob as unknown as Mock).mockResolvedValueOnce([`${fixtures.resultsDir}/`]);
+    vi.mocked(AllureReport.prototype.done).mockResolvedValueOnce({ failed: true });
+
+    expect(await run(LogCommand, ["log", fixtures.resultsDir])).toBe(1);
+  });
+
   it("should exit with code 1 when resultsDir doesn't exist", async () => {
     (glob as unknown as Mock).mockResolvedValueOnce([]);
 
