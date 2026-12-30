@@ -152,7 +152,7 @@ export class GitlabGenerateCommand extends Command {
       collectSummary: !config.dump,
     });
 
-    if (!result || config.dump) {
+    if (!result || config.dump || result.generationFailed) {
       return result?.exitCode;
     }
 

@@ -21,6 +21,7 @@ import {
   supportsPluginExpression,
 } from "./config/expressionWarnings.js";
 import { resolveHideLabels } from "./config/hideLabels.js";
+import { assertUniquePluginIds } from "./config/pluginIds.js";
 import { resolvePluginOptions } from "./config/pluginOptions.js";
 import { resolveQualityGate } from "./config/qualityGate.js";
 import { FileSystemReportFiles } from "./plugin.js";
@@ -698,5 +699,6 @@ const resolvePlugins = async (
     await addPlugin("agent", { options: {} });
   }
 
+  assertUniquePluginIds(pluginInstances);
   return pluginInstances;
 };

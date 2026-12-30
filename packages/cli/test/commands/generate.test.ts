@@ -211,6 +211,14 @@ describe("generate command", () => {
     expect(serve).not.toHaveBeenCalled();
   });
 
+  it("does not open a failed report", async () => {
+    (readConfig as Mock).mockResolvedValue({ open: true });
+    (generate as Mock).mockResolvedValue({ exitCode: 1, generationFailed: true });
+
+    expect(await run(GenerateCommand, ["generate", "--open", "foo"])).toBe(1);
+    expect(serve).not.toHaveBeenCalled();
+  });
+
   it("should return the quality gate exit code from generate", async () => {
     (readConfig as Mock).mockResolvedValue({ open: false });
     (generate as Mock).mockResolvedValue({ exitCode: 1 });

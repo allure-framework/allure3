@@ -3,7 +3,7 @@
  *
  * It is only honoured in the `prepare` hook: the failure is recorded as a global error and a non-zero exit code
  * before any report is written, the report is still finished, and `AllureReport.done()` rejects afterwards, so the
- * command exits with a non-zero code. Thrown from any other hook, it is only logged like any other plugin error.
+ * command exits with a non-zero code. In other hooks it has the same effect as an ordinary plugin error.
  */
 export class PluginFatalError extends Error {
   constructor(message: string, options?: ErrorOptions) {

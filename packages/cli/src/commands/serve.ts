@@ -130,7 +130,7 @@ export abstract class BaseServeCommand extends Command {
           return signalExitCode();
         }
 
-        await generate({
+        const result = await generate({
           resultsDir: this.resultsDir,
           cwd,
           config,
@@ -139,6 +139,10 @@ export abstract class BaseServeCommand extends Command {
         if (notifier.signal.aborted) {
           return signalExitCode();
         }
+        if (result?.generationFailed) {
+          return result.exitCode;
+        }
+
         server = await serve({
           ...serverOptionsFromConfig(config),
           servePath: config.output,

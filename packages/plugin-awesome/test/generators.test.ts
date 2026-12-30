@@ -36,6 +36,7 @@ import {
   generateResolutionCategories,
   generateSearchIndex,
   generateStatistic,
+  generateTestCases,
   generateTestEnvGroups,
   generateTestResults,
   generateTree,
@@ -122,6 +123,27 @@ const mockFixtureResult = (
     steps: [],
     sourceMetadata: { readerId: "system", metadata: {} },
   }) as TestFixtureResult;
+
+it("drains pending cards and preserves the first rejection without starting another batch", async () => {
+  const cards = Array.from({ length: 65 }, (_, i) => mockTestResult(String(i), "test", "passed"));
+  const error = new Error("card write failed");
+  let finished = false;
+  const addFile = vi.fn(async (path: string) => {
+    if (path.endsWith("/0.json")) {
+      await setImmediate();
+      finished = true;
+      throw new Error("late failure");
+    }
+    if (path.endsWith("/1.json")) {
+      throw error;
+    }
+    return path;
+  });
+
+  await expect(generateTestCases(new ReportFileDataWriter({ addFile }), cards)).rejects.toBe(error);
+  expect(finished).toBe(true);
+  expect(addFile).toHaveBeenCalledTimes(64);
+});
 
 describe("generateTestEnvGroups", () => {
   const groups = Array.from({ length: 65 }, (_, i) => ({

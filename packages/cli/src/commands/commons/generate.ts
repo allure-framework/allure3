@@ -14,6 +14,8 @@ import { resolveAndFindResultsDirs, resolveResultsPatterns } from "../../utils/r
 export type GenerateResult = {
   summary?: ReportContext;
   exitCode: 0 | 1;
+  /** A failed quality gate also returns exit code 1, even when the report is ready. */
+  generationFailed?: boolean;
 };
 
 export const generate = async (params: {
@@ -110,7 +112,10 @@ export const generate = async (params: {
       exitCode = filterFailedQualityGateResults(results).length > 0 ? 1 : 0;
     }
 
-    await allureReport.done();
+    const { failed } = await allureReport.done();
+    if (failed) {
+      return { exitCode: 1, generationFailed: true };
+    }
 
     if (!params.collectSummary) {
       return { exitCode };
