@@ -44,13 +44,6 @@ describe("testops stop-run", () => {
     },
   );
 
-  it("rejects ambiguous repeated run IDs", async () => {
-    const { exitCode } = await execute("--status", "passed", "--job-run-id", "457");
-
-    expect(stopTestOpsRun).not.toHaveBeenCalled();
-    expect(exitCode).toBe(1);
-  });
-
   it.each([
     ["cancelled", "cancelled"],
     ["failure", "failed"],

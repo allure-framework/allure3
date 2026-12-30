@@ -27,7 +27,7 @@ export class TestOpsStopRunCommand extends Command {
   });
 
   config = Option.String("--config,-c", { description: "Path to the Allure configuration" });
-  jobRunIds = Option.Array("--job-run-id", { description: "Numeric TestOps job run ID" });
+  jobRunId = Option.String("--job-run-id", { description: "Numeric TestOps job run ID" });
   status = Option.String("--status", {
     required: true,
     description:
@@ -46,10 +46,6 @@ export class TestOpsStopRunCommand extends Command {
       return 1;
     }
 
-    if (this.jobRunIds && this.jobRunIds.length > 1) {
-      this.context.stderr.write("Specify --job-run-id only once.\n");
-      return 1;
-    }
     if (this.config !== undefined && !isSupportedConfigPath(this.config)) {
       this.context.stderr.write("Invalid configuration path. Use a JSON, YAML, JavaScript or TypeScript file.\n");
       return 1;
@@ -57,7 +53,7 @@ export class TestOpsStopRunCommand extends Command {
 
     try {
       const { testops } = await readRawConfig(process.cwd(), this.config);
-      const { target, params } = resolveStopRunTarget(testops, this.jobRunIds?.[0]);
+      const { target, params } = resolveStopRunTarget(testops, this.jobRunId);
       const result = await stopTestOpsRun(new TestOpsClient(params), target, status, this.closeLaunch);
       const closure = result.closeRequested ? "; launch closure requested" : "";
       this.context.stdout.write(`TestOps job run ${result.jobRunId} stopped${closure}. Launch: ${result.launchUrl}\n`);
