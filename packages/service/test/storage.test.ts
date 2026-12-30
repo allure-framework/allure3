@@ -247,6 +247,7 @@ describe("uploadStorageReport", () => {
     const first = await createTempFile("first", context);
     const second = await createTempFile("second", context);
     const uploadedAssets = new Set<string>();
+    const progress = vi.fn();
     const upload = vi.fn().mockResolvedValue(undefined);
 
     await uploadStorageReport({
@@ -259,12 +260,14 @@ describe("uploadStorageReport", () => {
     await uploadStorageReport({
       ...uploadConfig,
       reportUuid: "report-uuid",
-      files: { "app.js": second },
+      files: { "app.js": second, "index.html": second },
       uploadedAssets,
       upload,
+      onProgress: progress,
     });
 
-    expect(upload).toHaveBeenCalledTimes(1);
+    expect(upload.mock.calls.map(([{ remotePath }]) => remotePath)).toEqual(["app.js", "index.html"]);
+    expect(progress.mock.calls.reduce((total, [delta]) => total + delta, 0)).toBe(2);
   });
 
   it("aborts active uploads and waits for them to settle", async (context) => {
