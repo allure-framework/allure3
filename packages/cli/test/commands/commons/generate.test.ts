@@ -379,8 +379,8 @@ describe("generate function", () => {
       events.push("readDirectory");
     });
     AllureReportMock.prototype.done.mockImplementationOnce(async function (this: { summaryFiles: string[] }) {
-      events.push("done");
       this.summaryFiles = ["/report/summary.json"];
+      events.push("done");
       return { failed: false };
     });
     vi.mocked(createReportContext).mockImplementationOnce(async () => {

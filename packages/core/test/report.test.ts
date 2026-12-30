@@ -593,7 +593,7 @@ describe("report", () => {
       expect(warn).toHaveBeenCalledWith(expect.stringContaining(join(output, "custom", "index.html")));
       expect((await readHistoryEntries(historyPath)).map(({ url }) => url)).toEqual([
         "https://bucket.example/runs/42/index.html",
-        "https://bucket.example/runs/42/",
+        "https://bucket.example/runs/42/custom/index.html",
       ]);
     });
 
@@ -1066,6 +1066,34 @@ describe("report", () => {
   });
 
   describe("plugin errors on done", () => {
+    it.for([true, false])(
+      "does not move a failed plugin's old page (existing root: %s)",
+      async (existing, { onTestFinished }) => {
+        const output = await mkdtemp(join(tmpdir(), "allure3-stale-page-"));
+        onTestFinished(() => rm(output, { recursive: true, force: true }));
+        const root = join(output, "index.html");
+        const nested = join(output, "site", "index.html");
+        await mkdir(join(output, "site"));
+        await writeFile(nested, "previous report");
+        if (existing) {
+          await writeFile(root, "landing page");
+        }
+
+        const plugin = createPlugin("site");
+        plugin.plugin.done.mockRejectedValue(new Error("render failed"));
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const report = new AllureReport({ ...(await resolveConfig({ output })), plugins: [plugin] });
+        await report.start();
+        await expect(report.done()).resolves.toEqual({ failed: true });
+        await expect(readFile(nested, "utf8")).resolves.toBe("previous report");
+        if (existing) {
+          await expect(readFile(root, "utf8")).resolves.toBe("landing page");
+        } else {
+          await expect(readFile(root)).rejects.toMatchObject({ code: "ENOENT" });
+        }
+      },
+    );
+
     it("reports a plugin failure after finishing the other reports", async () => {
       const output = await mkdtemp(join(tmpdir(), "allure3-plugin-error-"));
       const config = await resolveConfig({ name: "Allure Report", output });

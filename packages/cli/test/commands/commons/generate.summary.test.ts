@@ -9,9 +9,14 @@ import { resolveConfig, type PluginInstance } from "@allurereport/core";
 import type { HistoryDataPoint, TestResult } from "@allurereport/core-api";
 import { createPluginSummary } from "@allurereport/plugin-api";
 import AwesomePlugin from "@allurereport/plugin-awesome";
+import { serve } from "@allurereport/static-server";
+import { run } from "clipanion";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { generate } from "../../../src/commands/commons/generate.js";
+import { GenerateCommand } from "../../../src/commands/generate.js";
+
+vi.mock("@allurereport/static-server", () => ({ serve: vi.fn() }));
 
 const md5 = (value: string): string => createHash("md5").update(value).digest("hex");
 
@@ -74,6 +79,7 @@ const setup = async () => {
 };
 
 afterEach(async () => {
+  vi.mocked(serve).mockClear();
   vi.restoreAllMocks();
   await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
 });
@@ -136,6 +142,107 @@ describe("generated report summary", () => {
       ]);
     },
   );
+
+  it("opens the current nested report when the previous root cannot be replaced", async () => {
+    const { tempDir, resultsDir, config } = await setup();
+    const generateAndOpen = async (status: "passed" | "failed") => {
+      await writeAllureResult(resultsDir, { uuid: "one", testCaseId: "one", status, start: 100, duration: 10 });
+      const code = await run(GenerateCommand, [
+        "generate",
+        "--cwd",
+        tempDir,
+        "-o",
+        config.output,
+        "--open",
+        resultsDir,
+      ]);
+      expect(code).toBe(0);
+      expect(serve).toHaveBeenLastCalledWith(expect.objectContaining({ open: true }));
+      const servePath = vi.mocked(serve).mock.lastCall?.[0]?.servePath;
+      expect(servePath).toBeDefined();
+      const summary = JSON.parse(await readFile(join(servePath!, "summary.json"), "utf8"));
+      expect(summary.status).toBe(status);
+    };
+
+    await generateAndOpen("passed");
+    const index = join(config.output, "index.html");
+    const original = await readFile(index);
+    await writeFile(join(config.output, "widgets", "statistic.json"), "user data");
+    await generateAndOpen("failed");
+    expect(await readFile(index)).toEqual(original);
+  });
+
+  it("does not open a previous report when generating ZIP output", async () => {
+    const { tempDir, resultsDir, config } = await setup();
+    const dump = join(tempDir, "snapshot");
+    await writeAllureResult(resultsDir, { uuid: "one", testCaseId: "one", status: "passed", start: 100, duration: 10 });
+    await mkdir(config.output);
+    await writeFile(join(config.output, "index.html"), "previous report");
+    await writeFile(join(tempDir, "allurerc.json"), JSON.stringify({ dump }));
+
+    const code = await run(GenerateCommand, ["generate", "--cwd", tempDir, "-o", config.output, "--open", resultsDir]);
+
+    expect(code).toBe(0);
+    expect((await readFile(`${dump}.zip`)).subarray(0, 2).toString()).toBe("PK");
+    expect(serve).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])("serves current pages without summaries (existing root: %s)", async (existing) => {
+    const { tempDir, resultsDir, config } = await setup();
+    await writeAllureResult(resultsDir, { uuid: "one", testCaseId: "one", status: "passed", start: 100, duration: 10 });
+    config.plugins = ["left", "right"].map((id) => ({
+      id,
+      enabled: true,
+      options: {},
+      plugin: {
+        done: async ({ reportFiles }) => {
+          await reportFiles.addFile("index.html", Buffer.from(id));
+        },
+      },
+    }));
+    if (existing) {
+      await mkdir(config.output);
+      await writeFile(join(config.output, "index.html"), "previous");
+    }
+    const result = await generate({ cwd: tempDir, config, resultsDir: [resultsDir] });
+    expect(result?.servePath).toBe(existing ? join(config.output, "left") : config.output);
+    for (const id of ["left", "right"]) {
+      await expect(readFile(join(config.output, id, "index.html"), "utf8")).resolves.toBe(id);
+    }
+  });
+
+  it("keeps the export report URL and summary when only CSV moves to the root", async () => {
+    const { tempDir, resultsDir, config } = await setup();
+    await writeAllureResult(resultsDir, { uuid: "one", testCaseId: "one", status: "failed", start: 100, duration: 10 });
+    await mkdir(config.output);
+    await writeFile(join(config.output, "index.html"), "previous");
+    const current = await resolveConfig({
+      output: config.output,
+      plugins: { export: { import: "awesome" }, csv: {} },
+    });
+    const result = await generate({ cwd: tempDir, config: current, resultsDir: [resultsDir], collectSummary: true });
+    expect(result?.servePath).toBe(join(config.output, "export"));
+    expect(result?.summary?.reports).toMatchObject([{ reportPath: "export", status: "failed" }]);
+    await expect(readFile(join(config.output, "allure-report.csv"), "utf8")).resolves.toContain("one test");
+    await expect(readFile(join(config.output, "index.html"), "utf8")).resolves.toBe("previous");
+  });
+
+  it("opens the overview for distinct plugin IDs using the same module", async () => {
+    const { tempDir, resultsDir, config } = await setup();
+    await writeAllureResult(resultsDir, { uuid: "one", testCaseId: "one", status: "passed", start: 100, duration: 10 });
+    await writeFile(
+      join(tempDir, "allurerc.json"),
+      JSON.stringify({ plugins: { first: { import: "awesome" }, second: { import: "awesome" } } }),
+    );
+
+    const code = await run(GenerateCommand, ["generate", "--cwd", tempDir, "-o", config.output, "--open", resultsDir]);
+
+    expect(code).toBe(0);
+    expect(serve).toHaveBeenLastCalledWith(expect.objectContaining({ servePath: config.output, open: true }));
+    const overview = await readFile(join(config.output, "index.html"), "utf8");
+    expect(overview).toContain("first/");
+    expect(overview).toContain("second/");
+  });
 
   it.each(["modified file", "renamed plugin"])("uses only the new nested summary after a %s", async (reason) => {
     const { tempDir, resultsDir, config } = await setup();
