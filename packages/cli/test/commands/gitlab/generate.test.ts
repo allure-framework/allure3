@@ -362,6 +362,26 @@ describe("gitlab command", () => {
     );
   });
 
+  it("publishes the report generated from an input dump", async () => {
+    await expect(runCommand(["--gitlab-token", "token", "--dump", "input.zip"])).resolves.toBe(0);
+
+    expect(generate).toHaveBeenCalledWith(expect.objectContaining({ dump: ["input.zip"], collectSummary: true }));
+    expect(console.log).toHaveBeenCalledWith(expect.stringContaining("GitLab report URL:"));
+    expect(upsertGitlabJobNote).toHaveBeenCalledOnce();
+  });
+
+  it.each([0, 1] as const)("skips a previous report when writing a dump with exit code %i", async (exitCode) => {
+    vi.mocked(readConfig).mockResolvedValueOnce({ ...baseConfig, dump: "archive" } as never);
+    vi.mocked(generate).mockResolvedValueOnce({ summary, exitCode });
+
+    await expect(runCommand(["--gitlab-token", "token", "./results"])).resolves.toBe(exitCode);
+
+    expect(generate).toHaveBeenCalledOnce();
+    expect(generate).not.toHaveBeenCalledWith(expect.objectContaining({ collectSummary: true }));
+    expect(console.log).not.toHaveBeenCalledWith(expect.stringContaining("GitLab report URL:"));
+    expect(upsertGitlabJobNote).not.toHaveBeenCalled();
+  });
+
   it("posts the report summary before returning a failed quality gate status", async () => {
     vi.mocked(generate).mockResolvedValueOnce({ summary, exitCode: 1 });
 

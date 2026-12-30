@@ -149,10 +149,10 @@ export class GitlabGenerateCommand extends Command {
       config,
       dump: this.dump,
       resultsDir: this.resultsDir,
-      collectSummary: true,
+      collectSummary: !config.dump,
     });
 
-    if (!result || result.generationFailed) {
+    if (!result || config.dump || result.generationFailed) {
       return result?.exitCode;
     }
 
