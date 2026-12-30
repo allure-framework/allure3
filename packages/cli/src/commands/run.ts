@@ -72,7 +72,7 @@ export class RunCommand extends Command {
 
   output = Option.String("--output,-o", {
     description:
-      "Report directory to clear before running tests. Keep input files separate. Ignored in dump mode (default: ./allure-report)",
+      "Report directory (default: ./allure-report). Cleared before running tests unless writing a dump. Keep input files separate.",
   });
 
   open = Option.Boolean("--open", {

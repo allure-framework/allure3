@@ -201,24 +201,28 @@ describe("run command integration", () => {
     20000,
   );
 
-  it.each(["snapshot", "report/snapshot"])("keeps the previous report when run writes a dump to %s", async (dump) => {
-    const cwd = await mkdtemp(join(tempDir, "dump-output-"));
-    const output = join(cwd, "report");
-    const index = join(output, "index.html");
+  it.each(["snapshot", "report/snapshot"])(
+    "keeps the previous report when run writes a dump to %s",
+    async (dump) => {
+      const cwd = await mkdtemp(join(tempDir, "dump-output-"));
+      const output = join(cwd, "report");
+      const index = join(output, "index.html");
 
-    await mkdir(output);
-    await writeFile(index, "previous report");
-    const result = await runCommandWithExitCode(
-      process.execPath,
-      [cliPath, "run", "--output", output, "--dump", dump, "--", process.execPath, "-e", "process.exit(0)"],
-      { cwd, timeout: 15_000 },
-    );
+      await mkdir(output);
+      await writeFile(index, "previous report");
+      const result = await runCommandWithExitCode(
+        process.execPath,
+        [cliPath, "run", "--output", output, "--dump", dump, "--", process.execPath, "-e", "process.exit(0)"],
+        { cwd, timeout: 15_000 },
+      );
 
-    await attachCommandOutput("run --dump", result);
-    expect(result.exitCode).toBe(0);
-    expect(await readFile(index, "utf8")).toBe("previous report");
-    expect(new AdmZip(join(cwd, `${dump}.zip`)).getEntry("test-results.json")).not.toBeNull();
-  });
+      await attachCommandOutput("run --dump", result);
+      expect(result.exitCode).toBe(0);
+      expect(await readFile(index, "utf8")).toBe("previous report");
+      expect(new AdmZip(join(cwd, `${dump}.zip`)).getEntry("test-results.json")).not.toBeNull();
+    },
+    20_000,
+  );
 
   it("keeps the previous report when generate --clean writes a dump and replaces it when restoring the dump", async () => {
     const cwd = await mkdtemp(join(tempDir, "generate-dump-"));
