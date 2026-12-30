@@ -1,12 +1,14 @@
-import * as console from "node:console";
+import { error, log } from "node:console";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { exit } from "node:process";
+import { PassThrough } from "node:stream";
 
 import { epic, feature, label, story } from "allure-js-commons";
-import { run } from "clipanion";
+import { Cli, run } from "clipanion";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { TestOpsPlanCommand } from "../../src/commands/testopsPlan.js";
+import { TestOpsPlanCommand } from "../../src/commands/testops/plan.js";
+import { LegacyTestOpsPlanCommand } from "../../src/commands/testopsPlan.js";
 
 const fixtures = {
   jobRunId: "491277",
@@ -36,6 +38,7 @@ beforeEach(async () => {
   await story("testops-plan");
   await label("coverage", "cli-commands");
   vi.clearAllMocks();
+  vi.stubEnv("ALLURE_CI_ENV", undefined);
 });
 
 afterEach(async () => {
@@ -43,13 +46,28 @@ afterEach(async () => {
   await rm(fixtures.output, { force: true });
 });
 
-describe("testops-plan command", () => {
+describe("testops plan command", () => {
+  it("warns on stderr and forwards the legacy output option to testops plan", async () => {
+    vi.stubEnv("ALLURE_JOB_RUN_ID", fixtures.jobRunId);
+    vi.stubEnv("ALLURE_ENDPOINT", fixtures.endpoint);
+    vi.stubEnv("ALLURE_TOKEN", fixtures.token);
+    getPlanMock.mockResolvedValueOnce([{ id: 123 }]);
+    const stderr = new PassThrough();
+    const cli = Cli.from([TestOpsPlanCommand, LegacyTestOpsPlanCommand]);
+
+    const code = await cli.run(["testops-plan", "-o", fixtures.output], { stderr });
+
+    expect(code).toBe(0);
+    expect(String(stderr.read())).toMatch(/testops-plan.*deprecated.*allure testops plan/i);
+    expect(JSON.parse(await readFile(fixtures.output, "utf-8")).tests).toEqual([{ id: "123" }]);
+  });
+
   it("should skip generation when ALLURE_JOB_RUN_ID isn't set", async () => {
     vi.stubEnv("ALLURE_JOB_RUN_ID", "");
 
-    await run(TestOpsPlanCommand, ["testops-plan"]);
+    await run(TestOpsPlanCommand, ["testops", "plan"]);
 
-    expect(console.log).toHaveBeenCalledWith(expect.stringContaining("ALLURE_JOB_RUN_ID isn't set"));
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("ALLURE_JOB_RUN_ID isn't set"));
     expect(getPlanMock).not.toHaveBeenCalled();
   });
 
@@ -58,7 +76,7 @@ describe("testops-plan command", () => {
     vi.stubEnv("ALLURE_ENDPOINT", "");
     vi.stubEnv("ALLURE_TOKEN", "");
 
-    await run(TestOpsPlanCommand, ["testops-plan"]);
+    await run(TestOpsPlanCommand, ["testops", "plan"]);
 
     expect(exit).toHaveBeenCalledWith(1);
     expect(getPlanMock).not.toHaveBeenCalled();
@@ -73,7 +91,7 @@ describe("testops-plan command", () => {
       { id: 456, selector: "suite.spec.ts#test two" },
     ]);
 
-    await run(TestOpsPlanCommand, ["testops-plan", "--output", fixtures.output]);
+    await run(TestOpsPlanCommand, ["testops", "plan", "--output", fixtures.output]);
 
     expect(getPlanMock).toHaveBeenCalledWith({
       endpoint: fixtures.endpoint,
@@ -99,9 +117,9 @@ describe("testops-plan command", () => {
     vi.stubEnv("ALLURE_TOKEN", fixtures.token);
     getPlanMock.mockRejectedValueOnce(new Error("network error"));
 
-    await run(TestOpsPlanCommand, ["testops-plan", "--output", fixtures.output]);
+    await run(TestOpsPlanCommand, ["testops", "plan", "--output", fixtures.output]);
 
-    expect(console.error).toHaveBeenCalledWith(expect.stringContaining("Could not fetch the test plan"));
+    expect(error).toHaveBeenCalledWith(expect.stringContaining("Could not fetch the test plan"));
     expect(exit).not.toHaveBeenCalled();
     await expect(readFile(fixtures.output, "utf-8")).rejects.toThrow();
   });
@@ -113,7 +131,7 @@ describe("testops-plan command", () => {
     await writeFile(fixtures.output, JSON.stringify({ version: "1.0", tests: [{ id: "stale" }] }), "utf-8");
     getPlanMock.mockRejectedValueOnce(new Error("network error"));
 
-    await run(TestOpsPlanCommand, ["testops-plan", "--output", fixtures.output]);
+    await run(TestOpsPlanCommand, ["testops", "plan", "--output", fixtures.output]);
 
     await expect(readFile(fixtures.output, "utf-8")).rejects.toThrow();
   });
@@ -124,7 +142,7 @@ describe("testops-plan command", () => {
     vi.stubEnv("ALLURE_TOKEN", fixtures.token);
     getPlanMock.mockResolvedValueOnce([]);
 
-    await run(TestOpsPlanCommand, ["testops-plan", "--output", fixtures.output]);
+    await run(TestOpsPlanCommand, ["testops", "plan", "--output", fixtures.output]);
 
     const written = JSON.parse(await readFile(fixtures.output, "utf-8"));
 

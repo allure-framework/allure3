@@ -2,25 +2,13 @@ import { env } from "node:process";
 
 import { isLocalCiDescriptor } from "@allurereport/ci";
 import type { CiDescriptor } from "@allurereport/core-api";
+import type { RunKey } from "@allurereport/service/testops";
 
 import { parseEnvBool } from "../gitFlow/options.js";
 import type { TestOpsPluginOptions } from "../model.js";
 
-export const resolveWorkflowWorker = (
-  ci: CiDescriptor,
-  options: TestOpsPluginOptions,
-  jobRunId?: number,
-  launchId?: number,
-): { ci: CiDescriptor; reopenClosedLaunch: boolean } | undefined => {
-  if (
-    options.shareLaunchPerPipeline !== true ||
-    jobRunId !== undefined ||
-    launchId !== undefined ||
-    !ci.detected ||
-    isLocalCiDescriptor(ci)
-  ) {
-    return undefined;
-  }
+export const resolvePipelineIdentity = (ci: CiDescriptor): RunKey | undefined => {
+  if (!ci.detected || isLocalCiDescriptor(ci)) return undefined;
 
   // Ordinary job IDs can identify a single shard rather than the enclosing pipeline.
   const { pipelineIdentity } = ci;
@@ -30,6 +18,21 @@ export const resolveWorkflowWorker = (
     return undefined;
   }
 
+  return { jobUid, jobRunUid };
+};
+
+export const resolveWorkflowWorker = (
+  ci: CiDescriptor,
+  options: TestOpsPluginOptions,
+  jobRunId?: number,
+  launchId?: number,
+): { ci: CiDescriptor; reopenClosedLaunch: boolean } | undefined => {
+  if (options.shareLaunchPerPipeline !== true || jobRunId !== undefined || launchId !== undefined) return undefined;
+
+  const key = resolvePipelineIdentity(ci);
+  if (!key) return undefined;
+
+  const { jobUid, jobRunUid } = key;
   const workerCi = { ...ci, jobUid, jobRunUid };
   const pipelineName = workerCi.pipelineRunName?.trim() || jobUid;
   workerCi.jobRunName =

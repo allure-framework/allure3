@@ -19,6 +19,10 @@ import type {
   ExternalRunStartResponse,
   LaunchCategoryBulkItem,
   LaunchCategoryBulkResult,
+  RunKey,
+  TestOpsJobDetails,
+  TestOpsRunDetails,
+  TestOpsLaunchStatus,
   TestOpsClientParams,
   TestOpsFixtureResult,
   TestOpsJob,
@@ -56,6 +60,11 @@ class TestOpsClientError extends AxiosError<{
 }
 
 const UNKNOWN_ERROR_MESSAGE = "Unknown error";
+const directWrite = {
+  maxRedirects: 0,
+  validateStatus: (status: number) => status >= 200 && status < 300,
+};
+
 const MAX_LAUNCH_NAME_LENGTH = 255;
 
 export class TestOpsClient {
@@ -107,10 +116,10 @@ export class TestOpsClient {
     return new URL(`launch/${launchId}`, this.#baseUrl).toString();
   }
 
-  async closeLaunch(launchId: number): Promise<void> {
+  async closeLaunch(launchId: number, options?: { rejectRedirects: boolean }): Promise<void> {
     this.#logger.verbose("Closing launch…");
-    await this.#client.post(`/api/launch/${launchId}/close`);
-    this.#logger.verbose("Launch closed");
+    await this.#client.post(`/api/launch/${launchId}/close`, options?.rejectRedirects ? directWrite : undefined);
+    this.#logger.verbose("Launch closure requested");
   }
 
   async reopenLaunch(launchId: number): Promise<void> {
@@ -149,10 +158,15 @@ export class TestOpsClient {
     }
   }
 
-  async getJobRunByUid({
-    jobUid,
-    jobRunUid,
-  }: Pick<CiDescriptor, "jobUid" | "jobRunUid">): Promise<ExternalRunStartResponse | undefined> {
+  async getJobRunDetails(id: number): Promise<TestOpsRunDetails> {
+    return retryRequest(() => this.#client.get<TestOpsRunDetails>(`/api/rs/jobrun/${id}`));
+  }
+
+  async getJobDetails(id: number): Promise<TestOpsJobDetails> {
+    return retryRequest(() => this.#client.get<TestOpsJobDetails>(`/api/rs/job/${id}`));
+  }
+
+  async getJobRunByUid({ jobUid, jobRunUid }: RunKey): Promise<ExternalRunStartResponse | undefined> {
     try {
       return await retryRequest(() =>
         this.#client.get<ExternalRunStartResponse>("/api/upload/jobrun", {
@@ -229,16 +243,19 @@ export class TestOpsClient {
     );
   }
 
-  async completeJobRun(ci: CiDescriptor, status: TestStatus): Promise<void> {
-    await this.#client.post("/api/upload/stop", {
-      body: {
-        jobRunUid: ci.jobRunUid,
-        jobUid: ci.jobUid,
-        projectId: this.#projectId,
-        status: testStatusToLaunchStatus(status),
-      },
+  async stopJobRun(
+    { jobUid, jobRunUid }: RunKey,
+    status: TestOpsLaunchStatus,
+    { rejectRedirects } = { rejectRedirects: true },
+  ): Promise<ExternalRunStartResponse> {
+    return this.#client.post<ExternalRunStartResponse>("/api/upload/stop", {
+      ...(rejectRedirects ? directWrite : {}),
+      body: { jobUid, jobRunUid, projectId: this.#projectId, status },
     });
+  }
 
+  async completeJobRun(ci: CiDescriptor, status: TestStatus): Promise<void> {
+    await this.stopJobRun(ci, testStatusToLaunchStatus(status), { rejectRedirects: false });
     this.#logger.verbose(`CI upload stopped (status: ${status})`);
   }
 

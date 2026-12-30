@@ -243,6 +243,50 @@ Allure warns and continues generating the report without the TestOps summary.
 With sharing omitted or set to `false`, both commands can upload results, including those restored
 from dumps. Set `testops: { enabled: false }` on the report job to skip TestOps entirely.
 
+#### Stop a TestOps job run
+
+After **all workers for a run** finish, report their outcome, not the cleanup job's own status.
+`allure testops stop-run` needs no result files, upload opt-in or sharing configuration. Supply
+`testops.endpoint`, `testops.accessToken` and `testops.projectId` in the configuration (use
+`--config` / `-c` for a custom path), or set `ALLURE_ENDPOINT`, `ALLURE_TOKEN` and `ALLURE_PROJECT_ID`.
+If any of these settings are missing, the command warns about each missing setting and exits
+with code 0 without contacting TestOps.
+
+The command selects one existing run in this order:
+
+```sh
+allure testops stop-run --job-run-id 456 --status passed
+ALLURE_JOB_RUN_ID=456 allure testops stop-run --status failed
+# Without a numeric ID, use the same CI pipeline identity and UID overrides as the workers.
+allure testops stop-run --status cancelled
+```
+
+A launch ID cannot select a run. Invalid IDs and missing runs are errors. Reporting a failed
+or cancelled outcome successfully exits with code 0. Retrying does not change a terminal status.
+Use `passed`, `failed`, `cancelled` or `unknown`; aliases are `success`, `failure`, `canceled` and
+`skipped`, respectively.
+
+For example, in GitHub Actions, after installing the CLI and setting the credentials:
+
+```yaml
+cleanup:
+  needs: tests
+  if: always()
+  runs-on: ubuntu-latest
+  steps:
+    - run: allure testops stop-run --status "${{ needs.tests.result }}"
+```
+
+Normally leave launch closure to TestOps. **Closing can interrupt other runs in the launch.**
+Only request it after **all contributors to the entire launch** finish:
+
+```sh
+allure testops stop-run --job-run-id 456 --status passed --close-launch
+```
+
+“Closure requested” means TestOps accepted the request, not that processing has finished.
+If closure fails after the run stops, the command reports that partial success and exits nonzero.
+
 #### TestOps options
 
 Explicit configuration takes precedence over the environment variables in the table.
