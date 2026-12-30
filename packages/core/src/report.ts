@@ -1420,7 +1420,7 @@ export class AllureReport {
         try {
           await plugin.prepare?.(context, this.#store);
         } catch (e) {
-          // only `prepare` can fail the generation: a later fatal error could not reach the reports already rendered
+          // Only prepare can record a fatal error in every report before rendering starts.
           if (isPluginFatalError(e)) {
             this.#fatalPluginErrors.push({ pluginId: context.id, error: e });
           }

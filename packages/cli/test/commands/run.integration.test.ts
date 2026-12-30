@@ -537,17 +537,32 @@ export default class BufferedPlugin {
   }, 20_000);
 
   it.each([
-    ["awesome", 0],
-    ["classic", 0],
-    ["classic", 7],
-  ] as const)(
-    "fails run when %s cannot write a report and preserves a worker failure (worker exit %i)",
-    async (plugin, code) => {
-      const cwd = join(tempDir, `run-output-conflict-${plugin}-${code}`);
+    { plugin: "awesome", code: 0, fatal: false },
+    { plugin: "classic", code: 0, fatal: false },
+    { plugin: "classic", code: 7, fatal: false },
+    { plugin: "classic", code: 7, fatal: true },
+  ])(
+    "fails run when $plugin cannot write a report (worker exit $code, fatal prepare $fatal)",
+    async ({ plugin, code, fatal }) => {
+      const cwd = await mkdtemp(join(tempDir, "run-output-conflict-"));
       const config = join(cwd, "config.json");
       const runner = join(cwd, "runner.cjs");
-      await mkdir(cwd, { recursive: true });
-      await writeJson(config, { output: join(cwd, "out"), plugins: { [plugin]: {} } });
+      const extra = join(cwd, "extra.mjs");
+      if (fatal) {
+        await writeFile(
+          extra,
+          `
+          import { PluginFatalError } from ${JSON.stringify(import.meta.resolve("@allurereport/plugin-api"))};
+          export default class {
+            prepare() { throw new PluginFatalError("metrics push failed"); }
+          }
+        `,
+        );
+      }
+      await writeJson(config, {
+        output: join(cwd, "out"),
+        plugins: { [plugin]: {}, ...(fatal && { extra: { import: extra } }) },
+      });
       await writeFile(
         runner,
         `
@@ -566,6 +581,9 @@ export default class BufferedPlugin {
       );
       await attachCommandOutput("run with a report write error", result);
       expect(result.stderr).toMatch(/EEXIST.*test-results/);
+      if (fatal) {
+        expect(result.stderr).toContain("metrics push failed");
+      }
       expect(result.exitCode).toBe(code === 0 ? 1 : code);
       expect(await pathExists(join(cwd, "out/index.html"))).toBe(false);
     },

@@ -712,9 +712,11 @@ export const executeAllureRun = async (params: {
       throw error;
     }
 
-    // e.g. a plugin failed the report generation on purpose, such as a metrics push with `failOnPushError`;
-    // the same precedence as the store uses for the report: a non-zero code (e.g. 130 on interruption) is kept
-    globalExitCode.actual ||= 1;
+    // A fatal prepare error can mask a failed HTML write because done() rejects before returning its result.
+    generationFailed = true;
+    if ((globalExitCode.actual ?? globalExitCode.original) === 0) {
+      globalExitCode.actual = 1;
+    }
     runLogger.error(error.message);
   } finally {
     if (attachmentsDirectory) {

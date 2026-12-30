@@ -690,23 +690,32 @@ describe("report", () => {
       });
     });
 
-    it("should keep a non-zero exit code when a fatal prepare error fails the report generation", async () => {
-      const output = await mkdtemp(join(tmpdir(), "allure3-plugin-fatal-interrupted-"));
-      const config = await resolveConfig({ name: "Allure Report", output });
-      const failing = createPlugin("failing");
+    it.each([
+      { original: 130, actual: 130, expected: 130 },
+      { original: 7, actual: undefined, expected: 7 },
+      { original: 7, actual: 0, expected: 1 },
+    ])(
+      "applies fatal prepare errors to the effective exit code (original $original, actual $actual)",
+      async ({ original, actual, expected }) => {
+        const output = await mkdtemp(join(tmpdir(), "allure3-plugin-fatal-interrupted-"));
+        const config = await resolveConfig({ name: "Allure Report", output });
+        const failing = createPlugin("failing");
 
-      vi.spyOn(console, "error").mockImplementation(() => {});
-      failing.plugin.prepare.mockRejectedValue(new PluginFatalError("push failed"));
-      config.plugins = [failing];
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        failing.plugin.prepare.mockRejectedValue(new PluginFatalError("push failed"));
+        config.plugins = [failing];
 
-      const allureReport = new AllureReport(config);
+        const allureReport = new AllureReport(config);
 
-      await allureReport.start();
-      allureReport.realtimeDispatcher.sendGlobalExitCode({ original: 130, actual: 130 });
+        await allureReport.start();
+        allureReport.realtimeDispatcher.sendGlobalExitCode({ original, actual });
 
-      await expect(allureReport.done()).rejects.toThrow(KnownError);
-      await expect(allureReport.store.globalExitCode()).resolves.toEqual({ original: 130, actual: 130 });
-    });
+        await expect(allureReport.done()).rejects.toThrow(KnownError);
+        const code = await allureReport.store.globalExitCode();
+        expect(code?.original).toBe(original);
+        expect(code?.actual ?? code?.original).toBe(expected);
+      },
+    );
 
     it("reports a late plugin failure without rewriting the recorded test outcome", async () => {
       const output = await mkdtemp(join(tmpdir(), "allure3-plugin-fatal-done-"));

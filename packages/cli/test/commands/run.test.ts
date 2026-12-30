@@ -1440,6 +1440,18 @@ describe("run command", () => {
     expect(exitCode).toEqual(1);
   });
 
+  it("keeps the worker failure and skips --open when report finalization rejects", async () => {
+    const { AllureReportMock } = await import("../utils.js");
+    (readConfig as Mock).mockResolvedValueOnce({ output: "./allure-report", open: true, plugins: [] });
+    supervisorExitCodeMock.mockResolvedValueOnce(7);
+    (AllureReportMock.prototype.done as Mock).mockRejectedValueOnce(new KnownError("prepare failed"));
+
+    const exitCode = await run(RunCommand, ["run", "--open", "--", "npm", "test"]);
+
+    expect(serve).not.toHaveBeenCalled();
+    expect(exitCode).toBe(7);
+  });
+
   it("keeps a nonzero worker exit when dump preparation fails", async () => {
     const { AllureReportMock } = await import("../utils.js");
     (readConfig as Mock).mockResolvedValueOnce({ output: "./allure-report", dump: "shard-1", plugins: [] });
