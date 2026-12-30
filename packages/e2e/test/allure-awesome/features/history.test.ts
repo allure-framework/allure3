@@ -78,10 +78,26 @@ test.describe("history", () => {
 
   test.describe("with local history and no base history url", () => {
     test.beforeAll(async () => {
+      const historyPath = test.info().outputPath("history.jsonl");
+      const previous = await bootstrapReport({
+        reportConfig: { ...fixtures.reportConfig },
+        historyPath,
+        rawTestResults: [
+          {
+            uuid: "failed-run",
+            name: testName,
+            fullName,
+            historyId,
+            status: Status.FAILED,
+            statusDetails: { message: "Order rejected", trace: "at checkout (order.ts:42)" },
+          },
+        ],
+      });
+      await previous.shutdown();
       bootstrap = await bootstrapReport({
         reportConfig: { ...fixtures.reportConfig },
-        history: [...fixtures.history],
-        testResults: [...fixtures.testResults],
+        historyPath,
+        testResults: [testResult],
       });
     });
 
@@ -94,6 +110,23 @@ test.describe("history", () => {
 
       await expect(testResultPage.historyItemLocator.nth(0).getByRole("link")).not.toBeVisible();
       await expect(testResultPage.prevStatusLocator.nth(0).getByRole("link")).not.toBeVisible();
+    });
+
+    test("opens the previous message and stack trace after the test passes", async () => {
+      await treePage.clickNthLeaf(0);
+      await testResultPage.historyTabLocator.click();
+
+      const item = testResultPage.historyItemLocator;
+      await expect(item).toHaveCount(1);
+      const toggle = item.getByRole("button", { name: "toggle history error" });
+      await expect(toggle).toBeVisible();
+      await toggle.press("Enter");
+      await expect(toggle).toHaveAttribute("aria-expanded", "true");
+      await expect(item.getByTestId("test-result-error-message")).toHaveText("Order rejected");
+      await item.getByTestId("test-result-error-message").click();
+      await expect(item.getByTestId("test-result-error-trace")).toHaveText("at checkout (order.ts:42)");
+      await toggle.press("Space");
+      await expect(item.getByTestId("test-result-error")).toHaveCount(0);
     });
   });
 

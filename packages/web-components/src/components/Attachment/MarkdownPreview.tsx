@@ -1,7 +1,7 @@
 import { proseStyles, resolveCssVarDeclarations, sanitizeIframeHtml, themeStore } from "@allurereport/web-commons";
 import MarkdownIt from "markdown-it";
 import type { FunctionalComponent } from "preact";
-import { useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import { getIframeContentHeight } from "./iframe";
 
@@ -41,9 +41,20 @@ export const MarkdownPreview: FunctionalComponent<MarkdownAttachmentPreviewProps
 </html>`;
   }, [currentTheme, sanitized]);
 
+  const observerRef = useRef<ResizeObserver>();
+
+  useEffect(() => () => observerRef.current?.disconnect(), []);
+
   const handleLoad = (e: Event) => {
     const iframe = e.currentTarget as HTMLIFrameElement;
+    const body = iframe.contentDocument?.body;
+
     setHeight(getIframeContentHeight(iframe));
+    observerRef.current?.disconnect();
+    if (body && "ResizeObserver" in window) {
+      observerRef.current = new ResizeObserver(() => setHeight(getIframeContentHeight(iframe)));
+      observerRef.current.observe(body);
+    }
   };
 
   if (!sanitized) {

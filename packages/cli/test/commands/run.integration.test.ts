@@ -191,6 +191,79 @@ describe("run command integration", () => {
     await rm(tempDir, { recursive: true, force: true });
   });
 
+  it.each(["run", "watch"])(
+    "refuses to clear the working directory before %s starts",
+    async (command) => {
+      const cwd = await mkdtemp(join(tempDir, "unsafe-output-"));
+      const marker = join(cwd, "keep.txt");
+      await writeFile(marker, "keep");
+      const args = command === "run" ? ["--", process.execPath, "-e", "require('fs').writeFileSync('ran', 'yes')"] : [];
+      const result = await runCommandWithExitCode(process.execPath, [cliPath, command, "--output", ".", ...args], {
+        cwd,
+        timeout: 15000,
+      });
+
+      await attachCommandOutput(command, result);
+      expect(result.exitCode).toBe(1);
+      expect(result.stdout + result.stderr).toContain("working directory");
+      expect(await readFile(marker, "utf8")).toBe("keep");
+      expect(await pathExists(join(cwd, "ran"))).toBe(false);
+      expect(result.stdout).not.toContain("Press Ctrl+C to exit");
+    },
+    20000,
+  );
+
+  it.each(["snapshot", "report/snapshot"])(
+    "keeps the previous report when run writes a dump to %s",
+    async (dump) => {
+      const cwd = await mkdtemp(join(tempDir, "dump-output-"));
+      const output = join(cwd, "report");
+      const index = join(output, "index.html");
+
+      await mkdir(output);
+      await writeFile(index, "previous report");
+      const result = await runCommandWithExitCode(
+        process.execPath,
+        [cliPath, "run", "--output", output, "--dump", dump, "--", process.execPath, "-e", "process.exit(0)"],
+        { cwd, timeout: 15_000 },
+      );
+
+      await attachCommandOutput("run --dump", result);
+      expect(result.exitCode).toBe(0);
+      expect(await readFile(index, "utf8")).toBe("previous report");
+      expect(new AdmZip(join(cwd, `${dump}.zip`)).getEntry("test-results.json")).not.toBeNull();
+    },
+    20_000,
+  );
+
+  it("keeps the previous report when generate --clean writes a dump and replaces it when restoring the dump", async () => {
+    const cwd = await mkdtemp(join(tempDir, "generate-dump-"));
+    const config = join(cwd, "allurerc.json");
+    const output = join(cwd, "report");
+    const index = join(output, "index.html");
+    const marker = join(output, "old.txt");
+    const results = join(cwd, "results");
+    const generate = [cliPath, "generate", "--output", output, "--clean"];
+
+    await mkdir(results);
+    await writeFile(join(results, "simple-result.json"), await readFile(simpleResultFixture));
+    await mkdir(output);
+    await writeFile(index, "previous report");
+    await writeFile(marker, "old asset");
+    await writeJson(config, { dump: "snapshot" });
+
+    const saved = await runCommand(process.execPath, [...generate, results], { cwd, timeout: 15_000 });
+    expect(await readFile(index, "utf8")).toBe("previous report");
+    expect(await readFile(marker, "utf8")).toBe("old asset");
+    expect(saved.stderr).toContain("Ignoring --clean");
+
+    await writeJson(config, {});
+    await runCommand(process.execPath, [...generate, "--dump", "snapshot.zip"], { cwd, timeout: 15_000 });
+    await expect(stat(marker)).rejects.toMatchObject({ code: "ENOENT" });
+    expect((await stat(index)).size).toBeGreaterThan(0);
+    expect(JSON.parse(await readFile(join(output, "summary.json"), "utf8")).stats.passed).toBe(1);
+  }, 35_000);
+
   it("persists a global error when SIGINT interrupts allure run", async () => {
     const fixtureDir = join(tempDir, "sigint-global-error");
     const outputDir = join(fixtureDir, "report");

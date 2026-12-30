@@ -143,6 +143,7 @@ const relinkAttachmentSteps = (steps: TestStepResult[] = [], attachments: Map<st
 
 export class DefaultAllureStore implements AllureStore, ResultsVisitor {
   readonly #testResults: Map<string, TestResult>;
+  readonly #restoredAttachmentIds = new Set<string>();
   readonly #attachments: Map<string, AttachmentLink>;
   readonly #attachmentContents: Map<string, ResultFile>;
   readonly #testCases: Map<string, TestCase>;
@@ -1093,6 +1094,7 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
       {
         testCases: this.#testCases,
         attachments: this.#attachments,
+        readerAttachmentId: this.#readerAttachmentId,
         visitAttachmentLink: (link) => attachmentLinks.push(link),
       },
       raw,
@@ -1180,6 +1182,7 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
     const testFixtureResult = testFixtureResultRawToState(
       {
         attachments: this.#attachments,
+        readerAttachmentId: this.#readerAttachmentId,
         visitAttachmentLink: (link) => attachmentLinks.push(link),
       },
       result,
@@ -1195,9 +1198,21 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
     this.#realtimeDispatcher?.sendTestFixtureResult(testFixtureResult.id);
   }
 
+  // The file and its link can arrive in either order. Neither may claim a restored ID.
+  #readerAttachmentId = (originalFileName: string) => {
+    const id = md5(originalFileName);
+    let candidate = id;
+    let attempt = 0;
+    while (this.#restoredAttachmentIds.has(candidate)) {
+      // A file name cannot contain NUL.
+      candidate = md5(`\0reader:${id}:${attempt++}`);
+    }
+    return candidate;
+  };
+
   async visitAttachmentFile(resultFile: ResultFile): Promise<void> {
     const originalFileName = resultFile.getOriginalFileName();
-    const id = md5(originalFileName);
+    const id = this.#readerAttachmentId(originalFileName);
     this.#attachmentContents.set(id, resultFile);
     const maybeLink = this.#attachments.get(id);
     if (maybeLink) {
@@ -1258,8 +1273,11 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
     attachments.forEach((attachment) => {
       const originalFileName = attachment.originalFileName!;
       const resolvedEnvironment = this.#resolveGlobalEnvironmentIdentity(attachment.environment);
-      const linkedAttachment = this.#attachments.get(md5(originalFileName)) as AttachmentLinkLinked | undefined;
-      const attachmentContent = this.#attachmentContents.get(md5(originalFileName));
+      const localId = this.#readerAttachmentId(originalFileName);
+      // A global link can refer to a restored file when no local file was supplied.
+      const sourceId = this.#attachmentContents.has(localId) ? localId : md5(originalFileName);
+      const linkedAttachment = this.#attachments.get(sourceId) as AttachmentLinkLinked | undefined;
+      const attachmentContent = this.#attachmentContents.get(sourceId);
       const attachmentLink: GlobalAttachmentLink = {
         id: this.#globalAttachmentId(originalFileName, resolvedEnvironment.id),
         name: attachment?.name || originalFileName,
@@ -1905,14 +1923,13 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
   }
 
   async restoreState(dump: AllureStoreDump, files: Record<string, ResultFile> = {}) {
-    const restored = prepareStoreDump(
-      dump,
-      files,
-      this.#attachments,
-      this.indexAttachmentByTestResult,
-      this.indexAttachmentByFixture,
-      this.#fixtures,
-    );
+    const restored = prepareStoreDump(dump, files, {
+      attachments: this.#attachments,
+      restoredIds: this.#restoredAttachmentIds,
+      testAttachments: this.indexAttachmentByTestResult,
+      fixtureAttachments: this.indexAttachmentByFixture,
+      fixtures: this.#fixtures,
+    });
     const { stateDump } = restored;
     const { attachments } = stateDump;
     const normalizedEnvironments = stateDump.environments
@@ -2041,6 +2058,7 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
     let replacesAttachments = false;
     for (const [id, attachment] of restored.attachments) {
       replacesAttachments ||= this.#attachments.has(id);
+      this.#restoredAttachmentIds.add(id);
       this.#attachments.set(id, attachment);
       // A missing payload in this dump must not expose an older file with the same id.
       if (attachment.missed) {

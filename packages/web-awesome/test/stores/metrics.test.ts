@@ -239,6 +239,84 @@ describe("metrics store helpers", () => {
     ]);
   });
 
+  it.each([
+    [["a", "b", "a"], undefined, 2],
+    [["a", "a", "a"], "a", 1],
+    [["a", undefined, "b"], undefined, undefined],
+    [["", "a", "a"], undefined, undefined],
+  ] as const)("identifies only known sources for %j", (sources, source, sourceCount) => {
+    const current = sources.map((file, i) => ({
+      key: "k",
+      id: String(i),
+      source: file,
+      value: i + 1,
+      start: i,
+      stop: i + 1,
+    }));
+    const [row] = metricRows({ current, history: [] });
+    expect(row).toMatchObject({ source, sourceCount, samples: current, value: 2 });
+  });
+
+  it.each([
+    [undefined, "ms", true],
+    ["ms", undefined, true],
+    [undefined, undefined, false],
+    ["", undefined, false],
+  ] as const)("checks compatibility of %s and %s", (first, second, mixedUnits) => {
+    const current = [first, second].map((unit, i) => ({
+      key: "k",
+      unit,
+      id: String(i),
+      value: i + 1,
+      start: i,
+      stop: i + 1,
+    }));
+    const [row] = metricRows({ current, history: [] });
+    expect(row.mixedUnits).toBe(mixedUnits);
+    expect(row.trend).toEqual(mixedUnits ? [] : [1.5]);
+  });
+
+  it("keeps measurements with malformed source metadata from restored dumps", () => {
+    const current = JSON.parse(
+      '[{"id":"a","key":"k","source":"a","value":2,"start":0,"stop":2},{"id":"b","key":"k","source":42,"value":4,"start":2,"stop":6}]',
+    );
+    const [row] = metricRows({ current, history: [] });
+    expect(row).toMatchObject({ value: 3, source: undefined, sourceCount: undefined });
+  });
+
+  it.each([false, true])("preserves the last matching point at a tied timestamp (reverse %s)", (reverse) => {
+    const history = [10, 20].map((value) => ({
+      uuid: String(value),
+      name: "Report",
+      timestamp: 1,
+      metrics: { k: value },
+    }));
+    if (reverse) history.reverse();
+    const widget = {
+      current: [{ key: "k", id: "i", start: 1, stop: 2, value: 14 }],
+      history: [...history, { uuid: "other", name: "Other", timestamp: 2, metrics: { k: NaN } }],
+    };
+    const [row] = metricRows(widget);
+    expect(row.delta).toBe(reverse ? 4 : -6);
+    expect(metricHistoryRows(widget, "k").at(-1)?.uuid).toBe(reverse ? "10" : "20");
+  });
+
+  it.each([false, true])("keeps conflicting preferences neutral in either order (reverse %s)", (reverse) => {
+    const current = (["higher", "lower"] as const).map((better, i) => ({
+      id: String(i),
+      key: "k",
+      value: 14,
+      start: 0,
+      stop: 1,
+      better,
+    }));
+    const [row] = metricRows({
+      current: reverse ? current.reverse() : current,
+      history: [{ uuid: "p", name: "P", timestamp: 1, metrics: { k: 10 } }],
+    });
+    expect(row).toMatchObject({ better: "neutral", mixedDirections: true, delta: 4 });
+  });
+
   it("should expose loading and store fetched metrics", async () => {
     let resolveFetch: (value: MetricsWidgetData) => void = () => {};
     fetchReportJsonDataMock.mockReturnValue(

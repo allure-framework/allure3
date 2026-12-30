@@ -182,32 +182,21 @@ export const applyTreeNavigation = (direction: MoveDirection | "g" | "gg" | "z" 
   applyTreeMoveResult(moveTreeFocus(direction), { scrollPaneToTop: direction === "home" });
 };
 
-const setFocusedNodeExpanded = (expanded: boolean) => {
-  const node = getFlatTreeNode(treeFocusId.value);
+const expandFocusedNode = (focusId: string) => {
+  const node = getFlatTreeNode(focusId);
 
   if (!node?.nodeId) {
     return;
   }
 
-  if (node.kind === "env") {
-    const isOpened = !collapsedEnvironments.value.includes(node.nodeId);
-
-    if (isOpened === expanded) {
-      return;
-    }
-
-    collapsedEnvironments.value = expanded
-      ? collapsedEnvironments.value.filter((envId) => envId !== node.nodeId)
-      : collapsedEnvironments.value.concat(node.nodeId);
-    return;
-  }
-
-  if (node.kind === "group") {
-    setTreeOpened(node.id, expanded, resolveTreeOpenedByDefault(node));
+  if (node.kind === "env" && collapsedEnvironments.value.includes(node.nodeId)) {
+    collapsedEnvironments.value = collapsedEnvironments.value.filter((envId) => envId !== node.nodeId);
+  } else if (node.kind === "group") {
+    setTreeOpened(node.id, true, resolveTreeOpenedByDefault(node));
   }
 };
 
-export const collapseAllChildrenFromFocus = () => {
+const setFocusedChildrenExpanded = (expanded: boolean) => {
   if (!isTreeNavigationContext()) {
     return;
   }
@@ -218,60 +207,20 @@ export const collapseAllChildrenFromFocus = () => {
     return;
   }
 
-  for (const node of getExpandableDescendants(flatTree.value, focusId)) {
-    if (!node.nodeId) {
-      continue;
-    }
-
-    if (node.kind === "env") {
-      if (!collapsedEnvironments.value.includes(node.nodeId)) {
-        collapsedEnvironments.value = collapsedEnvironments.value.concat(node.nodeId);
-      }
-      continue;
-    }
-
-    if (node.kind === "group") {
-      const openedByDefault = node.openedByDefault ?? true;
-
-      if (isTreeOpened(node.id, openedByDefault)) {
-        setTreeOpened(node.id, false, openedByDefault);
-      }
-    }
+  if (expanded) {
+    expandFocusedNode(focusId);
   }
+
+  const groups = getExpandableDescendants(flatTree.value, focusId)
+    .filter((node) => node.kind === "group" && node.nodeId)
+    .map((node) => ({ id: node.id, isRoot: false, openedByDefault: resolveTreeOpenedByDefault(node) }));
+
+  setSubtreeState(groups, expanded ? "all" : "none", (id) => id);
 };
 
-export const expandAllChildrenFromFocus = () => {
-  if (!isTreeNavigationContext()) {
-    return;
-  }
+export const collapseAllChildrenFromFocus = () => setFocusedChildrenExpanded(false);
 
-  const focusId = treeFocusId.value;
-
-  if (!focusId) {
-    return;
-  }
-
-  setFocusedNodeExpanded(true);
-
-  for (const node of getExpandableDescendants(flatTree.value, focusId)) {
-    if (!node.nodeId) {
-      continue;
-    }
-
-    if (node.kind === "env") {
-      collapsedEnvironments.value = collapsedEnvironments.value.filter((envId) => envId !== node.nodeId);
-      continue;
-    }
-
-    if (node.kind === "group") {
-      const openedByDefault = node.openedByDefault ?? true;
-
-      if (!isTreeOpened(node.id, openedByDefault)) {
-        setTreeOpened(node.id, true, openedByDefault);
-      }
-    }
-  }
-};
+export const expandAllChildrenFromFocus = () => setFocusedChildrenExpanded(true);
 
 const findGroupInTree = (tree: RecursiveTree, targetNodeId: string): RecursiveTree | null => {
   if (tree.nodeId === targetNodeId) {

@@ -39,21 +39,23 @@ By default, generated plans retain version `"1.0"` and contain both `tests` and 
 - Either array can be empty, but both keys are always present. A muted-only plan has `tests: []`.
 - Generation is skipped only when neither collection has candidate results, before mapping identifiers.
 
-The `allure testplan` command uses this same format. Honoring `excludedTests` requires consumer support; generating the list alone does not suppress results or change execution filtering.
+The `allure testplan` command writes this format to `./testplan.json` by default. Use `--output` to specify a relative or absolute file path. If generation is skipped, the command leaves any existing plan unchanged.
+
+The test runner must support `excludedTests` to apply the exclusions.
 
 ## Muted-only generation
 
-Use `allure testplan ./allure-results --muted-only` to generate only the muted list:
+Run `allure testplan ./allure-results --muted-only` to generate a plan containing only muted tests.
 
 ```json
 {
   "version": "1.0",
   "tests": [],
-  "excludedTests": []
+  "excludedTests": [{ "selector": "suite#mutedPassed" }]
 }
 ```
 
-This mode omits calculating `tests` array based on configured test plan filtering. Muted results are selected by the boolean `muted` flag regardless of status; the `filter` option is not applied. Set the plugin option `mutedOnly: true` for the same behavior through configuration. Without this option, the default format and generation rules above apply.
+In this mode, `tests` is empty. The plugin selects results with `muted: true` for `excludedTests`, regardless of status or the configured `filter`. If no results are muted, generation is skipped. Set `mutedOnly: true` in the plugin configuration for the same behavior.
 
 ## Install
 
@@ -89,6 +91,6 @@ The plugin accepts the following options:
 
 | Option     | Description                                                            | Type                              | Default                                    |
 |------------|------------------------------------------------------------------------|-----------------------------------|--------------------------------------------|
-| `mutedOnly` | Omit `tests` and always write the muted list, even when empty | `boolean` | `false` |
+| `mutedOnly` | Write `tests: []` and the muted list in `excludedTests`. Skip generation if no results are muted. | `boolean` | `false` |
 | `fileName` | Testplan filename                                                      | `string`                          | `testplan.json`                            |
 | `filter`   | Function that selects results for `tests`; does not affect `excludedTests` | `(result: TestResult) => boolean` | Failed and broken results |
