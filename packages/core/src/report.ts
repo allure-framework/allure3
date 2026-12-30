@@ -1,7 +1,7 @@
 import console from "node:console";
 import { randomUUID } from "node:crypto";
-import { createReadStream, existsSync, readFileSync, type ReadStream } from "node:fs";
-import { lstat, mkdtemp, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { createReadStream, type Dirent, existsSync, readFileSync, type ReadStream } from "node:fs";
+import { mkdtemp, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 
@@ -91,6 +91,7 @@ import {
 } from "./utils/perf.js";
 import { RealtimeChannel } from "./utils/realtimeChannel.js";
 import { RealtimeUpdateScheduler } from "./utils/realtimeUpdateScheduler.js";
+import { fileFingerprint, planRootRefresh, writeRootAssets } from "./utils/reportOutput.js";
 import { resolveDumpAttachmentPath, UnsafeDumpPathError } from "./utils/safeDumpPath.js";
 import { isWindows } from "./utils/windows.js";
 
@@ -204,11 +205,14 @@ export class AllureReport {
   readonly #restoredAttachments = new WeakMap<ResultFile, RestoredAttachment>();
   #cwd?: string;
   #state?: Record<string, PluginState>;
+  readonly #fingerprints = new Map<string, Record<string, string>>();
   #executionStage: "init" | "running" | "finishing" | "done" = "init";
   #pendingDump = Promise.resolve();
   readonly #publishedDumps = new Set<string>();
   #historyDataPoint?: HistoryDataPoint;
   #summaryPath?: string;
+  #reportDirectory?: string;
+  #summaryFiles: readonly string[] = [];
   #overviewHref?: string;
   #testResultsRegistryPath?: string;
   #summariesByPluginId: Map<string, PluginSummary> = new Map();
@@ -357,6 +361,16 @@ export class AllureReport {
     return !!this.#qualityGate;
   }
 
+  /** Directory to serve for this run, including a directory listing when several pages have no overview. */
+  get reportDirectory() {
+    return this.#reportDirectory;
+  }
+
+  /** Final plugin summary paths written by this run, available after done(). */
+  get summaryFiles() {
+    return this.#summaryFiles;
+  }
+
   get store(): DefaultAllureStore {
     return this.#store;
   }
@@ -396,7 +410,7 @@ export class AllureReport {
     this.#resolvedReportUrl = executorReportUrl;
   };
 
-  #createHistoryDataPoint = async (flattenReport: boolean): Promise<HistoryDataPoint> => {
+  #createHistoryDataPoint = async (singlePage?: string): Promise<HistoryDataPoint> => {
     const allTrs = await Promise.all(
       (await this.#store.allTestResults()).map(async (tr) => ({
         ...tr,
@@ -404,12 +418,15 @@ export class AllureReport {
       })),
     );
     const allTcs = await this.#store.allTestCases();
-    // always use explicitly set reportUrl for history
-    //
-    // if multiple reports exist and historyBaseUrl is present, use the base as history url so the final history urls
-    // can add correct plugin id to final href
-    const historyUrl =
-      this.#reportUrl ?? (!flattenReport && this.#historyBaseUrl ? this.#historyBaseUrl : this.#resolvedReportUrl);
+    // A trailing slash lets history readers select their own plugin in a multi-report run.
+    let historyUrl = this.#reportUrl ?? this.#resolvedReportUrl;
+    if (!this.#reportUrl && this.#historyBaseUrl) {
+      const url = new URL(this.#historyBaseUrl);
+      if (singlePage) {
+        url.pathname += singlePage;
+      }
+      historyUrl = url.toString();
+    }
 
     return createHistory(
       this.reportUuid,
@@ -428,7 +445,7 @@ export class AllureReport {
     await this.#generateRootSummary();
   };
 
-  #publish = async (): Promise<void> => {
+  #publish = async (reports: PluginReportFile[]): Promise<void> => {
     if (this.#published) {
       return;
     }
@@ -442,7 +459,7 @@ export class AllureReport {
       return;
     }
 
-    const reportsToPublish = (await this.#getReportsToPublish()).filter(
+    const reportsToPublish = reports.filter(
       ({ pluginId, publish, files }) =>
         publish &&
         !this.#failedGenerationPlugins.has(pluginId) &&
@@ -532,7 +549,7 @@ export class AllureReport {
       await this.#writeSummaryFiles();
       await this.#generateRootSummary();
 
-      const updatedReports = await this.#getReportsToPublish();
+      const updatedReports = await this.#getPluginReports();
       const updatedReportsByPluginId = new Map(updatedReports.map((report) => [report.pluginId, report]));
 
       for (const report of reportsToPublish) {
@@ -1236,7 +1253,7 @@ export class AllureReport {
     return summariesCount > 1 ? "../index.html" : undefined;
   };
 
-  #getReportsToPublish = async (): Promise<PluginReportFile[]> => {
+  #getPluginReports = async (): Promise<PluginReportFile[]> => {
     const reports: PluginReportFile[] = [];
 
     for (const { enabled, id, options } of this.#plugins) {
@@ -1339,6 +1356,64 @@ export class AllureReport {
     } catch (err) {
       console.error("Failed to write Allure artifacts manifest", err);
     }
+  };
+
+  #planRootReport = async (entries: Dirent[]) => {
+    if (this.#summaryPath) {
+      return;
+    }
+
+    const directories = entries.filter((entry) => entry.isDirectory() && !AUXILIARY_OUTPUT_DIRECTORIES.has(entry.name));
+    const pluginDirs = directories.filter((entry) =>
+      this.#plugins.some(({ id, enabled }) => enabled && id === entry.name),
+    );
+
+    if (pluginDirs.length !== 1) {
+      return;
+    }
+
+    const pluginId = pluginDirs[0].name;
+    const source = join(this.#output, pluginId);
+    const rootIndex = entries.find((entry) => entry.name === "index.html");
+    const files = this.#fingerprints.get(pluginId);
+    const hasReportId = this.#summariesByPluginId.get(pluginId)?.meta?.reportId === this.reportUuid;
+
+    if (this.#failedGenerationPlugins.has(pluginId)) {
+      return;
+    }
+
+    if (hasReportId && (rootIndex || entries.some(({ name }) => files?.[name]))) {
+      if (!files?.["summary.json"]) {
+        throw new KnownError(
+          `Cannot refresh the root report: plugin "${pluginId}" did not finish writing index.html and summary.json`,
+        );
+      }
+      // A remote report can provide a summary without a local page.
+      if (!files["index.html"]) {
+        return;
+      }
+      const install = await planRootRefresh(this.#output, pluginId, files, this.reportUuid);
+      return install && { pluginId, install };
+    }
+
+    // File exports such as CSV can still move next to a user landing page.
+    if (directories.length !== 1 || (rootIndex && existsSync(join(source, "index.html")))) {
+      return;
+    }
+
+    const install = async () => {
+      for (const entry of await readdir(source)) {
+        if (!ROOT_INTEGRATION_FILENAMES.has(entry)) {
+          await rename(join(source, entry), join(this.#output, entry));
+        }
+      }
+      await rm(source, { recursive: true });
+
+      if (hasReportId && files?.["index.html"] && files["summary.json"]) {
+        await writeRootAssets(this.#output, this.reportUuid, files);
+      }
+    };
+    return { pluginId, install };
   };
 
   #generateRootSummary = async (): Promise<void> => {
@@ -1503,29 +1578,25 @@ export class AllureReport {
 
       await this.#prepareReportFiles();
 
-      let outputDirFiles: string[] = [];
+      let entries: Dirent[] = [];
 
       try {
-        // recursive flag is not applicable, it can provoke the process freeze
-        outputDirFiles = await readdir(this.#output);
+        entries = await readdir(this.#output, { withFileTypes: true });
       } catch {}
 
-      const outputEntries = await Promise.all(
-        outputDirFiles.map(async (file) => ({ file, stats: await lstat(join(this.#output, file)) })),
+      const root = await this.#planRootReport(entries);
+      const reports = await this.#getPluginReports();
+      const pages = reports.filter(
+        ({ files, pluginId }) => files["index.html"] && !this.#failedGenerationPlugins.has(pluginId),
       );
-      const outputDirectoryEntries = outputEntries.filter(({ stats }) => stats.isDirectory());
-      // only a plugin report directory is moved to the root, auxiliary directories are left where they are
-      const reportDirectoryEntries = outputDirectoryEntries.filter(
-        ({ file }) => !AUXILIARY_OUTPUT_DIRECTORIES.has(file),
-      );
-      const shouldFlattenOutput =
-        !this.#summaryPath &&
-        reportDirectoryEntries.length === 1 &&
-        this.#plugins.some(({ id }) => id === reportDirectoryEntries[0].file);
+      let singlePage: string | undefined;
+      if (!this.#summaryPath && pages.length === 1) {
+        const { pluginId } = pages[0];
+        singlePage = pluginId === root?.pluginId ? "index.html" : `${encodeURIComponent(pluginId)}/index.html`;
+      }
 
-      this.#historyDataPoint = await this.#createHistoryDataPoint(shouldFlattenOutput);
-
-      await this.#publish();
+      this.#historyDataPoint = await this.#createHistoryDataPoint(singlePage);
+      await this.#publish(reports);
       const unpublished = [...this.#summariesByPluginId.values()].filter((summary) => summary.published === false);
       if (unpublished.length > 0) {
         console.warn("Expected reports were not published:");
@@ -1536,27 +1607,21 @@ export class AllureReport {
         await writeKnownIssues(this.#store, this.#knownIssuesPath);
       }
 
-      // just do nothing if there is no reports in the output directory
-      if (outputDirFiles.length === 0) {
+      if (entries.length === 0) {
         return;
       }
 
-      if (shouldFlattenOutput) {
-        const reportPath = join(this.#output, reportDirectoryEntries[0].file);
-        const reportContent = await readdir(reportPath);
+      await root?.install();
+      this.#summaryFiles = reports.flatMap(({ files, pluginId }) => {
+        const summary = files["summary.json"];
+        return summary ? [pluginId === root?.pluginId ? resolve(this.#output, "summary.json") : summary] : [];
+      });
 
-        for (const entry of reportContent) {
-          if (ROOT_INTEGRATION_FILENAMES.has(entry)) {
-            continue;
-          }
-
-          const currentFilePath = join(reportPath, entry);
-          const newFilePath = resolve(dirname(currentFilePath), "..", entry);
-
-          await rename(currentFilePath, newFilePath);
-        }
-
-        await rm(reportPath, { recursive: true });
+      if (this.#summaryPath || (pages.length > 1 && !entries.some(({ name }) => name === "index.html"))) {
+        this.#reportDirectory = this.#output;
+      } else if (pages.length) {
+        const first = pages[0];
+        this.#reportDirectory = first.pluginId === root?.pluginId ? this.#output : dirname(first.files["index.html"]);
       }
 
       await this.#finishArtifactsManifest();
@@ -1585,6 +1650,7 @@ export class AllureReport {
       }
     } finally {
       this.#finishGeneratePerfSpan();
+      this.#fingerprints.clear();
 
       await this.#cleanupRestoredAttachments();
       this.#executionStage = "done";
@@ -1619,9 +1685,10 @@ export class AllureReport {
 
       if (initState) {
         await pluginState.set("files", {});
+        this.#fingerprints.set(id, Object.create(null));
       }
 
-      const pluginFiles = new PluginFiles(this.#reportFiles, id, async (key, filepath) => {
+      const pluginFiles = new PluginFiles(this.#reportFiles, id, async (key, filepath, data) => {
         const currentPluginState = this.#getPluginState(false, id);
         const files: Record<string, string> | undefined = await currentPluginState?.get("files");
 
@@ -1630,6 +1697,11 @@ export class AllureReport {
         }
 
         files[key] = filepath;
+        const fingerprints = this.#fingerprints.get(id);
+
+        if (fingerprints && data && !this.#overviewHref && !ROOT_INTEGRATION_FILENAMES.has(key)) {
+          fingerprints[key] = fileFingerprint(data);
+        }
       });
       const pluginContext: PerfAwarePluginContext = {
         id,

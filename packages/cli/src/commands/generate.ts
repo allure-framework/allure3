@@ -136,10 +136,10 @@ export class GenerateCommand extends Command {
       return result?.exitCode;
     }
 
-    if (config.open && !config.dump) {
+    if (config.open && !config.dump && result.servePath) {
       await serve({
         ...serverOptionsFromConfig(config),
-        servePath: config.output,
+        servePath: result.servePath,
         open: true,
       });
     }

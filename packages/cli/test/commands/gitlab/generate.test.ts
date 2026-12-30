@@ -92,7 +92,7 @@ beforeEach(() => {
   vi.mocked(existsSync).mockReturnValue(true);
   vi.mocked(readConfig).mockResolvedValue(baseConfig as never);
   vi.mocked(restoreGitlabHistory).mockResolvedValue(undefined);
-  vi.mocked(generate).mockResolvedValue({ summary, exitCode: 0 });
+  vi.mocked(generate).mockImplementation(async ({ config }) => ({ summary, exitCode: 0, servePath: config.output }));
   vi.mocked(upsertGitlabJobNote).mockResolvedValue(undefined);
 });
 
@@ -113,6 +113,36 @@ describe("gitlab command", () => {
       summary,
       reportUrl: "https://group.gitlab.io/-/project/-/jobs/123/artifacts/allure-report/index.html",
     });
+  });
+
+  it("prints the nested report URL but resolves comment links from the output directory", async () => {
+    const nested = {
+      ...summary,
+      reports: [
+        {
+          name: "Awesome",
+          status: "passed" as const,
+          duration: 42,
+          stats: summary.totals.stats,
+          reportPath: "my report",
+        },
+      ],
+    };
+
+    vi.mocked(generate).mockResolvedValueOnce({
+      summary: nested,
+      exitCode: 0,
+      servePath: join(baseConfig.output, "my report"),
+    });
+    await expect(runCommand(["--gitlab-token", "token", "./results"])).resolves.toBe(0);
+    expect(console.log).toHaveBeenCalledWith(`GitLab report URL: ${baseConfig.historyBaseUrl}/my%20report/index.html`);
+    expect(upsertGitlabJobNote).toHaveBeenCalledWith(
+      expect.objectContaining({ reportUrl: `${baseConfig.historyBaseUrl}/index.html`, summary: nested }),
+    );
+
+    vi.mocked(generate).mockResolvedValueOnce({ summary: nested, exitCode: 0, servePath: baseConfig.output });
+    await expect(runCommand(["--no-summary-comment", "./results"])).resolves.toBe(0);
+    expect(console.log).toHaveBeenCalledWith(`GitLab report URL: ${baseConfig.historyBaseUrl}/index.html`);
   });
 
   it("skips the summary comment when disabled ", async () => {
@@ -350,7 +380,7 @@ describe("gitlab command", () => {
 
   it.each([0, 1] as const)("skips a previous report when writing a dump with exit code %i", async (exitCode) => {
     vi.mocked(readConfig).mockResolvedValueOnce({ ...baseConfig, dump: "archive" } as never);
-    vi.mocked(generate).mockResolvedValueOnce({ summary, exitCode });
+    vi.mocked(generate).mockResolvedValueOnce({ summary, exitCode, servePath: baseConfig.output });
 
     await expect(runCommand(["--gitlab-token", "token", "./results"])).resolves.toBe(exitCode);
 
@@ -361,7 +391,7 @@ describe("gitlab command", () => {
   });
 
   it("posts the report summary before returning a failed quality gate status", async () => {
-    vi.mocked(generate).mockResolvedValueOnce({ summary, exitCode: 1 });
+    vi.mocked(generate).mockResolvedValueOnce({ summary, exitCode: 1, servePath: baseConfig.output });
 
     await expect(runCommand(["--gitlab-token", "token"])).resolves.toBe(1);
 
@@ -372,7 +402,7 @@ describe("gitlab command", () => {
   });
 
   it("preserves a failed quality gate status when no GitLab token is configured", async () => {
-    vi.mocked(generate).mockResolvedValueOnce({ summary, exitCode: 1 });
+    vi.mocked(generate).mockResolvedValueOnce({ summary, exitCode: 1, servePath: baseConfig.output });
 
     await expect(runCommand()).resolves.toBe(1);
 
@@ -426,13 +456,20 @@ describe("gitlab command", () => {
   });
 
   it("prints the report link but does not post a note when generation omits the summary", async () => {
-    vi.mocked(generate).mockResolvedValueOnce({ exitCode: 0 });
+    vi.mocked(generate).mockResolvedValueOnce({ exitCode: 0, servePath: baseConfig.output });
     const stdout = new PassThrough();
 
     await expect(runCommand([], stdout)).resolves.toBe(0);
 
     expect(generate).toHaveBeenCalledOnce();
     expect(console.log).toHaveBeenCalledWith(expect.stringContaining("GitLab report URL:"));
+    expect(upsertGitlabJobNote).not.toHaveBeenCalled();
+  });
+
+  it("does not advertise an old index when generation produced no local page", async () => {
+    vi.mocked(generate).mockResolvedValueOnce({ exitCode: 0, summary });
+    await expect(runCommand(["--gitlab-token", "token"])).resolves.toBe(0);
+    expect(console.log).not.toHaveBeenCalledWith(expect.stringContaining("GitLab report URL:"));
     expect(upsertGitlabJobNote).not.toHaveBeenCalled();
   });
 

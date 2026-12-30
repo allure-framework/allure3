@@ -13,6 +13,7 @@ import { resolveAndFindResultsDirs, resolveResultsPatterns } from "../../utils/r
 
 export type GenerateResult = {
   summary?: ReportContext;
+  servePath?: string;
   exitCode: 0 | 1;
   /** A failed quality gate also returns exit code 1, even when the report is ready. */
   generationFailed?: boolean;
@@ -75,8 +76,6 @@ export const generate = async (params: {
       return;
     }
   } else if (params.config.output && (await isOutputDirectoryNotEmpty(params.cwd, params.config.output))) {
-    // a previous report left in the output changes how the new one is laid out (e.g. it ends up in a nested
-    // directory next to the stale root index), so the history of the new report looks missing
     // eslint-disable-next-line no-console
     console.warn(
       yellow(
@@ -120,14 +119,14 @@ export const generate = async (params: {
       return { exitCode: 1, generationFailed: true };
     }
 
+    const result: GenerateResult = { exitCode, servePath: allureReport.reportDirectory };
     if (!params.collectSummary) {
-      return { exitCode };
+      return result;
     }
-
-    const result: GenerateResult = { exitCode };
 
     try {
       const summary = await createReportContext(params.config.output, {
+        summaryFiles: allureReport.summaryFiles,
         // eslint-disable-next-line no-console
         onError: (message) => console.warn(message),
       });
