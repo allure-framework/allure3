@@ -61,6 +61,9 @@ const createResizeScript = (token: string) => `
   // media query, and would keep resizing, so the iframe goes back to the height it had before and stays at least that tall
   let previous;
   let floor = 0;
+  // content that grows together with the iframe, such as 100vh, would grow again with the room for a scrollbar, so the
+  // iframe keeps its height until the content changes by itself
+  let followsFrame = false;
   const measure = () => {
     const body = document.body;
     const root = document.documentElement;
@@ -71,9 +74,19 @@ const createResizeScript = (token: string) => `
     if (previous && viewport < previous.viewport && height !== previous.height) {
       floor = previous.viewport;
     }
-    previous = { viewport, height };
     const horizontalScrollbar = window.innerHeight - viewport;
-    return Math.min(Math.max(height, floor) + horizontalScrollbar, ${HTML_PREVIEW_MAX_HEIGHT});
+    if (previous) {
+      const grown = viewport - previous.viewport;
+      if (grown === 0 && height !== previous.height) {
+        followsFrame = false;
+      } else if (grown > 0 && grown <= horizontalScrollbar && Math.abs(height - previous.height - grown) <= 1) {
+        // viewport units are rounded, hence the pixel of tolerance
+        followsFrame = true;
+      }
+    }
+    previous = { viewport, height };
+    const wanted = followsFrame ? window.innerHeight : Math.max(height, floor) + horizontalScrollbar;
+    return Math.min(wanted, ${HTML_PREVIEW_MAX_HEIGHT});
   };
   let changed = false;
   const send = () => {

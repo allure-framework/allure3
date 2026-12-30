@@ -25,11 +25,20 @@ const cases = [
 
 const wide = `<style>::-webkit-scrollbar{width:15px;height:15px}</style><body style="margin:0"><div style="height:50px;width:3000px">row</div></body>`;
 
+const viewportAndWide = [
+  { name: "full height and wide", css: "100vh", height: 165 },
+  { name: "nearly full height and wide", css: "calc(100vh - 10px)", height: 155 },
+].map((document) => ({
+  ...document,
+  html: `<style>::-webkit-scrollbar{width:15px;height:15px}</style><body style="margin:0"><div style="height:${document.css};width:3000px">panel</div></body>`,
+}));
+
 const expandable = `<body style="margin:0"><button style="display:block;height:50px" onclick="more.hidden=!more.hidden">row</button><div id="more" style="height:250px" hidden>more</div></body>`;
 const documents = [
   ...cases,
   { name: "expandable", html: expandable },
   { name: "short and wide", html: wide },
+  ...viewportAndWide,
   {
     name: "below the frame",
     html: `<body style="margin:0"><div style="height:30px">row</div><div style="position:absolute;top:100%;height:30px">below</div></body>`,
@@ -140,6 +149,23 @@ test("HTML preview leaves room for the horizontal scrollbar", async ({ page, bro
 
   await expect(page.locator('iframe[title="HTML attachment"]')).toHaveAttribute("height", "65");
 });
+
+for (const { name, height } of viewportAndWide) {
+  test(`HTML preview of a ${name} document settles at ${height}px`, async ({ page, browserName }) => {
+    test.skip(browserName !== "webkit", "headless Chromium and Firefox show no scrollbar that takes up space");
+    await label("env", browserName);
+    await epic("coverage");
+    await feature("attachments");
+    await story("html preview height");
+    await openAttachment(page, name);
+
+    const preview = page.locator('iframe[title="HTML attachment"]');
+
+    await expect(preview).toHaveAttribute("height", String(height));
+    await page.waitForTimeout(1000);
+    await expect(preview).toHaveAttribute("height", String(height));
+  });
+}
 
 test("HTML preview stops growing for a box positioned below the frame", async ({ page, browserName }) => {
   await label("env", browserName);
