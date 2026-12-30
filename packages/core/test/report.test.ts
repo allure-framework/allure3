@@ -176,6 +176,32 @@ describe("report", () => {
     });
   });
 
+  it("reads the latest attempts across result directories without generating a report", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "allure-read-results-"));
+    try {
+      process.chdir(cwd);
+      await mkdir("first");
+      await mkdir("second");
+      const result = (uuid: string, historyId: string, status: string, start: number) =>
+        JSON.stringify({ uuid, historyId, name: historyId, fullName: historyId, status, start, stop: start + 1 });
+
+      await writeFile("first/old-result.json", result("old", "retried", "failed", 1));
+      await writeFile("first/other-result.json", result("other", "other", "broken", 2));
+      await writeFile("second/new-result.json", result("new", "retried", "passed", 3));
+
+      const results = await AllureReport.readTestResults(["second", "first"]);
+
+      expect(results.toSorted((a, b) => a.name.localeCompare(b.name))).toMatchObject([
+        { name: "other", status: "broken" },
+        { name: "retried", status: "passed" },
+      ]);
+      expect((await readdir(cwd)).sort()).toEqual(["first", "second"]);
+    } finally {
+      process.chdir(previousCwd);
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+
   it("should write root test result registry and keep a single plugin report at the root", async () => {
     const output = await mkdtemp(join(tmpdir(), "allure3-test-results-registry-"));
     const p1 = createPlugin("p1");
