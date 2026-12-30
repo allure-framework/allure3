@@ -168,6 +168,19 @@ describe("html preview resize script", () => {
     expect(settle()).toEqual([65, 65, 65]);
   });
 
+  it("lets the preview shrink when the content kept shrinking on its own while the frame did", () => {
+    let content: (frame: number) => number = () => 300;
+    const settle = scrolledPreview((frame) => content(frame));
+    settle();
+    let collapsed = false;
+    content = (frame) => {
+      collapsed ||= frame < 315;
+      return collapsed ? 100 : 200;
+    };
+
+    expect(settle()).toEqual([115, 115, 115]);
+  });
+
   it("reports the height of content shorter than the iframe", () => {
     expect(reportedHeight({ flow: 50, scroll: DEFAULT_IFRAME_HEIGHT, lowest: 34 })).toBe(50);
   });
