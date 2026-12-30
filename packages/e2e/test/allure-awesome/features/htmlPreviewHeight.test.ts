@@ -185,6 +185,8 @@ const openAttachment = async (page: Page, name: string) => {
   await page.goto(bootstrap.url);
   await new TreePage(page).clickNthLeaf(0);
   await new TestResultPage(page).toggleAttachmentByTitle(name);
+  // WebKit runs no animation frames in an iframe outside the window, so the preview is measured once it is in view
+  await page.locator('iframe[title$="attachment"]').scrollIntoViewIfNeeded();
 };
 
 test("HTML preview leaves room for the horizontal scrollbar", async ({ page, browserName }) => {
