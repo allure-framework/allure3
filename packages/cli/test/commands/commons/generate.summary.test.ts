@@ -137,21 +137,6 @@ describe("generated report summary", () => {
     },
   );
 
-  it("refreshes a single report when two plugin keys use the same directory", async () => {
-    const { tempDir, resultsDir, config } = await setup();
-
-    for (const status of ["passed", "failed"] as const) {
-      await writeAllureResult(resultsDir, { uuid: "one", testCaseId: "one", status, start: 100, duration: 10 });
-      const current = await resolveConfig({
-        output: config.output,
-        plugins: { "awesome": {}, "@extra/awesome": { import: "awesome" } },
-      });
-      const result = await generate({ cwd: tempDir, config: current, resultsDir: [resultsDir], collectSummary: true });
-
-      expect(result?.summary?.reports).toMatchObject([{ pluginId: "awesome", reportPath: "", status }]);
-    }
-  });
-
   it.each(["modified file", "renamed plugin"])("uses only the new nested summary after a %s", async (reason) => {
     const { tempDir, resultsDir, config } = await setup();
     const run = async (status: "passed" | "failed", id: string) => {

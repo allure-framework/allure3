@@ -61,6 +61,7 @@ import { glob } from "glob";
 import pLimit from "p-limit";
 
 import type { FullConfig, PluginInstance } from "./api.js";
+import { assertUniquePluginIds } from "./config/pluginIds.js";
 import { AllureLocalHistory, createHistory, normalizeHistoryBaseUrl } from "./history.js";
 import { DefaultPluginState, PluginFiles } from "./plugin.js";
 import { QualityGate, type QualityGateState } from "./qualityGate/index.js";
@@ -171,6 +172,11 @@ const getExecutorReportUrl = (executor: unknown): string | undefined => {
 
 const dumpLogger = new Logger("AllureDump");
 
+export type ReportResult = {
+  /** A plugin failed during start or done. Test outcomes and quality gates are evaluated separately. */
+  failed: boolean;
+};
+
 export class AllureReport {
   readonly #ci: CiDescriptor | undefined;
   readonly #store: DefaultAllureStore;
@@ -249,6 +255,7 @@ export class AllureReport {
       globalAttachments,
       cwd,
     } = opts;
+    assertUniquePluginIds(plugins);
     const allureServiceAccessToken = allureService?.accessToken;
 
     if (allureServiceAccessToken) {
@@ -1200,25 +1207,24 @@ export class AllureReport {
 
   /**
    * Resolves the link from the plugin reports to the root overview.
-   * Reports need the link before done() writes their HTML. The overview has one card per plugin ID
-   * and is only written at the end of generation, so live reports don't link to it.
+   * Plugins need the link before they write their HTML. The overview is only available after generation.
    */
   #resolveOverviewHref = async (): Promise<string | undefined> => {
     if (this.#realTime) {
       return undefined;
     }
 
-    const summaryIds = new Set<string>();
+    let summariesCount = 0;
 
     await this.#eachPlugin(false, async (plugin, context) => {
       const summary = await plugin.info?.(context, this.#store);
 
-      if (summary && context.id) {
-        summaryIds.add(context.id);
+      if (summary) {
+        summariesCount += 1;
       }
     });
 
-    return summaryIds.size > 1 ? "../index.html" : undefined;
+    return summariesCount > 1 ? "../index.html" : undefined;
   };
 
   #getPluginReports = async (): Promise<PluginReportFile[]> => {
@@ -1390,11 +1396,12 @@ export class AllureReport {
     }
   };
 
-  done = async (): Promise<void> => {
+  done = async (): Promise<ReportResult> => {
     await this.#finish();
 
     // the report is finished anyway, then a fatal plugin error makes the caller fail (e.g. the CLI exits with 1)
     this.#throwFatalPluginErrors();
+    return { failed: this.#failedGenerationPlugins.size > 0 };
   };
 
   #throwFatalPluginErrors = (): void => {
@@ -1473,7 +1480,7 @@ export class AllureReport {
         try {
           await plugin.prepare?.(context, this.#store);
         } catch (e) {
-          // only `prepare` can fail the generation: a later fatal error could not reach the reports already rendered
+          // Only prepare can record a fatal error in every report before rendering starts.
           if (isPluginFatalError(e)) {
             this.#fatalPluginErrors.push({ pluginId: context.id, error: e });
           }
@@ -1517,7 +1524,7 @@ export class AllureReport {
 
         summaries.push({
           ...summary,
-          href: `${context.id}/`,
+          href: this.#failedGenerationPlugins.has(context.id) ? undefined : `${context.id}/`,
         });
       });
 

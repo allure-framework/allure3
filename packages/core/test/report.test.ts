@@ -174,7 +174,7 @@ describe("report", () => {
 
     await step("complete empty report lifecycle without plugins", async () => {
       await expect(allureReport.start()).resolves.toBeUndefined();
-      await expect(allureReport.done()).resolves.toBeUndefined();
+      await expect(allureReport.done()).resolves.toEqual({ failed: false });
     });
   });
 
@@ -262,12 +262,6 @@ describe("report", () => {
       const hrefs = await collectOverviewHrefs([withSummary(createPlugin("p1")), withSummary(createPlugin("p2"))]);
 
       expect(hrefs).toStrictEqual({ p1: overviewHref, p2: overviewHref });
-    });
-
-    it("should not link to an overview when two plugins share the only report ID", async () => {
-      const hrefs = await collectOverviewHrefs([withSummary(createPlugin("p1")), withSummary(createPlugin("p1"))]);
-
-      expect(hrefs).toStrictEqual({ p1: undefined });
     });
 
     it("should not pass the overview link when only one plugin provides a summary", async () => {
@@ -1037,8 +1031,14 @@ describe("report", () => {
     });
   });
 
+  it("rejects duplicate plugin IDs in a programmatic configuration", async () => {
+    const config = await resolveConfig({}, { plugins: {} });
+    config.plugins = [createPlugin("site"), createPlugin("site")];
+    expect(() => new AllureReport(config)).toThrow('Duplicate plugin ID "site"');
+  });
+
   describe("plugin errors on done", () => {
-    it("should only log a plain plugin error and finish the report with the other plugins", async () => {
+    it("reports a plugin failure after finishing the other reports", async () => {
       const output = await mkdtemp(join(tmpdir(), "allure3-plugin-error-"));
       const config = await resolveConfig({ name: "Allure Report", output });
       const failing = createPlugin("failing");
@@ -1051,7 +1051,7 @@ describe("report", () => {
       const allureReport = new AllureReport(config);
 
       await allureReport.start();
-      await expect(allureReport.done()).resolves.toBeUndefined();
+      await expect(allureReport.done()).resolves.toEqual({ failed: true });
 
       expect(other.plugin.done).toHaveBeenCalledTimes(1);
       expect(consoleError).toHaveBeenCalledWith("plugin failing error", expect.any(Error));
@@ -1084,25 +1084,34 @@ describe("report", () => {
       });
     });
 
-    it("should keep a non-zero exit code when a fatal prepare error fails the report generation", async () => {
-      const output = await mkdtemp(join(tmpdir(), "allure3-plugin-fatal-interrupted-"));
-      const config = await resolveConfig({ name: "Allure Report", output });
-      const failing = createPlugin("failing");
+    it.each([
+      { original: 130, actual: 130, expected: 130 },
+      { original: 7, actual: undefined, expected: 7 },
+      { original: 7, actual: 0, expected: 1 },
+    ])(
+      "applies fatal prepare errors to the effective exit code (original $original, actual $actual)",
+      async ({ original, actual, expected }) => {
+        const output = await mkdtemp(join(tmpdir(), "allure3-plugin-fatal-interrupted-"));
+        const config = await resolveConfig({ name: "Allure Report", output });
+        const failing = createPlugin("failing");
 
-      vi.spyOn(console, "error").mockImplementation(() => {});
-      failing.plugin.prepare.mockRejectedValue(new PluginFatalError("push failed"));
-      config.plugins = [failing];
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        failing.plugin.prepare.mockRejectedValue(new PluginFatalError("push failed"));
+        config.plugins = [failing];
 
-      const allureReport = new AllureReport(config);
+        const allureReport = new AllureReport(config);
 
-      await allureReport.start();
-      allureReport.realtimeDispatcher.sendGlobalExitCode({ original: 130, actual: 130 });
+        await allureReport.start();
+        allureReport.realtimeDispatcher.sendGlobalExitCode({ original, actual });
 
-      await expect(allureReport.done()).rejects.toThrow(KnownError);
-      await expect(allureReport.store.globalExitCode()).resolves.toEqual({ original: 130, actual: 130 });
-    });
+        await expect(allureReport.done()).rejects.toThrow(KnownError);
+        const code = await allureReport.store.globalExitCode();
+        expect(code?.original).toBe(original);
+        expect(code?.actual ?? code?.original).toBe(expected);
+      },
+    );
 
-    it("should only log a fatal error thrown after prepare, because the reports may already show success", async () => {
+    it("reports a late plugin failure without rewriting the recorded test outcome", async () => {
       const output = await mkdtemp(join(tmpdir(), "allure3-plugin-fatal-done-"));
       const config = await resolveConfig({ name: "Allure Report", output });
       const failing = createPlugin("failing");
@@ -1117,7 +1126,7 @@ describe("report", () => {
       await allureReport.start();
       allureReport.realtimeDispatcher.sendGlobalExitCode({ original: 0, actual: 0 });
 
-      await expect(allureReport.done()).resolves.toBeUndefined();
+      await expect(allureReport.done()).resolves.toEqual({ failed: true });
       expect(consoleError).toHaveBeenCalledWith("plugin failing error", expect.any(PluginFatalError));
       await expect(allureReport.store.globalExitCode()).resolves.toEqual({ original: 0, actual: 0 });
       await expect(allureReport.store.allGlobalErrors()).resolves.toEqual([]);
@@ -1192,7 +1201,7 @@ describe("report", () => {
 
         await allureReport.start();
 
-        await expect(allureReport.done()).resolves.toBeUndefined();
+        await expect(allureReport.done()).resolves.toEqual({ failed: false });
         expect(consoleWarn).toHaveBeenCalledWith(expect.stringContaining("ECONNREFUSED"));
       } finally {
         vi.unstubAllGlobals();
@@ -2959,7 +2968,7 @@ describe("report", () => {
 
     try {
       await allureReport.start();
-      await expect(allureReport.done()).resolves.toBeUndefined();
+      await expect(allureReport.done()).resolves.toEqual({ failed: false });
       expect(consoleErrorSpy).toHaveBeenCalledWith("Failed to write Allure artifacts manifest", expect.any(Error));
     } finally {
       consoleErrorSpy.mockRestore();

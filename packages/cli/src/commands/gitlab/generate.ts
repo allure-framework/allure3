@@ -152,8 +152,8 @@ export class GitlabGenerateCommand extends Command {
       collectSummary: true,
     });
 
-    if (!result) {
-      return;
+    if (!result || result.generationFailed) {
+      return result?.exitCode;
     }
 
     const reportUrl = `${config.historyBaseUrl}/index.html`;

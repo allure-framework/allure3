@@ -179,6 +179,7 @@ export const generateStaticFiles = async (payload: {
     bodyTags.push(createScriptTag(`data:text/javascript;base64,${mainJsContent.toString("base64")}`));
   }
 
+  let index: Buffer;
   try {
     const html = compiledTemplate({
       headTags: headTags.join("\n"),
@@ -193,19 +194,16 @@ export const generateStaticFiles = async (payload: {
       reportOptions: overviewHref ? stringifyForInlineScript({ overviewHref }) : undefined,
     });
 
-    await reportFiles.addFile(
-      "index.html",
-      singleFile ? injectEmbeddedReportDataScript(html, reportDataFiles) : Buffer.from(html, "utf8"),
-    );
+    index = singleFile ? injectEmbeddedReportDataScript(html, reportDataFiles) : Buffer.from(html, "utf8");
   } catch (err) {
-    if (err instanceof RangeError) {
-      // eslint-disable-next-line no-console
-      console.error("The report is too large to be generated in the single file mode!");
-      process.exit(1);
+    if (singleFile && err instanceof RangeError) {
+      throw new Error("The report is too large to be generated in the single file mode!", { cause: err });
     }
 
     throw err;
   }
+
+  await reportFiles.addFile("index.html", index);
 };
 
 export const generateTree = async (
