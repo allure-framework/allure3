@@ -28,6 +28,8 @@ type LiveFile = {
   /** Uploaded or given up: there is nothing to do until the content changes. */
   settled: boolean;
   timedOut?: boolean;
+  /** Any version of the file is in the storage. */
+  published?: boolean;
 };
 
 type LiveUpload = {
@@ -153,7 +155,7 @@ export class LivePublisher {
     const files = this.#files.get(pluginId) ?? new Map<string, LiveFile>();
 
     this.#files.set(pluginId, files);
-    files.set(name, file);
+    files.set(name, { ...file, published: files.get(name)?.published });
   };
 
   #createDirectory = async (): Promise<string> => {
@@ -255,10 +257,22 @@ export class LivePublisher {
   #changedFiles = (pluginId: string): [string, LiveFile][] =>
     [...(this.#files.get(pluginId) ?? [])].filter(([, { settled }]) => !settled);
 
+  /**
+   * The report can be opened at any moment, so new files go before the updated ones, which can refer to them: for
+   * example, details of a test before the tree. The page goes last, because its link is printed when it's uploaded.
+   */
   #uploadData = async (pluginId: string): Promise<void> => {
-    const files = this.#changedFiles(pluginId).filter(([name]) => !isAttachment(name));
+    const uploads = this.#changedFiles(pluginId)
+      .filter(([name]) => !isAttachment(name))
+      .map(([name, file]) => ({ pluginId, name, file }));
+    const page = uploads.filter(({ name }) => name === "index.html");
+    const data = uploads.filter(({ name }) => name !== "index.html");
+    const newFiles = data.filter(({ file }) => !file.published);
+    const updatedFiles = data.filter(({ file }) => file.published);
 
-    await this.#uploadFiles(files.map(([name, file]) => ({ pluginId, name, file })));
+    await this.#uploadFiles(newFiles);
+    await this.#uploadFiles(updatedFiles);
+    await this.#uploadFiles(page);
   };
 
   /** Attachments can be big, so they go last and give way to new results: reports are readable without them. */
@@ -296,6 +310,7 @@ export class LivePublisher {
         });
 
         file.settled = true;
+        file.published = true;
 
         if (indexHref && !this.#hrefs.has(pluginId)) {
           this.#hrefs.set(pluginId, indexHref);

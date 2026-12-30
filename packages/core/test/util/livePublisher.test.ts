@@ -329,6 +329,30 @@ describe("LivePublisher", () => {
     expect(uploads).toEqual(["widgets/total.json", "data/attachments/log.txt"]);
   });
 
+  it("sends new files before the files that can refer to them", async () => {
+    const { publisher: live, uploads } = createPublisher({
+      render: async (addFile, update) => {
+        await addFile("index.html", String(update));
+        await addFile("widgets/tree.json", String(update));
+        await addFile(`data/${update}.json`, "{}");
+      },
+      upload: async (request) => {
+        if (fileNames(request)[0].startsWith("data/")) {
+          await setTimeout(30);
+        }
+      },
+    });
+
+    live.start([PLUGIN_ID]);
+    await waitFor(() => expect(uploads).toHaveLength(3));
+    // the link is printed with this file, so the page must be complete
+    expect(uploads.at(-1)).toBe("index.html");
+    live.request();
+    await waitFor(() => expect(uploads).toHaveLength(6));
+
+    expect(uploads.slice(3)).toEqual(["data/2.json", "widgets/tree.json", "index.html"]);
+  });
+
   it("sends attachments after the data that makes the report readable", async () => {
     const { publisher: live, uploads } = createPublisher({
       render: async (addFile) => {
