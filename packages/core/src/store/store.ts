@@ -998,7 +998,7 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
   addFatalError(error: PluginGlobalError): void {
     this.#addGlobalError(error);
 
-    if (this.#globalExitCode && !this.#globalExitCode.actual) {
+    if (this.#globalExitCode && (this.#globalExitCode.actual ?? this.#globalExitCode.original) === 0) {
       this.#globalExitCode = { ...this.#globalExitCode, actual: 1 };
     }
   }

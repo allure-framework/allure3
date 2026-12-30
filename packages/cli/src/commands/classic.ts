@@ -114,7 +114,10 @@ export class ClassicCommand extends Command {
       await allureReport.readDirectory(directory);
     }
 
-    await allureReport.done();
+    const { failed } = await allureReport.done();
+    if (failed) {
+      return 1;
+    }
 
     logGenerationResult(config.dump, startedAt);
   }

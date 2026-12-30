@@ -16,30 +16,34 @@ import type { AllureStore } from "../store.js";
 
 export const HISTORY_DATA_POINT_LIMIT = 6;
 
+const mapBatch = async <T, R>(items: readonly T[], map: (item: T) => Promise<R>) => {
+  const batch: Promise<R>[] = [];
+  try {
+    for (const item of items) {
+      batch.push(map(item));
+    }
+    return await Promise.all(batch);
+  } catch (error) {
+    // Wait for outstanding file operations before report cleanup, preserving the original failure.
+    await Promise.allSettled(batch);
+    throw error;
+  }
+};
+
 export const writeConcurrently = async <T>(
   items: readonly T[],
   write: (item: T) => Promise<void>,
   concurrency = 64,
 ) => {
   for (let i = 0; i < items.length; i += concurrency) {
-    await Promise.all(items.slice(i, i + concurrency).map(write));
+    await mapBatch(items.slice(i, i + concurrency), write);
   }
 };
 
 export const mapConcurrently = async <T, R>(items: readonly T[], map: (item: T) => Promise<R>, concurrency = 8) => {
   const results: R[] = [];
   for (let i = 0; i < items.length; i += concurrency) {
-    const batch: Promise<R>[] = [];
-    try {
-      for (const item of items.slice(i, i + concurrency)) {
-        batch.push(map(item));
-      }
-      results.push(...(await Promise.all(batch)));
-    } catch (error) {
-      // Report cleanup can remove temporary files still in use by other attachment operations.
-      await Promise.allSettled(batch);
-      throw error;
-    }
+    results.push(...(await mapBatch(items.slice(i, i + concurrency), map)));
   }
   return results;
 };

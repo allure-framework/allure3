@@ -91,24 +91,22 @@ describe("report writing", () => {
     expect(events).toEqual(["start 0", "start 1", "finish 0", "cleanup"]);
   });
 
-  it("rejects without starting later batches or waiting for the remaining writes", async () => {
+  it("waits for pending writes and keeps the first failure without starting another batch", async () => {
     const error = new Error("write failed");
-    let release!: () => void;
-    const write = vi.fn(async (item: number) => {
+    const events: string[] = [];
+    const write = async (item: number) => {
+      events.push(`start ${item}`);
       if (item === 0) {
-        throw error;
+        await setImmediate();
+        events.push("finish 0");
+        throw new Error("late failure");
       }
-      await new Promise<void>((resolve) => {
-        release = resolve;
-      });
-    });
+      throw error;
+    };
 
-    try {
-      await expect(writeConcurrently([0, 1, 2], write, 2)).rejects.toBe(error);
-      expect(write.mock.calls.map(([item]) => item)).toEqual([0, 1]);
-    } finally {
-      release();
-    }
+    const writing = writeConcurrently([0, 1, 2], write, 2).finally(() => events.push("cleanup"));
+    await expect(writing).rejects.toBe(error);
+    expect(events).toEqual(["start 0", "start 1", "finish 0", "cleanup"]);
   });
 });
 

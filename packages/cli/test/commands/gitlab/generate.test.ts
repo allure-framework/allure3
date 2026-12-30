@@ -387,6 +387,13 @@ describe("gitlab command", () => {
     expect(upsertGitlabJobNote).not.toHaveBeenCalled();
   });
 
+  it("returns the generation failure without advertising a broken report", async () => {
+    vi.mocked(generate).mockResolvedValueOnce({ exitCode: 1, generationFailed: true });
+    await expect(runCommand()).resolves.toBe(1);
+    expect(console.log).not.toHaveBeenCalledWith(expect.stringContaining("GitLab report URL:"));
+    expect(upsertGitlabJobNote).not.toHaveBeenCalled();
+  });
+
   it("does not print a report link or post a note when generation does not complete", async () => {
     vi.mocked(generate).mockResolvedValueOnce(undefined);
     const stdout = new PassThrough();
