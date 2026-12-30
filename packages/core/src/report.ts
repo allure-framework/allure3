@@ -61,6 +61,7 @@ import { glob } from "glob";
 import pLimit from "p-limit";
 
 import type { FullConfig, PluginInstance } from "./api.js";
+import { assertUniquePluginIds } from "./config/pluginIds.js";
 import { AllureLocalHistory, createHistory, normalizeHistoryBaseUrl } from "./history.js";
 import { DefaultPluginState, PluginFiles } from "./plugin.js";
 import { QualityGate, type QualityGateState } from "./qualityGate/index.js";
@@ -170,6 +171,11 @@ const getExecutorReportUrl = (executor: unknown): string | undefined => {
 
 const dumpLogger = new Logger("AllureDump");
 
+export type ReportResult = {
+  /** A plugin failed during start or done. Test outcomes and quality gates are evaluated separately. */
+  failed: boolean;
+};
+
 export class AllureReport {
   readonly #ci: CiDescriptor | undefined;
   readonly #store: DefaultAllureStore;
@@ -246,6 +252,7 @@ export class AllureReport {
       globalAttachments,
       cwd,
     } = opts;
+    assertUniquePluginIds(plugins);
     const allureServiceAccessToken = allureService?.accessToken;
 
     if (allureServiceAccessToken) {
@@ -1192,10 +1199,7 @@ export class AllureReport {
 
   /**
    * Resolves the link from the plugin reports to the root overview.
-   * The overview page is written when several plugins provide a summary (see `#generateRootSummary`), and every
-   * summary, including the one with a remote link (TestOps), gets its own directory with `summary.json`, so the
-   * report is not moved to the output root (see `shouldFlattenOutput`). The root page is written when the report is
-   * done, so it isn't linked in real time
+   * Plugins need the link before they write their HTML. The overview is only available after generation.
    */
   #resolveOverviewHref = async (): Promise<string | undefined> => {
     if (this.#realTime) {
@@ -1332,11 +1336,12 @@ export class AllureReport {
     }
   };
 
-  done = async (): Promise<void> => {
+  done = async (): Promise<ReportResult> => {
     await this.#finish();
 
     // the report is finished anyway, then a fatal plugin error makes the caller fail (e.g. the CLI exits with 1)
     this.#throwFatalPluginErrors();
+    return { failed: this.#failedGenerationPlugins.size > 0 };
   };
 
   #throwFatalPluginErrors = (): void => {
@@ -1415,7 +1420,7 @@ export class AllureReport {
         try {
           await plugin.prepare?.(context, this.#store);
         } catch (e) {
-          // only `prepare` can fail the generation: a later fatal error could not reach the reports already rendered
+          // Only prepare can record a fatal error in every report before rendering starts.
           if (isPluginFatalError(e)) {
             this.#fatalPluginErrors.push({ pluginId: context.id, error: e });
           }
@@ -1459,7 +1464,7 @@ export class AllureReport {
 
         summaries.push({
           ...summary,
-          href: `${context.id}/`,
+          href: this.#failedGenerationPlugins.has(context.id) ? undefined : `${context.id}/`,
         });
       });
 
@@ -1494,7 +1499,9 @@ export class AllureReport {
         ({ file }) => !AUXILIARY_OUTPUT_DIRECTORIES.has(file),
       );
       const shouldFlattenOutput =
-        reportDirectoryEntries.length === 1 && this.#plugins.some(({ id }) => id === reportDirectoryEntries[0].file);
+        !this.#summaryPath &&
+        reportDirectoryEntries.length === 1 &&
+        this.#plugins.some(({ id }) => id === reportDirectoryEntries[0].file);
 
       this.#historyDataPoint = await this.#createHistoryDataPoint(shouldFlattenOutput);
 
@@ -1514,7 +1521,6 @@ export class AllureReport {
         return;
       }
 
-      // if there is a single report directory in the output directory, move it to the root and prevent summary generation
       if (shouldFlattenOutput) {
         const reportPath = join(this.#output, reportDirectoryEntries[0].file);
         const reportContent = await readdir(reportPath);
