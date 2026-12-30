@@ -29,6 +29,8 @@ export interface PluginDescriptor {
 
 export interface PluginConstructorContext {
   enabled?: boolean;
+  /** Whether the caller permits uploads. Defaults to true. */
+  upload?: boolean;
 }
 
 export type PluginExpressionKind = "name" | "testFilter" | "qualityGateFilter";

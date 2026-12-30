@@ -1,6 +1,7 @@
 import { type CiDescriptor, CiType } from "@allurereport/core-api";
 
 import { parsePullRequestNumberFromUrl, resolveRepositoryFromGitUrl } from "../helpers/gitProvider.js";
+import { parseBuildUrl, pipelinePart, pipelineScope } from "../helpers/pipelineIdentity.js";
 import { getEnv, parseURLPath } from "../utils.js";
 
 export const getBuildNumber = (): string => getEnv("CIRCLE_BUILD_NUM");
@@ -72,6 +73,17 @@ export const circle: CiDescriptor = {
     const reponame = getEnv("CIRCLE_PROJECT_REPONAME");
 
     return `${username}/${reponame}`;
+  },
+
+  get pipelineIdentity() {
+    const url = parseBuildUrl(getJobRunURL());
+    const path = url?.pathname.match(/^\/(.+)\/(\d+)\/?$/);
+    const project = path && path[2] === pipelinePart(getBuildNumber()) ? path[1] : undefined;
+
+    return {
+      uid: pipelineScope(this.type, url?.origin, project),
+      runUid: pipelinePart(getEnv("CIRCLE_WORKFLOW_ID")),
+    };
   },
 
   get pipelineRunName() {

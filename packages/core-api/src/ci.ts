@@ -23,10 +23,18 @@ export interface CiDescriptor {
   jobRunUrl: string;
   jobRunName: string;
   jobRunBranch: string;
+  /** Stable pipeline scope and execution, independent of individual jobs and attempts. */
+  pipelineIdentity?: {
+    uid?: string;
+    runUid?: string;
+  };
   /** Pipeline or workflow containing the CI jobs, preferred over individual job links. */
   pipelineRunName?: string;
+  /** Human-readable pipeline definition name, without run ID or repository fallbacks. */
+  pipelineName?: string;
   pipelineRunUrl?: string;
   pullRequestName: string;
+  pullRequestTitle?: string;
   pullRequestUrl: string;
   provider?: GitProvider;
   repository?: GitRepositoryRef;

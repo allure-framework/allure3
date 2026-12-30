@@ -6,6 +6,7 @@ const PULL_REQUEST_REF_NAME_RE = /^(\d+)\/merge$/;
 const PULL_REQUEST_MERGE_REF_RE = /^refs\/pull\/(\d+)\/merge$/;
 
 type GithubPullRequestEventFields = {
+  title?: string;
   number?: number | string;
   head?: {
     sha?: string;
@@ -140,6 +141,13 @@ export const resolveGithubPullRequestContext = (): GithubPullRequestContext | un
   const event = readGithubEventFromPath();
 
   return event ? pullRequestContextFromEvent(event) : undefined;
+};
+
+export const resolveGithubPullRequestTitle = (): string => {
+  const event = readGithubEventFromPath();
+  const request = event?.pull_request ?? event?.workflow_run?.pull_requests?.[0];
+
+  return typeof request?.title === "string" ? request.title.trim() : "";
 };
 
 export const resolveGithubCommitSha = (): string | undefined => {

@@ -1,5 +1,6 @@
 import { type CiDescriptor, CiType, GitProvider } from "@allurereport/core-api";
 
+import { parseBuildUrl, pipelineInstance, pipelinePart, pipelineScope } from "../helpers/pipelineIdentity.js";
 import { getEnv } from "../utils.js";
 
 const GITLAB_DEFAULT_SERVER_URL = "https://gitlab.com";
@@ -36,12 +37,12 @@ const getGraphqlApiUrl = (): string => {
  */
 const getPagesNamespaceUrl = (namespace: string): string => {
   const pagesDomain = getEnv("CI_PAGES_DOMAIN") || GITLAB_DEFAULT_PAGES_DOMAIN;
-  const pagesUrl = getEnv("CI_PAGES_URL");
-  const { protocol, hostname, port } = new URL(pagesUrl || getServerUrl());
-  const portSuffix = pagesUrl && port ? `:${port}` : "";
+  const pagesUrl = parseBuildUrl(getEnv("CI_PAGES_URL"));
+  const protocol = pagesUrl?.protocol ?? parseBuildUrl(getServerUrl())?.protocol ?? "https:";
+  const portSuffix = pagesUrl?.port ? `:${pagesUrl.port}` : "";
 
   // self-managed instances can serve every namespace from the Pages domain itself
-  if (pagesUrl && hostname === pagesDomain.toLowerCase()) {
+  if (pagesUrl?.hostname === pagesDomain.toLowerCase()) {
     return `${protocol}//${pagesDomain}${portSuffix}/${namespace}`;
   }
 
@@ -90,8 +91,19 @@ export const gitlab: GitlabCiDescriptor = {
     return getEnv("CI_JOB_NAME");
   },
 
+  get pipelineIdentity() {
+    return {
+      uid: pipelineScope(this.type, pipelineInstance(getEnv("CI_SERVER_URL")), this.projectId),
+      runUid: pipelinePart(getEnv("CI_PIPELINE_ID")),
+    };
+  },
+
+  get pipelineName() {
+    return getEnv("CI_PIPELINE_NAME");
+  },
+
   get pipelineRunName() {
-    return getEnv("CI_PIPELINE_NAME") || getEnv("CI_PIPELINE_ID");
+    return this.pipelineName || getEnv("CI_PIPELINE_ID");
   },
 
   get pipelineRunUrl() {

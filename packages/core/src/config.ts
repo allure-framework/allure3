@@ -25,6 +25,7 @@ import { resolvePluginOptions } from "./config/pluginOptions.js";
 import { resolveQualityGate } from "./config/qualityGate.js";
 import { FileSystemReportFiles } from "./plugin.js";
 import { DEFAULT_KNOWN_ISSUES_PATH, resolveExactIssuesFilePath, validateResolutionsConfig } from "./resolutions.js";
+import type { TestOpsPluginOptions } from "./testops/model.js";
 import {
   createDynamicEnvironmentResolver,
   environmentIdentityById,
@@ -54,6 +55,7 @@ export interface ConfigOverride {
   historyLimit?: Config["historyLimit"];
   resolutions?: Pick<NonNullable<Config["resolutions"]>, "knownIssuesPath">;
   plugins?: Config["plugins"];
+  testOpsUpload?: (options: TestOpsPluginOptions) => boolean;
 }
 
 const CONFIG_FILENAMES = [
@@ -399,9 +401,9 @@ export const resolveConfig = async (config: Config, override: ConfigOverride = {
   const dumpOnly = !!dump && !override.realTime;
   const pluginInstances =
     override.plugins === undefined
-      ? await resolvePlugins(config.plugins ?? {}, nameContext, dumpOnly, config.testops)
+      ? await resolvePlugins(config.plugins ?? {}, nameContext, dumpOnly, config.testops, override.testOpsUpload)
       : Object.keys(override.plugins).length
-        ? await resolvePlugins(override.plugins, nameContext, dumpOnly)
+        ? await resolvePlugins(override.plugins, nameContext, dumpOnly, undefined, override.testOpsUpload)
         : [];
 
   return {
@@ -569,6 +571,7 @@ const testOpsOptionKeys = [
   "projectId",
   "launchName",
   "launchTags",
+  "shareLaunchPerPipeline",
   "autocloseLaunch",
   "reopenClosedLaunch",
   "launchId",
@@ -584,6 +587,7 @@ const resolvePlugins = async (
   context: NameContext,
   dumpOnly: boolean,
   testops?: Config["testops"],
+  testOpsUpload?: ConfigOverride["testOpsUpload"],
 ) => {
   if (testops !== undefined && (testops === null || typeof testops !== "object" || Array.isArray(testops))) {
     throw new TypeError("testops must be a configuration object");
@@ -649,6 +653,10 @@ const resolvePlugins = async (
 
     if ("enabled" in pluginConfig) {
       constructorContext.enabled = descriptor.enabled;
+    }
+
+    if (isTestOps && testOpsUpload) {
+      constructorContext.upload = testOpsUpload(options ?? {});
     }
 
     pluginInstances.push({

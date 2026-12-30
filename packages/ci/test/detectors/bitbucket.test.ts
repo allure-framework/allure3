@@ -20,6 +20,42 @@ const mockEnv = (vars: Record<string, string>) => {
 };
 
 describe("bitbucket", () => {
+  describe("pipelineIdentity", () => {
+    const env = { BITBUCKET_REPO_FULL_NAME: "owner/repo", BITBUCKET_PIPELINE_UUID: "{abc}" };
+
+    it("identifies siblings but separates executions", () => {
+      mockEnv({ ...env, BITBUCKET_STEP_UUID: "{step-1}" });
+      const first = bitbucket.pipelineIdentity;
+      mockEnv({ ...env, BITBUCKET_STEP_UUID: "{step-2}" });
+      const sibling = bitbucket.pipelineIdentity;
+      mockEnv({ ...env, BITBUCKET_PIPELINE_UUID: "{def}" });
+      const next = bitbucket.pipelineIdentity;
+
+      expect(sibling).toEqual(first);
+      expect(first).toMatchObject({ uid: "bitbucket:owner%2Frepo", runUid: "{abc}" });
+      expect(next?.uid).toBe(first?.uid);
+      expect(next?.runUid).toBeDefined();
+      expect(next?.runUid).not.toBe(first?.runUid);
+    });
+
+    it("isolates scopes by repository owner", () => {
+      mockEnv(env);
+      const first = bitbucket.pipelineIdentity;
+      mockEnv({ ...env, BITBUCKET_REPO_FULL_NAME: "other/repo" });
+      const other = bitbucket.pipelineIdentity;
+
+      expect(other?.uid).toBeDefined();
+      expect(other?.uid).not.toBe(first?.uid);
+    });
+
+    it("does not guess a pipeline key from the repository slug", () => {
+      mockEnv({ ...env, BITBUCKET_REPO_FULL_NAME: "", BITBUCKET_REPO_SLUG: "repo" });
+      const identity = bitbucket.pipelineIdentity;
+
+      expect(identity?.uid).toBeUndefined();
+    });
+  });
+
   describe("getJobURL", () => {
     it("should return the correct job URL", () => {
       (getEnv as Mock).mockImplementation((key: string) => {

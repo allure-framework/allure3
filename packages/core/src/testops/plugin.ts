@@ -31,6 +31,7 @@ import { enrichWithCategories, syncLaunchCategories } from "./utils/launchCatego
 import { resolvePluginOptions, toPositiveInteger } from "./utils/options.js";
 import { attachmentsResolverFactory, fixturesResolverFactory } from "./utils/resolvers.js";
 import { toSessionVariables } from "./utils/sessionEnvironment.js";
+import { resolveWorkflowWorker } from "./utils/workflow.js";
 
 const isEnabled = (value: string | undefined) => value === "true" || value === "1";
 
@@ -44,6 +45,7 @@ export class TestOpsPlugin implements Plugin {
   #logger = new Logger("TestOpsPlugin");
   #ci!: CiDescriptor;
   #uploader?: TestOpsUploader;
+  #launchUrl?: string;
   #launchName: string = "";
   #autocloseLaunch = false;
 
@@ -259,8 +261,36 @@ export class TestOpsPlugin implements Plugin {
     return filteredTrs;
   }
 
+  async #resolveLaunchUrl(client: TestOpsClient, ci?: CiDescriptor, launchId?: number) {
+    if (launchId !== undefined) {
+      return client.launchUrlFor(launchId);
+    }
+
+    if (ci) {
+      try {
+        const { jobUid, jobRunUid } = ci;
+        const binding = await client.getJobRunByUid({ jobUid, jobRunUid });
+        if (
+          binding &&
+          binding.projectId === Number(client.projectId) &&
+          [binding.projectId, binding.jobId, binding.jobRunId, binding.launchId].every(
+            (id) => id !== undefined && Number.isSafeInteger(id) && id > 0,
+          )
+        ) {
+          return client.launchUrlFor(binding.launchId);
+        }
+      } catch {
+        // Lookup errors can include credentials or CI environment values.
+      }
+    }
+
+    this.#logger.warn("Could not resolve an existing TestOps launch. Skipping the TestOps summary.");
+    return undefined;
+  }
+
   async start(context: PluginContext, store: AllureStore) {
     this.#uploader = undefined;
+    this.#launchUrl = undefined;
     const { enabled } = this.constructorContext;
 
     applyAllureCiEnv();
@@ -268,12 +298,12 @@ export class TestOpsPlugin implements Plugin {
       return;
     }
 
-    this.#ci = applyCiOverrides(detect());
+    const ci = applyCiOverrides(detect());
     const jobRunId = toPositiveInteger(env.ALLURE_JOB_RUN_ID);
     const manuallyEnabled =
       enabled || isEnabled(env.ALLURE_TESTOPS_ENABLED) || isEnabled(env.CI) || jobRunId !== undefined;
 
-    if (isLocalCiDescriptor(this.#ci) && !manuallyEnabled) {
+    if (isLocalCiDescriptor(ci) && !manuallyEnabled) {
       this.#logger.info(
         `plugin is disabled - no CI environment detected. To enable, set ${bold("ALLURE_TESTOPS_ENABLED")}=true or ${bold("CI")}=true.`,
       );
@@ -290,7 +320,7 @@ export class TestOpsPlugin implements Plugin {
       uploadRateLimit,
       reopenClosedLaunch = false,
       launchId,
-    } = resolvePluginOptions(this.options);
+    } = resolvePluginOptions(this.options, ci);
 
     if (!accessToken) {
       this.#logger.warn(
@@ -314,14 +344,31 @@ export class TestOpsPlugin implements Plugin {
       return;
     }
 
+    const worker = resolveWorkflowWorker(ci, this.options, jobRunId, launchId);
     const client = new TestOpsClient({
       baseUrl: endpoint,
       accessToken,
       projectId,
       uploadRateLimit,
     });
-    this.#uploader = new TestOpsUploader(client, this.#logger, reopenClosedLaunch, this.options.limit);
     this.#launchName = launchName;
+    if (this.constructorContext.upload === false) {
+      this.#launchUrl = await this.#resolveLaunchUrl(client, worker?.ci, jobRunId === undefined ? launchId : undefined);
+      return;
+    }
+
+    if (!worker && this.options.shareLaunchPerPipeline === true && jobRunId === undefined && launchId === undefined) {
+      this.#logger.warn(
+        "No reliable CI pipeline identity detected. Creating a separate TestOps launch for this invocation.",
+      );
+    }
+    this.#ci = worker?.ci ?? ci;
+    this.#uploader = new TestOpsUploader(
+      client,
+      this.#logger,
+      worker?.reopenClosedLaunch ?? reopenClosedLaunch,
+      this.options.limit,
+    );
     this.#autocloseLaunch = autocloseLaunch;
     const gitFlow = new LaunchGitFlow({
       ci: this.#ci,
@@ -342,6 +389,7 @@ export class TestOpsPlugin implements Plugin {
       launchName,
       launchTags,
       gitContext: () => gitFlow.resolve(),
+      ...(worker ? { workflow: { autoclose: autocloseLaunch } } : {}),
     });
 
     if (!this.#uploader?.started) {
@@ -384,7 +432,7 @@ export class TestOpsPlugin implements Plugin {
   }
 
   async info(context: PluginContext, store: AllureStore) {
-    const launchUrl = this.#uploader?.launchUrl;
+    const launchUrl = this.#launchUrl ?? this.#uploader?.launchUrl;
     if (!launchUrl) {
       return undefined;
     }

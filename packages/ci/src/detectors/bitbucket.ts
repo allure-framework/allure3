@@ -1,5 +1,6 @@
 import { type CiDescriptor, CiType, GitProvider } from "@allurereport/core-api";
 
+import { pipelinePart, pipelineScope } from "../helpers/pipelineIdentity.js";
 import { getEnv } from "../utils.js";
 
 const stripGitSuffix = (url: string): string => url.replace(/\.git\/?$/i, "");
@@ -53,6 +54,13 @@ export const bitbucket: CiDescriptor = {
 
   get jobName(): string {
     return getEnv("BITBUCKET_REPO_FULL_NAME");
+  },
+
+  get pipelineIdentity() {
+    return {
+      uid: pipelineScope(this.type, getEnv("BITBUCKET_REPO_FULL_NAME")),
+      runUid: pipelinePart(getEnv("BITBUCKET_PIPELINE_UUID")),
+    };
   },
 
   get pipelineRunName() {

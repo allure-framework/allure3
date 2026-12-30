@@ -101,6 +101,7 @@ describe("applyCiOverrides", () => {
     expect(applyCiOverrides(baseCi)).toEqual({
       ...baseCi,
       pullRequestName: "Pull request #920",
+      pullRequestTitle: "Pull request #920",
       pullRequestUrl: "https://github.com/org/repo/pull/920",
       pullRequest: {
         id: "920",

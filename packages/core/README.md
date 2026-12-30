@@ -185,6 +185,64 @@ including aliases. Projects that omit the block can keep using their existing pl
 Commands that replace the project's plugins use their own selection. Agent mode includes project
 uploads only with `--report config`.
 
+#### Share one TestOps launch per CI pipeline run
+
+By default, each enabled `allure run` without a target creates its own launch, even in the same
+pipeline. To share, set the boolean `true` on **every participating job** and use the same TestOps
+instance and project:
+
+```yaml
+testops:
+  shareLaunchPerPipeline: true
+```
+
+Run `allure run -- npm test` in each job as usual. Parallel shards and later jobs join through
+TestOps without exchanging IDs, creating dumps or running an aggregation job. A positive
+`ALLURE_JOB_RUN_ID` takes priority over `launchId` / `ALLURE_LAUNCH_ID`, and either target takes
+priority over sharing. Explicit targets and jobs that don't opt in keep their ordinary registration
+and completion behavior.
+
+TestOps groups workers by project, pipeline scope and execution ID. A new execution gets a new
+launch even on the same commit. A retry or partial rerun that keeps the key rejoins the launch;
+results aren't deduplicated across workers. The first creator supplies the launch name, tags and
+optional Git context. Joining does not change them.
+
+- GitHub Actions uses the workflow run ID, not the job or attempt. GitLab CI uses the pipeline ID
+  (child pipelines with different IDs are separate). CircleCI uses the workflow ID, not the build number.
+- Azure Pipelines uses the build or classic release ID within its definition. Azure detection requires
+  `SYSTEM_DEFINITIONID` even for classic releases. `RELEASE_DEFINITIONID` and `RELEASE_RELEASEID`
+  identify the release but do not activate Azure detection on their own.
+- Bitbucket Pipelines uses the pipeline UUID, Drone the repository build number, and Jenkins the
+  build number of the full Pipeline job, not an upstream build shared with downstream jobs.
+- AWS CodeBuild uses the build GUID for standalone builds. A batch needs the parent `build-batch/`
+  ARN or a shared execution override. For CodePipeline, supply the enclosing execution ID through
+  `ALLURE_JOB_RUN_UID` even for batch actions.
+
+`ALLURE_JOB_UID` overrides the pipeline scope and `ALLURE_JOB_RUN_UID` overrides the execution ID.
+Supply consistent, unique values; these overrides don't enable sharing. When uploading, `allure run`
+falls back to a separate launch with a warning if it runs locally or either ID is missing, blank or `_`.
+Once sharing is selected, failed admission does not create a replacement launch.
+
+Each worker uploads its own results and failed quality gates, not a workflow-wide gate evaluation.
+It flushes its uploads but never stops the shared job run, polls for completion or closes the launch.
+
+By default a worker can reopen a closed launch after verifying the project, job, run and launch.
+Reopening cannot reset a terminal run. Set `reopenClosedLaunch: false` to respect manual closure.
+
+#### Generate a report without uploading results again
+
+With `shareLaunchPerPipeline: true`, keep TestOps enabled in the report job. Both `allure generate`
+and `allure gitlab` use the same pipeline identity as the workers to find the existing launch. They
+build the TestOps summary from local results and link it to that launch. Neither command uploads
+results or changes anything in TestOps. This also applies to `allure generate --dump 'shard-*.zip'`.
+
+An explicit `launchId` or `ALLURE_LAUNCH_ID` supplies the link directly. A positive `ALLURE_JOB_RUN_ID`
+takes precedence but cannot be resolved by this read-only lookup. If the launch cannot be resolved,
+Allure warns and continues generating the report without the TestOps summary.
+
+With sharing omitted or set to `false`, both commands can upload results, including those restored
+from dumps. Set `testops: { enabled: false }` on the report job to skip TestOps entirely.
+
 #### TestOps options
 
 Explicit configuration takes precedence over the environment variables in the table.
@@ -195,12 +253,13 @@ Explicit configuration takes precedence over the environment variables in the ta
 | `endpoint` | TestOps instance URL. Required for uploads. | `ALLURE_ENDPOINT` |
 | `accessToken` | TestOps API access token. Required for uploads. | `ALLURE_TOKEN` |
 | `projectId` | Destination project ID as a string. Required for uploads. | `ALLURE_PROJECT_ID` |
-| `launchName` | Name for a new launch, as a string or name expression. Defaults to `Allure Report`. | `ALLURE_LAUNCH_NAME` |
+| `launchName` | Name for a new launch, as a string or name expression. In CI, defaults to the PR/MR title, then the pipeline name, then `<ci> run <id>` (pipeline ID or job run ID). Local runs and runs without usable metadata default to `Allure Report`. | `ALLURE_LAUNCH_NAME` |
 | `launchTags` | Array of tag names for a new launch. Defaults to an empty array. | `ALLURE_LAUNCH_TAGS` (comma-separated) |
 | `launchId` | Positive integer ID of an existing launch to use when running outside a TestOps job run. | `ALLURE_LAUNCH_ID` |
 | `filter` | Select test results with a boolean CEL expression or a JavaScript predicate. Defaults to all results. | |
-| `autocloseLaunch` | Close the launch after uploads finish successfully. Defaults to `true`. | |
-| `reopenClosedLaunch` | Reopen a closed launch to continue uploading. Defaults to `false`. | `ALLURE_REOPEN_CLOSED_LAUNCH` |
+| `shareLaunchPerPipeline` | Share one launch per CI execution with `allure run`. `allure generate` and `allure gitlab` link to it without uploading. Defaults to `false`. | |
+| `autocloseLaunch` | Close after successful standalone uploads; only a creation hint for shared launches. Defaults to `true`. | |
+| `reopenClosedLaunch` | Reopen a closed launch to continue uploading. Defaults to `true` for shared workers, otherwise `false`. | `ALLURE_REOPEN_CLOSED_LAUNCH` |
 | `gitFlow` | Collect Git metadata for history linking on CI. Defaults to `false`. | `ALLURE_GIT_FLOW` |
 | `ancestorLimit` | Maximum number of first-parent ancestors for Git history linking. Defaults to `100`. | `ALLURE_GIT_ANCESTOR_LIMIT` |
 | `limit` | Number of test results whose attachments and fixtures can upload concurrently, from `1` to `5`. Defaults to `1`. | |
@@ -530,4 +589,3 @@ Guard optional fields explicitly, for example `has(data.message) && data.message
 
 Matching predicates read the supplied context directly, using their documented variables and CEL's
 registered built-in functions.
-

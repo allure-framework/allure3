@@ -30,6 +30,7 @@ import type {
   UploadProgress,
   UploadResultsDto,
   UploadResultsResponseDto,
+  WorkflowLaunch,
 } from "./model.js";
 import { UploadPacer } from "./uploadPacer.js";
 import { toUploadFixturesResultsDto } from "./utils/fixtures.js";
@@ -90,6 +91,10 @@ export class TestOpsClient {
     this.#uploadPacer = new UploadPacer(params.uploadRateLimit);
   }
 
+  get projectId(): string {
+    return this.#projectId;
+  }
+
   isTestOpsClientError(error: unknown): error is TestOpsClientError {
     return (
       isAxiosError(error) &&
@@ -144,12 +149,42 @@ export class TestOpsClient {
     }
   }
 
+  async getJobRunByUid({
+    jobUid,
+    jobRunUid,
+  }: Pick<CiDescriptor, "jobUid" | "jobRunUid">): Promise<ExternalRunStartResponse | undefined> {
+    try {
+      return await retryRequest(() =>
+        this.#client.get<ExternalRunStartResponse>("/api/upload/jobrun", {
+          params: { projectId: this.#projectId, jobUid, jobRunUid },
+        }),
+      );
+    } catch (error) {
+      if (error instanceof KnownError && error.status === 404) {
+        return undefined;
+      }
+
+      throw error;
+    }
+  }
+
   async registerJobRun(
     ci: CiDescriptor,
-    { launchId, jobRunId, job: existingJob }: { launchId?: number; jobRunId?: number; job?: TestOpsJob },
+    {
+      launchId,
+      jobRunId,
+      job: existingJob,
+      launch,
+      parameters = externalParameters(ci, existingJob?.parameters),
+    }: {
+      launchId?: number;
+      jobRunId?: number;
+      job?: TestOpsJob;
+      launch?: WorkflowLaunch;
+      parameters?: ReturnType<typeof externalParameters>;
+    },
   ): Promise<ExternalRunStartResponse | undefined> {
     const endpoint = ciEndpoint(ci);
-    const parameters = externalParameters(ci, existingJob?.parameters);
 
     const jobPayload = {
       name: ci.jobName || ci.jobUid,
@@ -166,6 +201,17 @@ export class TestOpsClient {
       ...(parameters.jobRun.length ? { parameters: parameters.jobRun } : {}),
     };
 
+    const launchPayload = launch
+      ? {
+          name: launch.name.slice(0, MAX_LAUNCH_NAME_LENGTH),
+          tags: launch.tags,
+          autoclose: launch.autoclose,
+          ...(launch.gitContext ? { gitContext: launch.gitContext } : {}),
+        }
+      : launchId !== undefined
+        ? { id: launchId }
+        : undefined;
+
     this.#logger.verbose(`Starting CI upload (${ci.type})…`);
     return retryRequest(() =>
       this.#client.post<ExternalRunStartResponse>("/api/upload/start", {
@@ -177,7 +223,7 @@ export class TestOpsClient {
           },
           job: jobPayload,
           jobRun: jobRunPayload,
-          ...(launchId !== undefined ? { launch: { id: launchId } } : {}),
+          ...(launchPayload ? { launch: launchPayload } : {}),
         },
       }),
     );

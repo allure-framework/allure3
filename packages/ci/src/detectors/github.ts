@@ -6,8 +6,10 @@ import {
   resolveGithubCommitSha,
   resolveGithubPullRequestContext,
   resolveGithubPullRequestNumber,
+  resolveGithubPullRequestTitle,
 } from "../helpers/github.js";
 import { stripRefsHeads } from "../helpers/gitProvider.js";
+import { pipelineInstance, pipelinePart, pipelineScope } from "../helpers/pipelineIdentity.js";
 import { getEnv } from "../utils.js";
 
 const getBaseURL = () => getEnv("GITHUB_SERVER_URL");
@@ -87,8 +89,19 @@ export const github: CiDescriptor = {
     return `${getRepo()} - ${getWorkflow()}`;
   },
 
+  get pipelineIdentity() {
+    return {
+      uid: pipelineScope(this.type, pipelineInstance(getBaseURL()), getRepo(), getWorkflow()),
+      runUid: pipelinePart(getRunID()),
+    };
+  },
+
+  get pipelineName() {
+    return getWorkflow();
+  },
+
   get pipelineRunName() {
-    return getWorkflow() || getRunID();
+    return this.pipelineName || getRunID();
   },
 
   get pipelineRunUrl() {
@@ -126,6 +139,10 @@ export const github: CiDescriptor = {
     const pathname = join(repo, "pull", pullRequestNumber);
 
     return new URL(pathname, serverUrl).toString();
+  },
+
+  get pullRequestTitle() {
+    return resolveGithubPullRequestTitle();
   },
 
   get pullRequestName(): string {

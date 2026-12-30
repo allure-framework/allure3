@@ -13,6 +13,7 @@ type OverridableStringField =
   | "sourceBranch"
   | "targetBranch"
   | "pullRequestName"
+  | "pullRequestTitle"
   | "pullRequestUrl";
 
 const OVERRIDABLE_STRING_FIELDS: readonly [OverridableStringField, string][] = [
@@ -26,6 +27,7 @@ const OVERRIDABLE_STRING_FIELDS: readonly [OverridableStringField, string][] = [
   ["sourceBranch", "ALLURE_CI_SOURCE_BRANCH"],
   ["targetBranch", "ALLURE_CI_TARGET_BRANCH"],
   ["pullRequestName", "ALLURE_CI_PULL_REQUEST_TITLE"],
+  ["pullRequestTitle", "ALLURE_CI_PULL_REQUEST_TITLE"],
   ["pullRequestUrl", "ALLURE_CI_PULL_REQUEST_URL"],
 ];
 

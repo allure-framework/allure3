@@ -118,6 +118,7 @@ export class GitlabGenerateCommand extends Command {
     const config = await readConfig(cwd, configPath, {
       output,
       name: this.reportName,
+      testOpsUpload: ({ shareLaunchPerPipeline }) => shareLaunchPerPipeline !== true,
       historyPath: historyPath,
       historyBaseUrl: reportBaseUrl(this.historyBaseUrl, output),
       historyLimit: parseHistoryLimit(this.historyLimit),
