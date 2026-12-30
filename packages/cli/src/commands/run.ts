@@ -75,7 +75,7 @@ export class RunCommand extends Command {
   });
 
   open = Option.Boolean("--open", {
-    description: "Open the report in the default browser after generation (default: false)",
+    description: "Open the report in the default browser after generation. Ignored in dump mode (default: false)",
   });
 
   port = Option.String("--port", {
@@ -272,12 +272,15 @@ export class RunCommand extends Command {
     const resolvedEnvironment = resolveCommandEnvironment(config, environmentOptions);
     const withQualityGate = !!config.qualityGate && config.qualityGate.enabled !== false;
 
-    try {
-      await cleanOutputDirectory({ cwd, output: config.output });
-    } catch (error) {
-      runLogger.error(error instanceof Error ? error.message : String(error));
-      return 1;
+    if (!config.dump) {
+      try {
+        await cleanOutputDirectory({ cwd, output: config.output });
+      } catch (error) {
+        runLogger.error(error instanceof Error ? error.message : String(error));
+        return 1;
+      }
     }
+
     const allureReport = new AllureReport({
       ...config,
       environment: resolvedEnvironment?.id,
@@ -331,7 +334,7 @@ export class RunCommand extends Command {
 
     runLogger.info(`Completed with exit code ${finalExitCode} after ${formatDuration(Date.now() - before)}`);
 
-    if (config.open) {
+    if (config.open && !config.dump) {
       await serve({
         ...serverOptionsFromConfig(config),
         servePath: config.output,
