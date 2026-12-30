@@ -1,7 +1,7 @@
-import type { AttachmentLink, TestCase, TestFixtureResult, TestStepResult } from "@allurereport/core-api";
+import type { TestCase, TestStepResult } from "@allurereport/core-api";
 import type { AllureStoreDump, ResultFile } from "@allurereport/plugin-api";
 
-import { isolateDumpAttachments } from "./restoreAttachments.js";
+import { type AttachmentRestoreState, isolateDumpAttachments } from "./restoreAttachments.js";
 
 const assertDumpObject = (value: unknown, name: string) => {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
@@ -86,10 +86,7 @@ const readList = <T>(value: T[] = [], name: string) => {
 export const prepareStoreDump = (
   dump: AllureStoreDump,
   files: Record<string, ResultFile>,
-  existingAttachments: ReadonlyMap<string, AttachmentLink>,
-  tests: ReadonlyMap<string, AttachmentLink[]>,
-  fixtureLinks: ReadonlyMap<string, AttachmentLink[]>,
-  existingFixtures: ReadonlyMap<string, TestFixtureResult>,
+  existing: AttachmentRestoreState,
 ) => {
   const { metadata = {} } = dump;
   assertDumpObject(metadata, "metadata");
@@ -140,17 +137,10 @@ export const prepareStoreDump = (
   const fixtureAttachments = restoredIndexEntries(dump.indexAttachmentByFixture, "indexAttachmentByFixture");
   const testFixtures = restoredIndexEntries(dump.indexFixturesByTestResult, "indexFixturesByTestResult");
   const globals = readList(dump.globalAttachmentIds, "globalAttachmentIds");
-  const { dump: stateDump, files: bodies } = isolateDumpAttachments(
-    dump,
-    files,
-    existingAttachments,
-    tests,
-    fixtureLinks,
-    existingFixtures,
-  );
+  const { dump: stateDump, files: bodies } = isolateDumpAttachments(dump, files, existing);
 
   const contents = Object.entries(bodies).map(([id, content]) => {
-    const link = Object.hasOwn(stateDump.attachments, id) ? stateDump.attachments[id] : existingAttachments.get(id);
+    const link = Object.hasOwn(stateDump.attachments, id) ? stateDump.attachments[id] : existing.attachments.get(id);
     if (!link) {
       return { id, content };
     }

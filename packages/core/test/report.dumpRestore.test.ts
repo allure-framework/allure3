@@ -174,13 +174,9 @@ describe("AllureReport.restoreState (dump zip)", () => {
     return dir;
   };
 
-  const startRestoredReport = async ({
-    agentOutputDir,
-    dumpDir,
-  }: { agentOutputDir?: string; dumpDir?: string } = {}) => {
+  const createAttachmentDump = async () => {
     const dir = await tempDir();
     const input = join(dir, "input");
-    const dump = join(dumpDir ?? dir, "merged");
     const source = "1-attachment.txt";
 
     await step("create a dump from a test with a text attachment", async () => {
@@ -201,6 +197,15 @@ describe("AllureReport.restoreState (dump zip)", () => {
       await unlink(join(dir, source));
     });
 
+    return { dir, input: `${input}.zip`, source };
+  };
+
+  const startRestoredReport = async ({
+    agentOutputDir,
+    dumpDir,
+  }: { agentOutputDir?: string; dumpDir?: string } = {}) => {
+    const { dir, input, source } = await createAttachmentDump();
+    const dump = join(dumpDir ?? dir, "merged");
     const config = await resolveConfig(
       {},
       {
@@ -208,9 +213,9 @@ describe("AllureReport.restoreState (dump zip)", () => {
       },
     );
     const report = new AllureReport({ ...config, dump, realTime: !!agentOutputDir });
-    const restoreDir = await restoreInTempDir(report, [`${input}.zip`]);
+    const restoreDir = await restoreInTempDir(report, [input]);
     await report.start();
-    return { report, dir, dump, source, input: `${input}.zip`, restoreDir, attachmentId: md5(source) };
+    return { report, dir, dump, source, input, restoreDir, attachmentId: md5(source) };
   };
 
   const addGlobalAttachment = async (report: AllureReport, dir: string, source: string) => {
@@ -975,6 +980,102 @@ describe("AllureReport.restoreState (dump zip)", () => {
     await checkSetup(true);
     await report.done();
   });
+
+  it.each(["before restore", "before the result", "after the result"])(
+    "keeps a restored attachment separate from a new test using the same source (file %s)",
+    async (order) => {
+      const { dir, input, source } = await createAttachmentDump();
+      const dump = join(dir, "merged");
+      const report = new AllureReport(await resolveConfig({ dump }, { plugins: {} }));
+      const file = join(dir, source);
+      const result = join(dir, "new-result.json");
+      await writeFile(file, "local");
+      await writeFile(
+        result,
+        JSON.stringify({
+          uuid: "new",
+          name: "new",
+          status: "passed",
+          attachments: [{ name: "proof", source }],
+        }),
+      );
+      await report.start();
+      if (order === "before restore") {
+        await report.readFile(file);
+      }
+      await report.restoreState([input]);
+      if (order === "before the result") {
+        await report.readFile(file);
+      }
+      await report.readFile(result);
+      if (order === "after the result") {
+        const [pending] = await report.store.attachmentsByTrId(md5("new"));
+        expect(pending).toMatchObject({ missed: true });
+        expect(await report.store.attachmentContentById(pending.id)).toBeUndefined();
+        await report.readFile(file);
+      }
+
+      const [original] = await report.store.attachmentsByTrId(md5("old"));
+      const [local] = await report.store.attachmentsByTrId(md5("new"));
+      expect(original).toMatchObject({ missed: false, contentLength: 8 });
+      expect(local).toMatchObject({ missed: false, contentLength: 5 });
+      expect((await report.store.testResultById(md5("new")))?.steps).toMatchObject([
+        { link: { id: local.id, missed: false } },
+      ]);
+      const globalId = await addGlobalAttachment(report, dir, source);
+      await report.done();
+      await expectDumpAttachment(`${dump}.zip`, original.id, "restored");
+      await expectDumpAttachment(`${dump}.zip`, local.id, "local");
+      await expectDumpAttachment(`${dump}.zip`, globalId, "local");
+    },
+  );
+
+  it("keeps a fixture attachment from a results directory separate from the restored test", async () => {
+    const { report, source } = await startRestoredReport();
+    const input = await tempDir();
+    await writeFile(join(input, source), "setup");
+    await writeFile(join(input, "new-result.json"), JSON.stringify({ uuid: "new", name: "new", status: "passed" }));
+    await writeFile(
+      join(input, "new-container.json"),
+      JSON.stringify({
+        uuid: "container",
+        children: ["new"],
+        befores: [{ name: "setup", attachments: [{ name: "proof", source }] }],
+      }),
+    );
+    await report.readDirectory(input);
+
+    const state = report.store.dumpState();
+    const [fixture] = state.indexFixturesByTestResult[md5("new")];
+    const [local] = state.indexAttachmentByFixture[fixture];
+    expect(state.fixtures[fixture].steps).toMatchObject([{ link: { id: local, missed: false } }]);
+    const [original] = await report.store.attachmentsByTrId(md5("old"));
+    expect(await (await report.store.attachmentContentById(original.id))?.asUtf8String()).toBe("restored");
+    expect(await (await report.store.attachmentContentById(local))?.asUtf8String()).toBe("setup");
+    await report.done();
+  });
+
+  it.each(["unused first", "unused last"])(
+    "resolves a global link when another dump has only unused metadata (%s)",
+    async (order) => {
+      const { dir, input, source } = await createAttachmentDump();
+      const unused = join(dir, "unused");
+      const producer = new AllureReport(await resolveConfig({ dump: unused }, { plugins: {} }));
+      await producer.start();
+      await writeFile(join(dir, source), "unused");
+      await producer.readFile(join(dir, source));
+      await producer.done();
+      await unlink(join(dir, source));
+
+      const report = new AllureReport(await resolveConfig({}, { plugins: {} }));
+      await report.restoreState(order === "unused first" ? [`${unused}.zip`, input] : [input, `${unused}.zip`]);
+      await report.start();
+      const globalId = await addGlobalAttachment(report, dir, source);
+      const content = await report.store.attachmentContentById(globalId);
+      expect(await content?.asUtf8String()).toBe("restored");
+      await report.done();
+    },
+  );
 
   it("keeps each test and fixture attachment when separate dumps use the same source names", async () => {
     const dir = await tempDir();
