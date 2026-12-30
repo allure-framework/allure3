@@ -64,8 +64,7 @@ export class WatchCommand extends Command {
   });
 
   output = Option.String("--output,-o", {
-    description:
-      "Report directory to clear before starting the server. Keep input files separate (default: ./allure-report)",
+    description: "Directory in which to generate Allure reports (default: ./allure-report)",
   });
 
   reportName = Option.String("--report-name,--name", {

@@ -71,7 +71,7 @@ export class RunCommand extends Command {
   });
 
   output = Option.String("--output,-o", {
-    description: "Report directory to clear before running tests. Keep input files separate (default: ./allure-report)",
+    description: "Directory in which to generate Allure reports (default: ./allure-report)",
   });
 
   open = Option.Boolean("--open", {
