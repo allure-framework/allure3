@@ -44,23 +44,73 @@ const createResizeScript = (token: string) => `
   const type = ${JSON.stringify(HTML_PREVIEW_RESIZE_MESSAGE_TYPE)};
   const token = ${JSON.stringify(token)};
   let scheduled = false;
+  // the root's scrollHeight is never less than the iframe height, so it counts only when the content overflows;
+  // otherwise the lowest box covers positioned content, which adds nothing to the offset heights
+  const lowestBottom = () => {
+    let bottom = 0;
+    for (const element of document.body?.querySelectorAll("*") ?? []) {
+      // the content of closed details keeps its boxes
+      if (element.checkVisibility?.() === false) {
+        continue;
+      }
+      bottom = Math.max(bottom, element.getBoundingClientRect().bottom + window.scrollY);
+    }
+    return Math.min(bottom, document.documentElement.clientHeight);
+  };
+  // content whose height changes when the iframe shrinks depends on the viewport height, such as 50vh or a max-height
+  // media query, and would keep resizing, so the iframe goes back to the height it had before and stays at least that tall
+  let previous;
+  let floor = 0;
+  // content that grows together with the iframe, such as 100vh, would grow again with the room for a scrollbar, so the
+  // iframe keeps its height until the content changes by itself
+  let followsFrame = false;
   const measure = () => {
     const body = document.body;
     const root = document.documentElement;
-    const heights = [body?.scrollHeight ?? 0, body?.offsetHeight ?? 0, root.scrollHeight, root.offsetHeight];
-    return Math.min(Math.ceil(Math.max(...heights)), ${HTML_PREVIEW_MAX_HEIGHT});
+    const viewport = root.clientHeight;
+    const overflow = root.scrollHeight > viewport ? root.scrollHeight : lowestBottom();
+    const heights = [body?.scrollHeight ?? 0, body?.offsetHeight ?? 0, root.offsetHeight, overflow];
+    const height = Math.ceil(Math.max(...heights));
+    if (previous && viewport < previous.viewport && height !== previous.height) {
+      floor = previous.viewport;
+    }
+    const horizontalScrollbar = window.innerHeight - viewport;
+    if (previous) {
+      const grown = viewport - previous.viewport;
+      if (grown === 0 && height !== previous.height) {
+        followsFrame = false;
+      } else if (grown > 0 && grown <= horizontalScrollbar && Math.abs(height - previous.height - grown) <= 1) {
+        // viewport units are rounded, hence the pixel of tolerance
+        followsFrame = true;
+      }
+    }
+    previous = { viewport, height };
+    const wanted = followsFrame ? window.innerHeight : Math.max(height, floor) + horizontalScrollbar;
+    return Math.min(wanted, ${HTML_PREVIEW_MAX_HEIGHT});
   };
+  let changed = false;
   const send = () => {
+    const height = measure();
+    if (changed || height <= window.innerHeight) {
+      parent.postMessage({ type, token, height }, "*");
+    }
     scheduled = false;
-    parent.postMessage({ type, token, height: measure() }, "*");
+    changed = false;
   };
-  const schedule = () => {
+  const remeasure = () => {
     if (!scheduled) {
       scheduled = true;
       requestAnimationFrame(send);
     }
   };
+  const schedule = () => {
+    changed = true;
+    remeasure();
+  };
   window.addEventListener("load", schedule);
+  // a resize of the iframe does not reach the observer when the content keeps its height, so the measurement is
+  // taken again, but it cannot grow the iframe: content positioned below the frame would push it down forever
+  window.addEventListener("resize", remeasure);
   document.addEventListener("DOMContentLoaded", schedule);
   if ("ResizeObserver" in window) {
     const observer = new ResizeObserver(schedule);
