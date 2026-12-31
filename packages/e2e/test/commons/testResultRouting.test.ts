@@ -28,6 +28,12 @@ for (const singleFile of [false, true]) {
               plugin: new AwesomePlugin({ singleFile, sections: ["timeline", "charts"], defaultSection: "timeline" }),
             },
             { id: "classic", enabled: true, options: {}, plugin: new ClassicPlugin({ singleFile }) },
+            {
+              id: "classic-passed",
+              enabled: true,
+              options: {},
+              plugin: new ClassicPlugin({ singleFile, filter: (tr) => tr.status === Status.PASSED }),
+            },
             { id: "dashboard", enabled: true, options: {}, plugin: new DashboardPlugin({ singleFile }) },
           ],
         },
@@ -37,6 +43,7 @@ for (const singleFile of [false, true]) {
             name: "Earlier attempt",
             fullName: "routing-test",
             status: Status.FAILED,
+            statusDetails: { message: "First failure", trace: "First stack frame" },
             stage: Stage.FINISHED,
             start: 1000,
             stop: 1100,
@@ -146,6 +153,24 @@ for (const singleFile of [false, true]) {
         });
       }
     }
+
+    test("classic links only to retries included in the report", async ({ page }) => {
+      const retry = page.getByTestId("test-result-retries-item");
+      const openAttempt = retry.getByRole("button", { name: "Attempt 1 of 2" });
+
+      await page.goto(new URL(`/classic/index.html#testresult/${currentId}/retries`, report.url).href);
+      await openAttempt.press("Enter");
+      await expect(page.getByTestId("test-result-info-title")).toHaveText("Earlier attempt");
+
+      const filtered = new URL(`/classic-passed/index.html#testresult/${currentId}/retries`, report.url);
+      await page.goto(filtered.href);
+      await expect(retry.getByTestId("test-result-retries-item-message")).toHaveText("First failure");
+      await expect(openAttempt).toHaveCount(0);
+      await retry.getByRole("button").press("Enter");
+      await retry.getByTestId("test-result-error-message").click();
+      await expect(retry.getByTestId("test-result-error-trace")).toContainText("First stack frame");
+      await expect(page).toHaveURL(filtered.href);
+    });
 
     for (const frontend of ["awesome", "classic"] as const) {
       test(`${frontend} opens exact attempts and handles hash changes and browser history`, async ({ page }) => {

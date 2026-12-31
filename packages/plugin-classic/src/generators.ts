@@ -137,7 +137,9 @@ export const generateTestResults = async (
 ) => {
   const { filter, categories = [] } = options;
   const allTr = await store.allTestResults({ includeRetries: true, filter });
-  const related = await store.relatedByTestResultIds(allTr.map(({ id }) => id));
+  const ids = allTr.map(({ id }) => id);
+  const includedIds = filter ? new Set(ids) : undefined;
+  const related = await store.relatedByTestResultIds(ids);
 
   await generateTimeline(writer, allTr, { ...options.timeline, fixturesByTrId: related.fixturesByTrId });
 
@@ -155,7 +157,13 @@ export const generateTestResults = async (
       ...item,
       url: resolveClassicHistoryUrl(item, options.pluginId ?? "", options.resolveHistoryUrl),
     }));
-    convertedTr.retries = related.retriesByTrId.get(tr.id)?.map(convertRetry) ?? [];
+    convertedTr.retries = (related.retriesByTrId.get(tr.id) ?? []).map((retry) => {
+      const summary = convertRetry(retry);
+      if (includedIds && !includedIds.has(retry.id)) {
+        summary.excluded = true;
+      }
+      return summary;
+    });
     convertedTr.retry = convertedTr.retries.length > 0;
     convertedTr.isRetry = tr.isRetry;
     convertedTr.setup = convertedTrFixtures.filter((f) => f.type === "before");
