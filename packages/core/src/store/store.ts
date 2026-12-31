@@ -772,7 +772,8 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
     attachmentIds = this.#globalAttachmentIds,
     attachmentIdsByEnv = this.#globalAttachmentIdsByEnv,
   ) {
-    const indexedAttachment = this.#indexGlobalAttachment({ ...attachmentLink }, attachmentIdsByEnv);
+    const id = this.#localAttachmentId(attachmentLink.id);
+    const indexedAttachment = this.#indexGlobalAttachment({ ...attachmentLink, id }, attachmentIdsByEnv);
 
     this.#attachments.set(indexedAttachment.id, indexedAttachment);
 
@@ -1201,8 +1202,9 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
   }
 
   // The file and its link can arrive in either order. Neither may claim a restored ID.
-  #readerAttachmentId = (originalFileName: string) => {
-    const id = md5(originalFileName);
+  #readerAttachmentId = (originalFileName: string) => this.#localAttachmentId(md5(originalFileName));
+
+  #localAttachmentId(id: string) {
     let candidate = id;
     let attempt = 0;
     while (this.#restoredAttachmentIds.has(candidate)) {
@@ -1210,7 +1212,7 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
       candidate = md5(`\0reader:${id}:${attempt++}`);
     }
     return candidate;
-  };
+  }
 
   async visitAttachmentFile(resultFile: ResultFile): Promise<void> {
     const originalFileName = resultFile.getOriginalFileName();
@@ -1237,6 +1239,9 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
     }
 
     for (const globalAttachmentId of [...this.#globalAttachmentIds, ...this.#processGlobalAttachmentIds]) {
+      if (this.#restoredAttachmentIds.has(globalAttachmentId)) {
+        continue;
+      }
       const globalAttachment = this.#attachments.get(globalAttachmentId);
 
       if (!globalAttachment || globalAttachment.originalFileName !== originalFileName) {
@@ -1928,6 +1933,7 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
     const restored = prepareStoreDump(dump, files, {
       attachments: this.#attachments,
       restoredIds: this.#restoredAttachmentIds,
+      globalIds: this.#globalAttachmentIds,
       testAttachments: this.indexAttachmentByTestResult,
       fixtureAttachments: this.indexAttachmentByFixture,
       fixtures: this.#fixtures,

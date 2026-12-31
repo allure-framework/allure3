@@ -29,6 +29,7 @@ export type GeneratorParams = {
   reportDir: string;
   resultsDir: string;
   testResults?: TestResultFixture[];
+  dumps?: string[];
   rawTestResults?: Partial<TestResult>[];
   rawTestResultContainers?: {
     uuid?: string;
@@ -122,6 +123,9 @@ export const generateReport = async (payload: GeneratorParams) => {
 
   runtime.writeScope(scopeUuid);
 
+  if (payload.dumps) {
+    await report.restoreState(payload.dumps);
+  }
   await report.start();
 
   if (globals) {
