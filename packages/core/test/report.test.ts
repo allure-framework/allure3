@@ -1332,6 +1332,70 @@ describe("report", () => {
     });
   });
 
+  it("keeps an unreadable directory incomplete until the same directory can be listed", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "allure-incomplete-directory-"));
+    try {
+      const config = await resolveConfig({ qualityGate: { rules: [{ maxFailures: 0 }] } }, { cwd, plugins: {} });
+      const report = new AllureReport(config);
+      const validate = async () => (await report.validate({ trs: await report.store.allTestResults() })).results;
+      const first = join(cwd, "first", "shard-17");
+      const second = join(cwd, "second", "shard-17");
+      await mkdir(first, { recursive: true });
+      await writeFile(join(first, "ok-result.json"), JSON.stringify({ name: "ok", status: "passed" }));
+
+      await report.start();
+      await report.readDirectory(second);
+      await report.readDirectory(second);
+      await report.readDirectory(first);
+      const incomplete = await validate();
+      await mkdir(second, { recursive: true });
+      await report.readDirectory(second);
+      const complete = await validate();
+      await report.done();
+
+      expect(incomplete).toMatchObject([
+        { key: "maxFailures", status: "passed" },
+        {
+          key: "incompleteResults",
+          status: "failed",
+          details: { actual: 1, message: expect.stringContaining("shard-17") },
+        },
+      ]);
+      expect(incomplete[1].details?.message).not.toContain(cwd);
+      expect(complete).toMatchObject([{ key: "maxFailures", status: "passed" }]);
+      expect(await report.store.allTestResults()).toMatchObject([{ status: "passed" }]);
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+
+  it("fails a metrics-only gate after restoring a dump with an unreadable directory", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "allure-directory-dump-"));
+    try {
+      const dump = join(cwd, "state");
+      const producer = new AllureReport(await resolveConfig({ dump }, { cwd, plugins: {} }));
+      await producer.start();
+      const metrics = [{ key: "time", id: "one", value: 1, start: 1, stop: 2 }];
+      await producer.readResult(new BufferResultFile(Buffer.from(JSON.stringify(metrics)), "ok-metric.json"));
+      await producer.readDirectory(join(cwd, "lost"));
+      await producer.done();
+
+      const qualityGate = { rules: [{ metricMax: { key: "time", value: 5 } }] };
+      const consumer = new AllureReport(await resolveConfig({ qualityGate }, { cwd, plugins: {} }));
+      await consumer.start();
+      await consumer.restoreState([dump + ".zip"]);
+      const { results } = await consumer.validate({ trs: [] });
+      await consumer.done();
+
+      expect(results).toMatchObject([
+        { key: "metricMax", status: "passed", details: { actual: { value: 1 } } },
+        { key: "incompleteResults", status: "failed", details: { message: expect.stringContaining("lost") } },
+      ]);
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+
   it("clears a read failure only when the same result path is successfully read", async () => {
     const cwd = await mkdtemp(join(tmpdir(), "allure-incomplete-input-"));
     try {

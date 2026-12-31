@@ -22,6 +22,7 @@ const revision = async (path: string) => {
 
 export class InputFailures {
   readonly #local = new Map<string | ResultFile, { failure: InputFailure; possibleAttachment?: ResultFile }>();
+  readonly #directories = new Set<string>();
   readonly #isLinkedAttachment: (file: ResultFile) => boolean;
   readonly #previous: InputFailure[] = [];
   readonly #restored: InputFailure[] = [];
@@ -60,7 +61,21 @@ export class InputFailures {
     }
   }
 
-  *#localFailures() {
+  recordDirectory(path: string) {
+    this.#directories.add(path);
+  }
+
+  acceptDirectory(path: string) {
+    this.#directories.delete(path);
+  }
+
+  *#localFailures(): Generator<InputFailure> {
+    // A failed listing can hide either input kind. Keep both visible to existing dump readers.
+    for (const path of this.#directories) {
+      const name = win32.basename(path);
+      yield { kind: "result", name: `test results in directory ${name}` };
+      yield { kind: "metric", name: `metrics in directory ${name}` };
+    }
     // A test may link a JSON attachment after its contents have already been read.
     for (const { failure, possibleAttachment } of this.#local.values()) {
       if (!possibleAttachment || !this.#isLinkedAttachment(possibleAttachment)) {
@@ -84,6 +99,7 @@ export class InputFailures {
         if (before) this.#existing.set(key, before);
       }
     }
+    this.#directories.clear();
     this.#local.clear();
   }
 
