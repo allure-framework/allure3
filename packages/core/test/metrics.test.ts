@@ -41,6 +41,21 @@ describe("metrics", () => {
     expect(await target.allMetrics()).toEqual(await source.allMetrics());
   });
 
+  it("appends a large batch of metric samples in order", async () => {
+    const store = new DefaultAllureStore();
+    const metric = (value: number) => ({ id: String(value), key: "latency", value, start: 0, stop: 1 });
+    const batch = Array.from({ length: 150_000 }, (_, i) => metric(i + 1));
+
+    await store.visitMetrics([metric(0)]);
+    await store.visitMetrics(batch, { readerId: "allure2", metadata: { originalFileName: "large-metric.json" } });
+
+    const samples = await store.allMetrics();
+    expect(samples.length).toBe(batch.length + 1);
+    expect(samples[0]).toEqual(metric(0));
+    expect(samples.every((sample, i) => sample.value === i)).toBe(true);
+    expect(samples.at(-1)?.source).toBe("large-metric.json");
+  });
+
   it("ignores malformed metric results", async () => {
     const store = new DefaultAllureStore();
 

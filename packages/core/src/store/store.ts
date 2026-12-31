@@ -1068,16 +1068,17 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
 
   async visitMetrics(metrics: AllureMetricResult[], context: ReaderContext = { readerId: "api" }): Promise<void> {
     const source = context.metadata?.originalFileName;
-
-    this.#metrics.push(
-      ...resolveMetricSamples(
-        metrics.map((metric) => ({
-          ...metric,
-          ...(source ? { source } : {}),
-        })),
-        this.#metricsConfig,
-      ),
+    const samples = resolveMetricSamples(
+      metrics.map((metric) => ({
+        ...metric,
+        ...(source ? { source } : {}),
+      })),
+      this.#metricsConfig,
     );
+
+    for (const sample of samples) {
+      this.#metrics.push(sample);
+    }
   }
 
   /**
