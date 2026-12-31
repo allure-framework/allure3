@@ -34,6 +34,7 @@ export type LegacyDestinationData = {
   name?: string;
   targetDetails?: string;
   hostName?: string;
+  thread?: string;
 };
 
 export type ActivityProcessingResult = {
@@ -50,6 +51,8 @@ export type Suite = {
 };
 
 export type LegacyParsingState = {
+  actionStart?: number;
+  actionEnd?: number;
   bundle?: string;
   suites: Suite[];
   destination?: LegacyDestinationData;
