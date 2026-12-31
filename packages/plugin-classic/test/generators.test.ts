@@ -104,15 +104,16 @@ describe("generateTestResults", () => {
   });
 });
 
-const createWriter = (): ClassicDataWriter => ({
-  writeData: vi.fn().mockResolvedValue(undefined),
-  writeWidget: vi.fn().mockResolvedValue(undefined),
-  writeTestCase: vi.fn().mockResolvedValue(undefined),
-  writeAttachment: vi.fn().mockResolvedValue(undefined),
-  writeRawData: vi.fn().mockResolvedValue(undefined),
-});
+const createWriter = () =>
+  ({
+    writeData: vi.fn().mockResolvedValue(undefined),
+    writeWidget: vi.fn().mockResolvedValue(undefined),
+    writeTestCase: vi.fn().mockResolvedValue(undefined),
+    writeAttachment: vi.fn().mockResolvedValue(undefined),
+    writeRawData: vi.fn().mockResolvedValue(undefined),
+  }) satisfies ClassicDataWriter;
 
-const createStore = (testResults: TestResult[]) =>
+const createStore = (testResults: TestResult[], retriesByTrId = new Map<string, TestResult[]>()) =>
   ({
     allTestResults: vi.fn(async ({ filter }: { filter?: (tr: TestResult) => boolean } = {}) =>
       filter ? testResults.filter(filter) : testResults,
@@ -122,7 +123,7 @@ const createStore = (testResults: TestResult[]) =>
       attachmentsByTrId: new Map(),
       fixturesByTrId: new Map(),
       historyByTrId: new Map(),
-      retriesByTrId: new Map(),
+      retriesByTrId,
     }),
   }) as unknown as AllureStore;
 
@@ -168,6 +169,28 @@ describe("generateTestResults categories and filter", () => {
     expect(store.allTestResults).toHaveBeenCalledWith(expect.objectContaining({ filter: expect.any(Function) }));
     expect(converted.map(({ name }) => name)).toEqual(["kept"]);
     expect(writer.writeWidget).toHaveBeenCalledWith("nav.json", ["tr-1"]);
+  });
+
+  it("marks only retries without a generated test case as excluded", async () => {
+    const failed = { ...withError(mockTestResult("first", "first", "failed"), "failure"), isRetry: true };
+    const broken = { ...mockTestResult("second", "second", "broken"), isRetry: true };
+    const current = mockTestResult("current", "current", "passed");
+    const store = createStore([failed, broken, current], new Map([[current.id, [failed, broken]]]));
+    const writer = createWriter();
+
+    await generateTestResults(writer, store, { filter: (tr) => tr.status !== "failed" });
+
+    expect(writer.writeTestCase).toHaveBeenCalledTimes(2);
+    expect(writer.writeTestCase).toHaveBeenCalledWith(expect.objectContaining({ id: broken.id }));
+    expect(writer.writeTestCase).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: current.id,
+        retries: [
+          { id: failed.id, status: "failed", error: failed.error, excluded: true },
+          { id: broken.id, status: "broken" },
+        ],
+      }),
+    );
   });
 
   it("should match categories by the environment of the test result", async () => {

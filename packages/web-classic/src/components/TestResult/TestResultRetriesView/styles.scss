@@ -8,13 +8,13 @@
   width: 100%;
   gap: 4px;
   align-items: center;
+}
+
+.expandable {
   cursor: pointer;
 
-  a {
-    color: inherit;
-    cursor: pointer;
-    text-decoration: none;
-    display: contents;
+  .test-result-retries-item-wrap:hover {
+    background: var(--color-control-bg-hover);
   }
 }
 
@@ -27,10 +27,6 @@
   padding: 4px;
   width: 100%;
   align-items: flex-start;
-
-  &:hover {
-    background: var(--color-control-bg-hover);
-  }
 }
 
 .test-result-retries-item-body {
