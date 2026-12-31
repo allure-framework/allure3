@@ -10,7 +10,9 @@ import { mapConcurrently } from "@allurereport/plugin-api/internal/report";
 import { resolvePathUnderOutputRoot } from "./safeOutputPath.js";
 
 type Fingerprints = Record<string, string>;
-type Move = { file: string; action: "add" | "replace" | "retire"; children?: string[] };
+type Move = { file: string; action: "add" | "replace" | "retire"; children?: string[]; sourceDir?: string };
+
+export const TEST_RESULTS_REGISTRY_FILENAME = "test-results.json";
 
 const concurrency = 32;
 const manifestPath = (output: string, reportId: string) => join(output, `allure-${reportId}.json`);
@@ -91,7 +93,7 @@ const groupMoves = async (output: string, source: string, moves: Move[], directo
 
 const installReport = async (output: string, source: string, moves: Move[], reportId: string, files: Fingerprints) => {
   const backup = await mkdtemp(join(source, ".previous-"));
-  const moved: string[] = [];
+  const moved: Move[] = [];
   const saved = new Map<Move, string>();
   let backupIndex = 0;
   let manifest: string | undefined;
@@ -111,16 +113,16 @@ const installReport = async (output: string, source: string, moves: Move[], repo
           saved.set(move, copy);
         }
         if (move.action !== "retire") {
-          await rename(join(source, move.file), target);
-          moved.push(move.file);
+          await rename(join(move.sourceDir ?? source, move.file), target);
+          moved.push(move);
         }
       },
       concurrency,
     );
     await rename(join(source, "index.html"), join(output, "index.html"));
   } catch (error) {
-    for (const file of moved) {
-      await rename(join(output, file), join(source, file));
+    for (const { file, sourceDir } of moved) {
+      await rename(join(output, file), join(sourceDir ?? source, file));
     }
     for (const [move, copy] of saved) {
       await rename(copy, join(output, move.file));
@@ -254,7 +256,16 @@ export const planRootRefresh = async (output: string, pluginId: string, files: F
 
   const grouped = await groupMoves(output, source, moves, directories);
 
-  return async () => {
+  return async (registryDir: string) => {
+    const registry = await statIfPresent(join(output, TEST_RESULTS_REGISTRY_FILENAME));
+    if (registry && !registry.isFile()) {
+      throw new Error(`Cannot replace ${join(output, TEST_RESULTS_REGISTRY_FILENAME)} with a test result registry`);
+    }
+    grouped.push({
+      file: TEST_RESULTS_REGISTRY_FILENAME,
+      sourceDir: registryDir,
+      action: registry ? "replace" : "add",
+    });
     for (const path of missing) {
       await mkdir(path);
     }

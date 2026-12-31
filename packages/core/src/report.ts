@@ -91,7 +91,12 @@ import {
 } from "./utils/perf.js";
 import { RealtimeChannel } from "./utils/realtimeChannel.js";
 import { RealtimeUpdateScheduler } from "./utils/realtimeUpdateScheduler.js";
-import { fileFingerprint, planRootRefresh, writeRootAssets } from "./utils/reportOutput.js";
+import {
+  fileFingerprint,
+  planRootRefresh,
+  TEST_RESULTS_REGISTRY_FILENAME,
+  writeRootAssets,
+} from "./utils/reportOutput.js";
 import { resolveDumpAttachmentPath, UnsafeDumpPathError } from "./utils/safeDumpPath.js";
 import { isWindows } from "./utils/windows.js";
 
@@ -100,7 +105,6 @@ const INIT_REQUIRED_ERROR_MESSAGE = "report is not initialised. Call the start()
 const DEFAULT_READ_CONCURRENCY = 64;
 const MAX_READ_CONCURRENCY = 256;
 const DUMP_METADATA_FILES = new Set<string>(Object.values(AllureStoreDumpFiles));
-const TEST_RESULTS_REGISTRY_FILENAME = "test-results.json";
 const QUALITY_GATE_RESULTS_FILENAME = "quality-gate.json";
 // directories next to the report ones that are not reports on their own, for example the `export` one with the
 // Allure 2 compatible metrics files, so they must not prevent a single report from being moved to the root
@@ -215,6 +219,7 @@ export class AllureReport {
   #summaryFiles: readonly string[] = [];
   #overviewHref?: string;
   #testResultsRegistryPath?: string;
+  #registryDir?: string;
   #summariesByPluginId: Map<string, PluginSummary> = new Map();
   #publishedRemoteHrefs: Set<string> = new Set();
   #artifactFilesByPath: Map<string, ReportArtifact> = new Map();
@@ -438,13 +443,6 @@ export class AllureReport {
     );
   };
 
-  #prepareReportFiles = async (): Promise<void> => {
-    await this.#writeTestResultRegistry();
-    await this.#writeQualityGateFiles();
-    await this.#writeSummaryFiles();
-    await this.#generateRootSummary();
-  };
-
   #publish = async (reports: PluginReportFile[]): Promise<void> => {
     if (this.#published) {
       return;
@@ -471,6 +469,10 @@ export class AllureReport {
       return;
     }
 
+    // A successful export may still be published when the local HTML report failed.
+    if (!this.#testResultsRegistryPath) {
+      await this.#stageTestResultRegistry();
+    }
     const client = this.#allureServiceClient;
     const linksByPluginId: Record<string, string> = {};
     const summariesSnapshot = this.#cloneSummariesByPluginId();
@@ -1320,14 +1322,18 @@ export class AllureReport {
     });
   };
 
-  #writeTestResultRegistry = async (): Promise<void> => {
+  #stageTestResultRegistry = async () => {
+    const dir = await mkdtemp(join(this.#output, ".registry-"));
+    this.#registryDir = dir;
+    await this.#writeTestResultRegistry(join(basename(dir), TEST_RESULTS_REGISTRY_FILENAME));
+    return dir;
+  };
+
+  #writeTestResultRegistry = async (filename = TEST_RESULTS_REGISTRY_FILENAME): Promise<void> => {
     const testResults = await this.#store.allTestResults({ includeRetries: false });
     const registry = createTestResultRegistry(testResults);
 
-    this.#testResultsRegistryPath = await this.#reportFiles.addFile(
-      TEST_RESULTS_REGISTRY_FILENAME,
-      Buffer.from(JSON.stringify(registry)),
-    );
+    this.#testResultsRegistryPath = await this.#reportFiles.addFile(filename, Buffer.from(JSON.stringify(registry)));
   };
 
   #getRootRemoteReportFiles = (): Record<string, string> => ({
@@ -1398,7 +1404,12 @@ export class AllureReport {
         return;
       }
       const install = await planRootRefresh(this.#output, pluginId, files, this.reportUuid);
-      return install && { pluginId, install };
+      if (!install) {
+        return;
+      }
+      // Upload the new registry, but replace the local copy only together with its page.
+      const registryDir = await this.#stageTestResultRegistry();
+      return { pluginId, install: () => install(registryDir) };
     }
 
     // File exports such as CSV can still move next to a user landing page.
@@ -1581,7 +1592,20 @@ export class AllureReport {
           .map((summary) => [summary.pluginId, summary]),
       );
 
-      await this.#prepareReportFiles();
+      await this.#writeQualityGateFiles();
+      await this.#writeSummaryFiles();
+      await this.#generateRootSummary();
+
+      const reports = await this.#getPluginReports();
+      const pages = reports.filter(
+        ({ files, pluginId }) => files["index.html"] && !this.#failedGenerationPlugins.has(pluginId),
+      );
+      const failedReport = reports.some(
+        ({ pluginId, files }) =>
+          this.#failedGenerationPlugins.has(pluginId) &&
+          (files["index.html"] || this.#summariesByPluginId.has(pluginId)),
+      );
+      const recordRun = !failedReport || pages.length > 0 || !!this.#summaryPath;
 
       let entries: Dirent[] = [];
 
@@ -1589,11 +1613,10 @@ export class AllureReport {
         entries = await readdir(this.#output, { withFileTypes: true });
       } catch {}
 
-      const reports = await this.#getPluginReports();
-      const pages = reports.filter(
-        ({ files, pluginId }) => files["index.html"] && !this.#failedGenerationPlugins.has(pluginId),
-      );
       const root = await this.#planRootReport(entries, pages);
+      if (recordRun && !this.#testResultsRegistryPath) {
+        await this.#writeTestResultRegistry();
+      }
       let singlePage: string | undefined;
       if (!this.#summaryPath && pages.length === 1) {
         const { pluginId } = pages[0];
@@ -1612,7 +1635,7 @@ export class AllureReport {
         await writeKnownIssues(this.#store, this.#knownIssuesPath);
       }
 
-      if (entries.length === 0) {
+      if (entries.length === 0 && !this.#testResultsRegistryPath) {
         return;
       }
 
@@ -1631,7 +1654,7 @@ export class AllureReport {
 
       await this.#finishArtifactsManifest();
 
-      if (this.#history && this.#appendHistory) {
+      if (recordRun && this.#history && this.#appendHistory) {
         try {
           await this.#store.appendHistory(this.#historyDataPoint!);
         } catch (err) {
@@ -1657,6 +1680,11 @@ export class AllureReport {
       this.#finishGeneratePerfSpan();
       this.#fingerprints.clear();
 
+      if (this.#registryDir) {
+        await rm(this.#registryDir, { recursive: true, force: true }).catch((error) =>
+          console.warn("Failed to remove the staged test result registry", error),
+        );
+      }
       await this.#cleanupRestoredAttachments();
       this.#executionStage = "done";
     }

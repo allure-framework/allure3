@@ -171,6 +171,43 @@ describe("generated report summary", () => {
     expect(ids.size).toBe(3);
   });
 
+  it("keeps the previous registry and metric history when Awesome cannot write test cards", async () => {
+    const { tempDir, resultsDir, config } = await setup();
+    const { output, historyPath } = config;
+    const runWithMetric = async (status: "passed" | "failed", value: number) => {
+      await writeAllureResult(resultsDir, { uuid: "one", testCaseId: "one", status, start: 100, duration: 10 });
+      await writeFile(
+        join(resultsDir, "time-metric.json"),
+        JSON.stringify([{ id: "m", key: "time", value, unit: "ms", start: 1, stop: 11 }]),
+      );
+      const current = await resolveConfig({
+        output,
+        historyPath,
+        historyBaseUrl: config.historyBaseUrl,
+        plugins: { awesome: {} },
+      });
+      return generate({ cwd: tempDir, config: current, resultsDir: [resultsDir] });
+    };
+
+    expect((await runWithMetric("passed", 10))?.exitCode).toBe(0);
+    const registry = join(output, "test-results.json");
+    const previous = await readFile(registry);
+    const history = await readFile(historyPath!);
+    const blocked = join(output, "awesome", "data", "test-results");
+    await mkdir(join(output, "awesome", "data"), { recursive: true });
+    await writeFile(blocked, "blocked");
+    const error = vi.spyOn(nodeConsole, "error").mockImplementation(() => {});
+    expect(await runWithMetric("failed", 90)).toMatchObject({ exitCode: 1, generationFailed: true });
+    expect(error).toHaveBeenCalledWith("plugin awesome error", expect.objectContaining({ path: blocked }));
+    expect(await readFile(registry)).toEqual(previous);
+    expect(await readFile(historyPath!)).toEqual(history);
+
+    await rm(blocked);
+    expect((await runWithMetric("passed", 20))?.exitCode).toBe(0);
+    const metrics = JSON.parse(await readFile(join(output, "widgets", "metrics.json"), "utf8"));
+    expect(metrics.history).toMatchObject([{ metrics: { time: 10 } }]);
+  });
+
   it("opens the current nested report when the previous root cannot be replaced", async () => {
     const { tempDir, resultsDir, config } = await setup();
     const generateAndOpen = async (status: "passed" | "failed") => {

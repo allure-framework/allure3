@@ -11,6 +11,7 @@ import { type ExitCode, type Plugin, PluginFatalError, type QualityGateRule, md5
 import AwesomePlugin from "@allurereport/plugin-awesome";
 import CsvPlugin from "@allurereport/plugin-csv";
 import MetricsPlugin from "@allurereport/plugin-metrics";
+import TestPlanPlugin from "@allurereport/plugin-testplan";
 import { BufferResultFile, type ResultsReader } from "@allurereport/reader-api";
 import { KnownError } from "@allurereport/service";
 import { Attachment, epic, feature, label, step, story } from "allure-js-commons";
@@ -739,13 +740,19 @@ describe("report", () => {
       await expect(readFile(widget, "utf8")).resolves.toBe("replacement");
     });
 
-    it.for(["summary.json", "index.html", "widgets/statistic.json"])(
-      "restores the previous run and allows retry when staged %s disappears",
-      async (missing, { onTestFinished }) => {
+    it.for([
+      { missing: "summary.json", service: false },
+      { missing: "index.html", service: false },
+      { missing: "index.html", service: true },
+      { missing: "widgets/statistic.json", service: false },
+    ])(
+      "restores the previous run and allows retry when staged $missing disappears (service: $service)",
+      async ({ missing, service }, { onTestFinished }) => {
         const output = await mkdtemp(join(tmpdir(), "allure3-retry-"));
 
         onTestFinished(() => rm(output, { recursive: true, force: true }));
         const previous = await generateReport(output, new AwesomePlugin({}), undefined, "passed", true);
+        const previousRegistry = await readFile(join(output, "test-results.json"));
         const config = await resolveConfig({ output });
 
         config.plugins = [{ id: "custom", enabled: true, options: {}, plugin: new AwesomePlugin({}) }];
@@ -759,10 +766,14 @@ describe("report", () => {
           }
           return path;
         };
-        const report = new AllureReport(config);
+        const report = new AllureReport({
+          ...config,
+          allureService: service ? allureServiceConfig() : undefined,
+        });
 
         await visitFailedTest(report);
         await expect(report.done()).rejects.toMatchObject({ code: "ENOENT" });
+        expect(await readFile(join(output, "test-results.json"))).toEqual(previousRegistry);
         await expect(readFile(join(output, "index.html"), "utf8")).resolves.toContain(previous);
         await expect(readFile(join(output, "summary.json"), "utf8")).resolves.toContain(previous);
         await expect(readFile(join(output, "widgets", "metrics.json"), "utf8")).resolves.toContain("duration");
@@ -778,6 +789,66 @@ describe("report", () => {
         await expect(readFile(join(output, "index.html"), "utf8")).resolves.toContain(next);
       },
     );
+
+    it("keeps the previous page and history if the registry write fails", async ({ onTestFinished }) => {
+      const cwd = await mkdtemp(join(tmpdir(), "allure3-registry-"));
+      onTestFinished(() => rm(cwd, { recursive: true, force: true }));
+      const output = join(cwd, "report");
+      const historyPath = join(cwd, "history.jsonl");
+      const previous = await generateReport(output, new AwesomePlugin({}), historyPath, "passed");
+      const registry = await readFile(join(output, "test-results.json"));
+      const config = await resolveConfig({ output, historyPath });
+      config.plugins = [{ id: "custom", enabled: true, options: {}, plugin: new AwesomePlugin({}) }];
+      const write = config.reportFiles.addFile.bind(config.reportFiles);
+      config.reportFiles.addFile = async (key, data) => {
+        if (basename(key) === "test-results.json") {
+          throw new Error("registry write failed");
+        }
+        return write(key, data);
+      };
+      const report = new AllureReport(config);
+      await visitFailedTest(report);
+      await expect(report.done()).rejects.toThrow("registry write failed");
+      expect(await readFile(join(output, "index.html"), "utf8")).toContain(previous);
+      expect(await readFile(join(output, "test-results.json"))).toEqual(registry);
+      expect(await readHistoryEntries(historyPath)).toMatchObject([{ uuid: previous }]);
+    });
+
+    it("publishes the current registry with a test plan while keeping the last local report", async ({
+      onTestFinished,
+    }) => {
+      const output = await mkdtemp(join(tmpdir(), "allure3-publish-plan-"));
+      onTestFinished(() => rm(output, { recursive: true, force: true }));
+      const previous = await generateReport(output, new AwesomePlugin({}), undefined, "passed");
+      const registry = await readFile(join(output, "test-results.json"));
+      const config = await resolveConfig({ output });
+      config.plugins = [
+        { id: "custom", enabled: true, options: {}, plugin: new AwesomePlugin({}) },
+        { id: "plan", enabled: true, options: { publish: true }, plugin: new TestPlanPlugin() },
+      ];
+      await mkdir(join(output, "custom", "data"), { recursive: true });
+      await writeFile(join(output, "custom", "data", "test-results"), "blocked");
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      let uploaded;
+      (AllureServiceClientMock.prototype.uploadReport as Mock).mockImplementation(
+        async ({ files }: { files: Record<string, string> }) => {
+          if (files["test-results.json"]) {
+            uploaded = JSON.parse(await readFile(files["test-results.json"], "utf8")).byId;
+          }
+          return { hrefs: {} };
+        },
+      );
+      const report = new AllureReport({ ...config, allureService: allureServiceConfig() });
+      await visitFailedTest(report);
+      await expect(report.done()).resolves.toEqual({ failed: true });
+      expect(uploaded).toMatchObject({ [md5("result-1")]: { status: "failed" } });
+      expect(AllureServiceClientMock.prototype.completeReport).toHaveBeenCalledWith(
+        expect.objectContaining({ reportUuid: report.reportUuid }),
+      );
+      expect(await readFile(join(output, "index.html"), "utf8")).toContain(previous);
+      expect(await readFile(join(output, "test-results.json"))).toEqual(registry);
+      expect((await readdir(output)).filter((name) => name.startsWith(".registry-"))).toEqual([]);
+    });
 
     it("fails a refresh when the new summary cannot be written", async ({ onTestFinished }) => {
       const output = await mkdtemp(join(tmpdir(), "allure3-blocked-summary-"));
@@ -1078,6 +1149,33 @@ describe("report", () => {
   });
 
   describe("plugin errors on done", () => {
+    it("records the surviving page when a second report fails", async ({ onTestFinished }) => {
+      const cwd = await mkdtemp(join(tmpdir(), "allure3-surviving-page-"));
+      onTestFinished(() => rm(cwd, { recursive: true, force: true }));
+      const output = join(cwd, "report");
+      const historyPath = join(cwd, "history.jsonl");
+      const config = await resolveConfig({ output, historyPath, historyBaseUrl: "https://example.test/run/" });
+      const other = createPlugin("other");
+      other.plugin.done.mockImplementation(async ({ reportFiles }) => {
+        await reportFiles.addFile("index.html", Buffer.from("current"));
+      });
+      config.plugins = [{ id: "site", enabled: true, options: {}, plugin: new AwesomePlugin({}) }, other];
+      await mkdir(join(output, "site", "data"), { recursive: true });
+      await writeFile(join(output, "site", "data", "test-results"), "blocked");
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const report = new AllureReport(config);
+      await report.start();
+      await report.store.visitTestResult(
+        { uuid: "one", name: "Login", status: "passed" },
+        { readerId: "report.test.ts" },
+      );
+      await expect(report.done()).resolves.toEqual({ failed: true });
+      expect(await readHistoryEntries(historyPath)).toMatchObject([
+        { url: "https://example.test/run/other/index.html" },
+      ]);
+      expect(await readFile(join(output, "test-results.json"), "utf8")).toContain("Login");
+    });
+
     it.for([true, false])(
       "does not move a failed plugin's old page (existing root: %s)",
       async (existing, { onTestFinished }) => {
