@@ -90,6 +90,34 @@ export const Markdown: Story = {
   ),
 };
 
+const longHtmlBody = Array.from(
+  { length: 40 },
+  (_, index) => `<p>Paragraph ${index + 1}: the preview grows with its content.</p>`,
+).join("");
+
+const longMarkdown = Array.from(
+  { length: 40 },
+  (_, index) => `Paragraph ${index + 1}: the preview grows with its content.`,
+).join("\n\n");
+
+export const HtmlShort: Story = {
+  render: () => <HtmlPreview attachment={{ text: "<html><body><p>One line</p></body></html>" }} />,
+};
+
+export const HtmlLong: Story = {
+  render: () => (
+    <HtmlPreview attachment={{ text: `<html><body><h1>Long document</h1>${longHtmlBody}</body></html>` }} />
+  ),
+};
+
+export const MarkdownShort: Story = {
+  render: () => <MarkdownPreview attachment={{ text: "One line" }} />,
+};
+
+export const MarkdownLong: Story = {
+  render: () => <MarkdownPreview attachment={{ text: `# Long document\n\n${longMarkdown}` }} />,
+};
+
 export const Image: Story = {
   render: () => (
     <AttachmentImage attachment={{ img: imageDataUrl }} item={attachmentItem("screenshot", ".svg", "image/svg+xml")} />
