@@ -629,34 +629,37 @@ export class AllureReport {
         return;
       }
 
+      let entries: Dirent[];
       try {
-        const entries = await measurePerf(PERF_METRIC_NAMES.generateReadResultsReaddir, async () =>
+        entries = await measurePerf(PERF_METRIC_NAMES.generateReadResultsReaddir, async () =>
           (await readdir(resultsDirPath, { withFileTypes: true }))
             .filter((dirent) => dirent.isFile() && !dirent.name.endsWith(".tmp"))
             .sort((a, b) => a.name.localeCompare(b.name)),
         );
-        const limit = pLimit(readConcurrency());
-
-        await Promise.all(
-          entries.map((dirent) =>
-            limit(async () => {
-              try {
-                await this.readResult(new PathResultFile(join(resultsDirPath, dirent.name), dirent.name));
-              } catch (e) {
-                if (e instanceof ExpressionError) {
-                  throw e;
-                }
-                console.error(`can't read result file ${dirent.name}`, e);
-              }
-            }),
-          ),
-        );
-      } catch (e) {
-        if (e instanceof ExpressionError) {
-          throw e;
-        }
-        console.error("can't read directory", e);
+      } catch (error) {
+        this.#store.inputFailures.recordDirectory(resultsDirPath);
+        console.error("can't read directory", error);
+        this.#store.updateHistoryFlags();
+        return;
       }
+
+      this.#store.inputFailures.acceptDirectory(resultsDirPath);
+      const limit = pLimit(readConcurrency());
+
+      await Promise.all(
+        entries.map((dirent) =>
+          limit(async () => {
+            try {
+              await this.readResult(new PathResultFile(join(resultsDirPath, dirent.name), dirent.name));
+            } catch (e) {
+              if (e instanceof ExpressionError) {
+                throw e;
+              }
+              console.error(`can't read result file ${dirent.name}`, e);
+            }
+          }),
+        ),
+      );
 
       this.#store.updateHistoryFlags();
     });

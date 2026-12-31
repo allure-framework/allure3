@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -48,6 +48,30 @@ afterEach(async () => {
 });
 
 describe("serialized quality-gate command", { timeout: 20000 }, () => {
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "fails the gate when a selected directory cannot be listed",
+    async () => {
+      const shard = await mkdtemp(join(tmpdir(), "allure-shard-"));
+      directories.push(shard);
+      await writeFile(join(shard, "bad-result.json"), JSON.stringify({ name: "Failed test", status: "failed" }));
+      const config = "qualityGate:\n  rules:\n    - maxFailures: 0";
+      const control = await runGate(config, [shard]);
+      expect(control.code).toBe(1);
+      expect(control.stderr).toContain("maxFailures");
+      expect(control.stderr).not.toContain("incompleteResults");
+
+      try {
+        await chmod(shard, 0o000);
+        const denied = await runGate(config, [shard]);
+        expect(denied.code).toBe(1);
+        expect(denied.stderr).toContain("EACCES");
+        expect(denied.stderr).toContain("incompleteResults");
+      } finally {
+        await chmod(shard, 0o700);
+      }
+    },
+  );
+
   it.each([
     ["second-result.json", '{"name":"Failed test","status":"failed"'],
     ["second-metric.json", '[{"key":"latency","id":"slow","value":29,"start":1,"stop":2}'],
