@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  averageMetricSamples,
   buildMetricHierarchy,
+  metricChange,
   resolveMetricSamples,
   validateMetricsConfig,
   type MetricDefinition,
@@ -13,6 +15,127 @@ const definition = (parent?: string): MetricDefinition => ({
   unit: "ms",
   better: "lower",
   ...(parent === undefined ? {} : { parent }),
+});
+
+describe("configured metric units", () => {
+  const sample = { id: "one", key: "time", start: 17, stop: 31, value: 0.014, unit: "s" };
+  const config = (unit: string) => ({ metrics: { time: { ...definition(), unit } } });
+
+  it.each([
+    [0.014, "s", "ms", 14],
+    [90, "s", "min", 1.5],
+    [0.5, "h", "ms", 1800000],
+    [0.125, "ns", "µs", 0.000125],
+    [14, "ms", "s", 0.014],
+    [1.001, "s", "ms", 1001],
+    [1.2e-7, "s", "ns", 120],
+    [0.0002, "us", "ms", 2e-7],
+    [2e-10, "s", "ms", 2e-7],
+    [0, "us", "s", 0],
+    [-3, "ms", "µs", -3000],
+    [1750, "μs", "ms", 1.75],
+    [42, "µs", "us", 42],
+  ] as const)("converts %s %s to %s without changing event times", (value, unit, target, expected) => {
+    const input = { ...sample, value, unit };
+    const [resolved] = resolveMetricSamples([input], config(target));
+
+    expect(resolved).toEqual({ ...sample, ...definition(), value: expected, unit: target });
+    expect(input).toEqual({ ...sample, value, unit });
+  });
+
+  it("uses the configured unit for unlabelled raw numbers and matches only the exact key", () => {
+    const other = { ...sample, key: "time.child" };
+    const values = resolveMetricSamples([{ ...sample, unit: undefined }, { ...sample, unit: "" }, other], config("ms"));
+
+    expect(values).toEqual([{ ...sample, ...definition() }, { ...sample, ...definition() }, other]);
+  });
+
+  it.each([
+    [14, "bytes"],
+    [14, "MS"],
+    [14, "constructor"],
+    [Number.MAX_VALUE, "s"],
+    [Number.MIN_VALUE, "ns"],
+  ] as const)("keeps %s %s out of a millisecond series if conversion is unsafe", (value, unit) => {
+    const samples = resolveMetricSamples([{ ...sample, value, unit }], config("ms"));
+    expect(samples[0]).toMatchObject({ unit, value });
+    expect(averageMetricSamples(samples).averages.has("time")).toBe(false);
+    expect(averageMetricSamples([...samples, { ...sample, unit: "ms" }]).mixedUnits.has("time")).toBe(true);
+  });
+});
+
+describe("metric averages", () => {
+  const sample = (id: string, value: number, unit?: string) => ({
+    id,
+    key: "duration",
+    value,
+    unit,
+    start: 0,
+    stop: 1,
+  });
+
+  it("averages decimal seconds independently of input order", () => {
+    const values = [0.1, 0.2, 0.3].map((value, index) => sample(String(index), value, "s"));
+
+    expect(averageMetricSamples(values).averages.get("duration")).toBe(0.2);
+    expect(averageMetricSamples(values.reverse()).averages.get("duration")).toBe(0.2);
+  });
+
+  it("keeps fractional nanoseconds when averaging converted durations", () => {
+    const config = { metrics: { duration: { ...definition(), unit: "s" } } };
+    const values = resolveMetricSamples([sample("a", 1, "ns"), sample("b", 2, "ns")], config);
+    expect(averageMetricSamples(values).averages.get("duration")).toBe(1.5e-9);
+
+    const repeats = [0.1, 0.3, 1].map((value, index) => sample(String(index), value, "s"));
+    expect(averageMetricSamples(repeats).averages.get("duration")).toBe(14 / 30);
+    expect(averageMetricSamples(repeats.reverse()).averages.get("duration")).toBe(14 / 30);
+  });
+
+  it("ignores rounding noise in older time averages without masking a measured change", () => {
+    const previous = (0.3 + 0.2 + 0.1) / 3;
+
+    expect(metricChange(0.2, previous, "s")).toEqual({ delta: 0, percent: 0 });
+    expect(metricChange(0.2, previous, "ratio").delta).toBeGreaterThan(0);
+    expect(metricChange(0.200000000000001, previous, "s").delta).toBeGreaterThan(0);
+    expect(metricChange(0.1, 0.0999999999999998, "s").delta).toBeGreaterThan(0);
+    expect(metricChange(1e-24, 0, "s")).toEqual({ delta: 1e-24, percent: Number.NaN });
+    expect(metricChange(Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER - 1, "ns").delta).toBe(1);
+  });
+
+  it("keeps equal fractional times unchanged even if the stored time rounds to a whole nanosecond", () => {
+    const time = 123_456_789_012_345.1;
+    expect(metricChange(time, time, "ns").delta).toBe(0);
+  });
+
+  it("keeps the average finite when adding two converted durations would overflow", () => {
+    const measurements = resolveMetricSamples([sample("a", 1e305, "s"), sample("b", 1e305, "s")], {
+      metrics: { duration: definition() },
+    });
+
+    expect(averageMetricSamples(measurements).averages.get("duration")).toBe(1e308);
+  });
+
+  it("averages only finite samples and treats omitted and empty units alike", () => {
+    const { averages, mixedUnits } = averageMetricSamples([
+      sample("a", 0),
+      sample("b", 2, ""),
+      sample("ignored", Number.NaN, "s"),
+    ]);
+
+    expect(averages.get("duration")).toBe(1);
+    expect(mixedUnits.size).toBe(0);
+  });
+
+  it.each([undefined, "MS", "s"])("excludes the entire key when one unit differs from ms (%s)", (unit) => {
+    const { averages, mixedUnits } = averageMetricSamples([
+      sample("a", 14, "ms"),
+      sample("b", 14, unit),
+      sample("c", 14, "ms"),
+    ]);
+
+    expect(averages.has("duration")).toBe(false);
+    expect(mixedUnits.has("duration")).toBe(true);
+  });
 });
 
 describe("performance metric hierarchy", () => {

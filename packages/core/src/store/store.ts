@@ -44,6 +44,7 @@ import {
   ordinal,
   reverse,
   resolveMetricSamples,
+  resolveMetricUnit,
   validateMetricsConfig,
   validateEnvironmentId,
   validateEnvironmentName,
@@ -1995,6 +1996,16 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
       throw new TypeError("restored metrics must be an array");
     }
 
+    const definitions = this.#metricsConfig.metrics ?? {};
+    const restoredMetrics = metrics.map((metric) => {
+      if (typeof metric?.key !== "string") {
+        throw new TypeError("restored metric key must be a string");
+      }
+
+      const unit = Object.hasOwn(definitions, metric.key) ? definitions[metric.key]?.unit : undefined;
+      return resolveMetricUnit(metric, unit);
+    });
+
     this.#historyLookup = undefined;
     this.#resolutionIssues.clear();
     this.#testResultIdsByResolutionIssueId.clear();
@@ -2139,9 +2150,8 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
     restored.qualityGateResults.forEach((result) => {
       this.#qualityGateResults.push(result);
     });
-    // A store can restore its own dump. forEach captures the length before the first append.
-    metrics.forEach((metric) => {
+    for (const metric of restoredMetrics) {
       this.#metrics.push(metric);
-    });
+    }
   }
 }

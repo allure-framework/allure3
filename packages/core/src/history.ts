@@ -8,6 +8,7 @@ import { pipeline } from "node:stream/promises";
 
 import {
   type AllureHistory,
+  averageMetricSamples,
   type HistoryDataPoint,
   type HistoryTestResult,
   type MetricSample,
@@ -70,22 +71,6 @@ const createHistoryItems = (testResults: TestResult[], remoteUrl: string) => {
     );
 };
 
-const metricsToHistoryValues = (metrics: MetricSample[]): Record<string, number> => {
-  const grouped = new Map<string, number[]>();
-
-  for (const metric of metrics) {
-    if (!metric.key || !Number.isFinite(metric.value)) {
-      continue;
-    }
-
-    grouped.set(metric.key, [...(grouped.get(metric.key) ?? []), metric.value]);
-  }
-
-  return Object.fromEntries(
-    [...grouped.entries()].map(([key, values]) => [key, values.reduce((acc, value) => acc + value, 0) / values.length]),
-  );
-};
-
 export const normalizeHistoryBaseUrl = (historyBaseUrl: string): string => {
   let url: URL;
 
@@ -127,7 +112,7 @@ export const createHistory = (
     timestamp: new Date().getTime(),
     knownTestCaseIds,
     testResults: createHistoryItems(testResults, remoteUrl),
-    metrics: metricsToHistoryValues(metrics),
+    metrics: Object.fromEntries(averageMetricSamples(metrics).averages),
     url: remoteUrl,
   };
 };

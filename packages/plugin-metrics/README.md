@@ -60,6 +60,10 @@ If neither `prometheus` nor `influxdb` is set, both exports are enabled with the
 
 The deprecated `performanceMetrics` option is still accepted when `exportRunMetrics` is omitted.
 
+Allure converts time measurements to the [configured unit](../../docs/quality_gates.md#metric-units) before
+export. For example, `14 ms` and `0.014 s` produce a single value of `14` when the metric uses `ms`. If the
+units remain incompatible, the exporter skips that key and still exports the other metrics.
+
 ### `prometheus`
 
 | Option        | Description                                                                                                                                                           | Type                                 | Default                      |

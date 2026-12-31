@@ -1,4 +1,4 @@
-import { statusesList } from "@allurereport/core-api";
+import { averageMetricSamples, statusesList } from "@allurereport/core-api";
 
 import type { MetricLine, MetricsInput } from "./model.js";
 
@@ -66,19 +66,9 @@ const collectRetryMetrics = (input: MetricsInput): MetricLine[] => [
 ];
 
 const collectCustomMetrics = (input: MetricsInput): MetricLine[] => {
-  const grouped = new Map<string, number[]>();
+  const { averages } = averageMetricSamples(input.runMetrics ?? input.performanceMetrics ?? []);
 
-  for (const { key, value } of input.runMetrics ?? input.performanceMetrics ?? []) {
-    if (key && Number.isFinite(value)) {
-      grouped.set(key, [...(grouped.get(key) ?? []), value]);
-    }
-  }
-
-  return [...grouped.entries()].map(([key, values]) => ({
-    name: "launch_metric",
-    key,
-    value: values.reduce((acc, value) => acc + value, 0) / values.length,
-  }));
+  return Array.from(averages, ([key, value]) => ({ name: "launch_metric", key, value }));
 };
 
 /**

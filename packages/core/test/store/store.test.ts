@@ -5600,16 +5600,19 @@ describe("dump state", () => {
     );
   });
 
-  it("keeps results from a rejected dump out of the store when metrics are malformed", async () => {
+  it.each([
+    { metrics: {}, error: /metrics must be an array/ },
+    { metrics: [{ id: "valid", key: "time", unit: "s", value: 0.014, start: 0, stop: 14 }, null], error: /metric key/ },
+  ])("keeps rejected dumps out of the store for malformed metrics ($error)", async ({ metrics, error }) => {
     const store = new DefaultAllureStore();
     await store.visitTestResult({ name: "existing", status: "failed", muted: true }, { readerId });
     const before = structuredClone(store.dumpState());
     const incoming = new DefaultAllureStore();
 
     await incoming.visitTestResult({ name: "incoming", status: "passed" }, { readerId });
-    const dump = { ...incoming.dumpState(), metrics: JSON.parse("{}") };
+    const dump = { ...incoming.dumpState(), metrics } as unknown as AllureStoreDump;
 
-    await expect(store.restoreState(dump)).rejects.toThrow(/metrics must be an array/);
+    await expect(store.restoreState(dump)).rejects.toThrow(error);
     expect(store.dumpState()).toEqual(before);
   });
 

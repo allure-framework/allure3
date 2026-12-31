@@ -143,6 +143,33 @@ qualityGate:
     );
   });
 
+  it("uses the shared title or the metric key in custom messages for conflicting units", async () => {
+    const config = await load(`
+qualityGate:
+  rules:
+    - metricMax: { key: duration, value: 5 }
+  use:
+    - rule: metricMax
+      message: "\${{ actual.unit == '' ? 'Check units for ' + actual.title : actual.title + ' in ' + actual.unit }}"
+`);
+    const gate = new QualityGate(config.qualityGate!);
+    const ms = { id: "first", key: "duration", title: "Duration", unit: "ms", value: 14, start: 0, stop: 14 };
+    const seconds = { ...ms, id: "second", unit: "s", value: 0.014 };
+
+    const latency = { ...seconds, title: "Latency" };
+    for (const { metrics, message } of [
+      { metrics: [ms], message: "Duration in ms" },
+      { metrics: [ms, seconds], message: "Check units for Duration" },
+      { metrics: [seconds, ms], message: "Check units for Duration" },
+      { metrics: [ms, latency], message: "Check units for duration" },
+      { metrics: [latency, ms], message: "Check units for duration" },
+    ]) {
+      const { results } = await gate.validate({ trs: [testResult("test")], metrics });
+
+      expect(results).toMatchObject([{ status: "failed", details: { message } }]);
+    }
+  });
+
   it("accumulates failure and total counts across overlapping batches and recomputes a final snapshot", async () => {
     const config = await load(`
 qualityGate:

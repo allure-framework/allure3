@@ -122,6 +122,95 @@ describe("metrics", () => {
     ]);
   });
 
+  it.each(["ms", "s"])("combines raw and restored measurements in the configured unit %s", async (unit) => {
+    const metrics = { metrics: { duration: { title: "Duration", unit, better: "lower" as const } } };
+    const source = new DefaultAllureStore({
+      metrics: { metrics: { duration: { title: "Reading", unit: "s", better: "lower" } } },
+    });
+    const sample = { id: "first", key: "duration", value: 0.014, start: 12, stop: 26 };
+    await source.visitMetrics([sample]);
+    const dump = source.dumpState();
+    const target = new DefaultAllureStore({ metrics });
+    const raw = { ...sample, id: "second", unit: "ms", value: 16 };
+
+    await target.restoreState(dump);
+    await target.visitMetrics([raw]);
+    const samples = await target.allMetrics();
+
+    expect(samples).toEqual([
+      { ...sample, unit, value: unit === "ms" ? 14 : 0.014, title: "Reading", better: "lower" },
+      { ...raw, unit, value: unit === "ms" ? 16 : 0.016, title: "Duration", better: "lower" },
+    ]);
+    expect(createHistory("report", "Report", [], [], "", samples).metrics).toEqual({
+      duration: unit === "ms" ? 15 : 0.015,
+    });
+    expect(dump.metrics?.[0]).toMatchObject({ value: 0.014, unit: "s" });
+
+    const restored = new DefaultAllureStore({ metrics });
+    await restored.restoreState(target.dumpState());
+    expect(await restored.allMetrics()).toEqual(samples);
+  });
+
+  it("preserves unlabelled dumps until the same key also has a known unit", async () => {
+    const source = new DefaultAllureStore();
+    const sample = { id: "first", key: "time", value: 14, start: 0, stop: 14 };
+    await source.visitMetrics([sample]);
+    const report = new DefaultAllureStore({
+      metrics: { metrics: { time: { title: "Time", unit: "ms", better: "lower" } } },
+    });
+
+    await report.restoreState(source.dumpState());
+    expect(await report.allMetrics()).toEqual([sample]);
+    expect(createHistory("old", "Old", [], [], "", await report.allMetrics()).metrics).toEqual({ time: 14 });
+
+    await report.visitMetrics([{ ...sample, id: "second", unit: "ms" }]);
+    expect(createHistory("mixed", "Mixed", [], [], "", await report.allMetrics()).metrics).toEqual({});
+  });
+
+  it("rechecks incompatible samples against the receiving report's unit", async () => {
+    const store = new DefaultAllureStore({
+      metrics: { metrics: { time: { title: "Time", unit: "ms", better: "lower" } } },
+    });
+    await store.visitMetrics([{ id: "one", key: "time", unit: "bytes", value: 14, start: 0, stop: 1 }]);
+
+    expect(createHistory("report", "Report", [], [], "", await store.allMetrics()).metrics).toEqual({});
+    const other = new DefaultAllureStore({
+      metrics: { metrics: { time: { title: "Size", unit: "bytes", better: "lower" } } },
+    });
+    await other.restoreState(store.dumpState());
+
+    expect(createHistory("other", "Other", [], [], "", await other.allMetrics()).metrics).toEqual({ time: 14 });
+    expect(createHistory("report", "Report", [], [], "", await store.allMetrics()).metrics).toEqual({});
+  });
+
+  it("keeps measurements from both dumps but omits keys with different units from history", async () => {
+    const report = new DefaultAllureStore();
+
+    for (const [unit, value] of [
+      ["ms", 14],
+      ["s", 0.014],
+    ] as const) {
+      const source = new DefaultAllureStore({
+        metrics: { metrics: { duration: { title: "Duration", unit, better: "lower" } } },
+      });
+
+      await source.visitMetrics([{ id: unit, key: "duration", value, start: 0, stop: 14 }]);
+      await report.restoreState(source.dumpState());
+    }
+
+    await report.visitMetrics([{ id: "errors", key: "errors", value: 0, start: 0, stop: 1 }]);
+
+    const samples = await report.allMetrics();
+
+    expect(samples).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: "duration", unit: "ms", value: 14 }),
+        expect.objectContaining({ key: "duration", unit: "s", value: 0.014 }),
+      ]),
+    );
+    expect(createHistory("report", "Report", [], [], "", samples).metrics).toEqual({ errors: 0 });
+  });
+
   it("writes average metric values into history metrics", () => {
     const historyPoint = createHistory("report-1", "Report", [], [], "", [
       {

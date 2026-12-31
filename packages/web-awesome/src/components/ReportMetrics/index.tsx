@@ -183,7 +183,7 @@ const MetricHistoryDetails = ({ row, historyRows }: { row: MetricRow; historyRow
         </div>
       )}
       {row.mixedDirections && !row.mixedUnits && <div>{t("metrics.mixedDirections")}</div>}
-      {row.count > 1 && <SampleDetails row={row} />}
+      {(row.count > 1 || row.mixedUnits) && <SampleDetails row={row} />}
       {previous && (
         <div className={styles.tableWrap}>
           <table className={`${styles.table} ${styles.historyTable}`}>

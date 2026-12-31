@@ -1,4 +1,10 @@
-import type { MetricHierarchyNode, MetricSample } from "@allurereport/core-api";
+import {
+  averageMetricSamples,
+  hasMetricValue,
+  metricChange,
+  type MetricHierarchyNode,
+  type MetricSample,
+} from "@allurereport/core-api";
 import { ReportFetchError, fetchReportJsonData } from "@allurereport/web-commons";
 import { signal } from "@preact/signals";
 
@@ -79,19 +85,12 @@ const historyForKey = (history: MetricsHistoryPoint[], key: string) =>
 
 export const metricRows = (data: MetricsWidgetData): MetricRow[] => {
   const history = sortedHistory(data.history);
-  const byKey = new Map<string, MetricSample[]>();
+  const { groups, averages, mixedUnits: incompatibleKeys } = averageMetricSamples(data.current);
 
-  data.current.forEach((metric) => {
-    const samples = byKey.get(metric.key);
-    if (samples) samples.push(metric);
-    else byKey.set(metric.key, [metric]);
-  });
-
-  return [...byKey.entries()]
+  return [...groups.entries()]
     .map(([key, samples]) => {
       const metric = samples.at(-1)!;
       const sources = new Set<string>();
-      const units = new Set<string>();
       const directions = new Set<MetricSample["better"]>();
       let missingSource = false;
       let total = 0;
@@ -101,19 +100,28 @@ export const metricRows = (data: MetricsWidgetData): MetricRow[] => {
         const source = metricSource(sample.source);
         if (source) sources.add(source);
         else missingSource = true;
-        units.add(sample.unit || "");
         if (sample.better) directions.add(sample.better);
         total += sample.value;
         min = Math.min(min, sample.value);
         max = Math.max(max, sample.value);
       }
 
-      const mixedUnits = units.size > 1;
+      const mixedUnits = incompatibleKeys.has(key);
       const mixedDirections = directions.size > 1;
-      const value = total / samples.length;
+      const value = averages.get(key) ?? (samples.length === 1 ? metric.value : Number.NaN);
       const trend = mixedUnits ? [] : historyForKey(history, key).map(({ metrics }) => metrics[key]);
       const previousValue = trend.at(-1);
-      if (!mixedUnits) trend.push(value);
+      const delta = previousValue === undefined ? undefined : metricChange(value, previousValue, metric.unit).delta;
+      if (!mixedUnits) {
+        // A sparkline stretches even a rounding error to its full height.
+        if (
+          delta === 0 &&
+          trend.every((point) => point === previousValue || metricChange(value, point, metric.unit).delta === 0)
+        ) {
+          trend.fill(value);
+        }
+        trend.push(value);
+      }
 
       return {
         ...metric,
@@ -129,7 +137,7 @@ export const metricRows = (data: MetricsWidgetData): MetricRow[] => {
         min,
         max,
         previousValue,
-        delta: previousValue === undefined ? undefined : value - previousValue,
+        delta,
         trend,
       };
     })
@@ -164,12 +172,13 @@ export const metricHistoryRows = (data: MetricsWidgetData, key: string): MetricH
     value: point.metrics[key],
   }));
 
+  const unit = data.current.find((sample) => sample.key === key && hasMetricValue(sample))?.unit;
   return rows.map((row, index) => {
     const previousValue = rows[index - 1]?.value;
 
     return {
       ...row,
-      delta: Number.isFinite(previousValue) ? row.value - previousValue : undefined,
+      delta: Number.isFinite(previousValue) ? metricChange(row.value, previousValue, unit).delta : undefined,
     };
   });
 };
