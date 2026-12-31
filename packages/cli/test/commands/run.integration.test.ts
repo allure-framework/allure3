@@ -1013,6 +1013,36 @@ ${environmentsSource}
     });
   }, 240_000);
 
+  it("keeps incomplete inputs from outside a focused rerun", async () => {
+    const dir = join(tempDir, "allure-results");
+    await mkdir(dir);
+    await writeJson(join(tempDir, "allurerc.json"), { qualityGate: { rules: [{ maxFailures: 0 }] } });
+    await writeFile(
+      join(tempDir, "runner.cjs"),
+      `
+const fs = require("node:fs");
+const retry = !!process.env.ALLURE_TESTPLAN_PATH;
+if (!retry) fs.writeFileSync("allure-results/lost-result.json", "{");
+const id = retry ? "second" : "first";
+fs.writeFileSync("allure-results/" + id + "-result.json", JSON.stringify({
+  uuid: id, historyId: "retry", name: "retry", fullName: "retry", status: retry ? "passed" : "failed",
+  start: retry ? 3 : 1, stop: retry ? 4 : 2
+}));
+`,
+    );
+    const result = await runCommandWithExitCode(
+      process.execPath,
+      [cliPath, "run", "--rerun", "1", "--", process.execPath, "runner.cjs"],
+      { cwd: tempDir },
+    );
+    expect(result.exitCode).toBe(1);
+    const gate = JSON.parse(await readFile(join(tempDir, "allure-report", "quality-gate.json"), "utf8"));
+    expect(gate).toMatchObject([
+      { key: "maxFailures", status: "passed" },
+      { key: "incompleteResults", status: "failed", details: { message: expect.stringContaining("lost-result.json") } },
+    ]);
+  }, 60000);
+
   it("restarts the full command after a fast-failing Quality Gate", async () => {
     const fixtureDir = join(tempDir, "quality-gate-rerun");
     const resultsDir = join(fixtureDir, "allure-results");
@@ -1039,6 +1069,9 @@ const testPlan = testPlanPath ? JSON.parse(await readFile(testPlanPath, "utf-8")
 const rerun = process.env.ALLURE_RERUN;
 const isRerun = rerun !== undefined;
 
+if (!isRerun) {
+  await writeFile(join(resultsDir, "partial-result.json"), "{");
+}
 await appendFile(invocationsPath, JSON.stringify({ rerun, testPlanPath, testPlan }) + "\\n", "utf-8");
 await writeFile(
   join(resultsDir, isRerun ? "retry-result.json" : "initial-result.json"),

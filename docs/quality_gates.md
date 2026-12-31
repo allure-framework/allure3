@@ -39,6 +39,29 @@ the validation policy: quality gates are still evaluated when either command wri
 Allure finishes writing the report or dump before returning exit code `1` for a failed quality gate. Passed and failed
 rule results are stored in the artifact, while the terminal prints only failures.
 
+### Incomplete inputs
+
+If Allure cannot read an Allure 2 result (`*-result.json`) or metrics file (`*-metric.json`, `*-perf.json`, or
+`performance.json`), it still generates the report from the available data. The final quality gate adds a failed
+`incompleteResults` check when an evaluated rule relies on that kind of input. For example, `maxFailures` needs test
+results and `metricMax` needs metrics. Custom validators receive both kinds, so either loss fails their gate.
+No rules means no check. This cannot detect files that were never produced or validate every field in a JSON document.
+
+An empty Cucumber JSON report (`[]`) contributes no tests. A test can also link a JSON array such as
+`[{"ok":true}]` as an attachment named `api-result.json`. Neither case adds an `incompleteResults` failure.
+
+After the child process exits, `allure run` retries files once if reading or parsing JSON failed. It does not
+replay a parsed document with the wrong shape or a failed write to the store. A full restart after fast failure
+discards the previous attempt's input errors. A focused rerun retains them even if a different test reuses the path.
+Input errors alone do not trigger fast failure.
+
+Use built-in names such as `use: ["maxFailures"]` when the config and CLI use separate Allure installations.
+Validators imported from another installation are treated as custom validators.
+
+Dumps record unresolved input errors even when the producer runs without a quality gate. A later aggregate gate
+checks these errors when it evaluates the combined data. Restoring without a gate does not rerun checks.
+Older dumps without this information remain readable, but their missing inputs cannot be detected retrospectively.
+
 The `dump` configuration field and the `allure generate --dump` option serve opposite sides of the workflow:
 
 - `dump` in the configuration writes the invocation's state to a new archive.

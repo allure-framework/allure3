@@ -82,6 +82,7 @@ import {
 import { createFlakyDetector, supportsFlakyDetection } from "../utils/flaky.js";
 import { getStatusTransition, hasSignificantStatus } from "../utils/new.js";
 import { testFixtureResultRawToState, testResultRawToState } from "./convert.js";
+import { InputFailures } from "./inputFailures.js";
 import { appendRestoredIndex, prepareStoreDump } from "./restore.js";
 import { RetrySubstore } from "./retrySubstore.js";
 
@@ -190,6 +191,11 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
   #processGlobalErrorsByEnv: Map<string, PluginGlobalError[]> = new Map();
   #globalExitCode: ExitCode | undefined;
   #qualityGateResults: AllureQualityGateResult[] = [];
+  readonly inputFailures = new InputFailures((file) => {
+    const id = this.#readerAttachmentId(file.getOriginalFileName());
+    return this.#attachments.get(id)?.used === true && this.#attachmentContents.get(id) === file;
+  });
+  readonly recordInputFailure = this.inputFailures.record;
   #metrics: MetricSample[] = [];
   #metricsConfig: MetricsConfig = {};
   #historyPoints: HistoryDataPoint[] = [];
@@ -1886,7 +1892,9 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
   }
 
   dumpState(): AllureStoreDump {
+    const inputFailures = this.inputFailures.snapshot();
     const storeDump: AllureStoreDump = {
+      ...(inputFailures.length ? { inputFailures } : {}),
       testResults: mapToObject(this.#testResults),
       attachments: mapToObject(this.#attachments),
       testCases: mapToObject(this.#testCases),
@@ -2153,6 +2161,7 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
       this.#classifyResolution(testResult);
     }
 
+    this.inputFailures.restore(restored.inputFailures);
     restored.qualityGateResults.forEach((result) => {
       this.#qualityGateResults.push(result);
     });

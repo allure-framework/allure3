@@ -105,6 +105,17 @@ export const prepareStoreDump = (
   for (const error of globalErrors) {
     assertDumpObject(error, "global error");
   }
+  const inputFailures = readList(dump.inputFailures, "inputFailures").map((failure) => {
+    assertDumpObject(failure, "input failure");
+    if (
+      (failure.kind !== "result" && failure.kind !== "metric") ||
+      typeof failure.name !== "string" ||
+      /[\\/]/.test(failure.name)
+    ) {
+      throw new TypeError("Invalid restored input failure");
+    }
+    return { kind: failure.kind, name: failure.name };
+  });
   const qualityGateResults = readList(dump.qualityGateResults, "qualityGateResults").map((result) => {
     assertDumpObject(result, "quality gate result");
     return structuredClone(result);
@@ -163,6 +174,7 @@ export const prepareStoreDump = (
     contents,
     globalErrors,
     qualityGateResults,
+    inputFailures,
     globalAttachmentIds: stateDump.globalAttachmentIds ?? globals,
     ingestOrder: readList(dump.testResultIdsIngestOrder ?? [], "testResultIdsIngestOrder"),
     testAttachments:

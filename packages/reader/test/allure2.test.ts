@@ -941,10 +941,14 @@ describe("allure2 reader", () => {
     expect(readerId).eq("allure2");
   });
 
-  it("should ignore invalid json", async () => {
-    const visitor = await readResults(allure2, {
-      "allure2data/invalid.json": generateTestResultName(),
-    });
+  it("leaves a JSON array in a result file for other readers", async () => {
+    const visitor = await readResults(
+      allure2,
+      {
+        "allure2data/invalid.json": generateTestResultName(),
+      },
+      false,
+    );
 
     expect(visitor.visitTestResult).toHaveBeenCalledTimes(0);
   });

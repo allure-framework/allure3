@@ -231,6 +231,10 @@ beforeEach(async () => {
 
   AllureReportMock.prototype.readResult.mockReset().mockResolvedValue(undefined);
   AllureReportMock.prototype.store = {
+    inputFailures: {
+      retryUnreadable: vi.fn().mockResolvedValue(undefined),
+      beginRerun: vi.fn().mockResolvedValue(undefined),
+    },
     allAttachments: vi.fn().mockResolvedValue([]),
     blockingFailedTestResults: vi.fn().mockResolvedValue([]),
     failedTestResults: vi.fn().mockResolvedValue([]),
@@ -681,7 +685,7 @@ describe("run command", () => {
     };
 
     AllureReportMock.prototype.store = {
-      allAttachments: vi.fn().mockResolvedValue([]),
+      ...AllureReportMock.prototype.store,
       blockingFailedTestResults: vi
         .fn()
         .mockResolvedValue([])
@@ -736,7 +740,7 @@ describe("run command", () => {
     };
 
     AllureReportMock.prototype.store = {
-      allAttachments: vi.fn().mockResolvedValue([]),
+      ...AllureReportMock.prototype.store,
       blockingFailedTestResults: vi.fn().mockResolvedValue([failed]),
       failedTestResults: vi.fn().mockResolvedValue([failed]),
       allTestResults: vi.fn().mockResolvedValue([]),
@@ -930,7 +934,7 @@ describe("run command", () => {
     const testPlanPath = resolve("/tmp/run", "0-testplan.json");
 
     AllureReportMock.prototype.store = {
-      allAttachments: vi.fn().mockResolvedValue([]),
+      ...AllureReportMock.prototype.store,
       blockingFailedTestResults: vi.fn().mockResolvedValue([blockingFailure]),
       failedTestResults: vi.fn().mockResolvedValue([blockingFailure]),
       allTestResults: vi.fn().mockResolvedValue([blockingFailure, relatedPassedTest]),
@@ -1043,7 +1047,7 @@ describe("run command", () => {
       }),
     };
     AllureReportMock.prototype.store = {
-      allAttachments: vi.fn().mockResolvedValue([]),
+      ...AllureReportMock.prototype.store,
       blockingFailedTestResults: vi.fn().mockResolvedValue([]),
       failedTestResults: vi.fn().mockResolvedValue([]),
       allTestResults: vi.fn().mockResolvedValue([]),
@@ -1121,7 +1125,7 @@ describe("run command", () => {
       }),
     };
     AllureReportMock.prototype.store = {
-      allAttachments: vi.fn().mockResolvedValue([]),
+      ...AllureReportMock.prototype.store,
       blockingFailedTestResults: vi.fn().mockResolvedValue([]),
       failedTestResults: vi.fn().mockResolvedValue([]),
       allTestResults: vi.fn().mockResolvedValue([]),
@@ -1214,7 +1218,7 @@ describe("run command", () => {
       }),
     };
     AllureReportMock.prototype.store = {
-      allAttachments: vi.fn().mockResolvedValue([]),
+      ...AllureReportMock.prototype.store,
       blockingFailedTestResults: vi.fn().mockResolvedValue([]),
       failedTestResults: vi.fn().mockResolvedValue([]),
       allTestResults: vi.fn().mockResolvedValue([]),
@@ -1296,7 +1300,7 @@ describe("run command", () => {
       }),
     };
     AllureReportMock.prototype.store = {
-      allAttachments: vi.fn().mockResolvedValue([]),
+      ...AllureReportMock.prototype.store,
       blockingFailedTestResults: vi.fn().mockResolvedValue([]),
       failedTestResults: vi.fn().mockResolvedValue([]),
       allTestResults: vi.fn().mockResolvedValue([]),
@@ -1401,7 +1405,7 @@ describe("run command", () => {
     };
 
     AllureReportMock.prototype.store = {
-      allAttachments: vi.fn().mockResolvedValue([]),
+      ...AllureReportMock.prototype.store,
       blockingFailedTestResults: vi.fn().mockResolvedValue([]),
       failedTestResults: vi.fn().mockResolvedValue([mutedFailure]),
       allTestResults: vi.fn().mockResolvedValue([]),
@@ -1428,6 +1432,7 @@ describe("run command", () => {
     const message = 'Plugin "metrics" failed the report generation: Failed to push metrics to http://pg:9091';
 
     AllureReportMock.prototype.store = {
+      ...AllureReportMock.prototype.store,
       blockingFailedTestResults: vi.fn().mockResolvedValue([]),
       failedTestResults: vi.fn().mockResolvedValue([]),
       allTestResults: vi.fn().mockResolvedValue([]),
