@@ -47,6 +47,9 @@ If Allure cannot read an Allure 2 result (`*-result.json`) or metrics file (`*-m
 results and `metricMax` needs metrics. Custom validators receive both kinds, so either loss fails their gate.
 No rules means no check. This cannot detect files that were never produced or validate every field in a JSON document.
 
+An empty Cucumber JSON report (`[]`) contributes no tests. A test can also link a JSON array such as
+`[{"ok":true}]` as an attachment named `api-result.json`. Neither case adds an `incompleteResults` failure.
+
 After the child process exits, `allure run` retries files once if reading or parsing JSON failed. It does not
 replay a parsed document with the wrong shape or a failed write to the store. A full restart after fast failure
 discards the previous attempt's input errors. A focused rerun retains them even if a different test reuses the path.

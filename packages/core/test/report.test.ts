@@ -1384,6 +1384,74 @@ describe("report", () => {
     }
   });
 
+  it("accepts an empty Cucumber shard completed after the first read", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "allure-empty-shard-"));
+    try {
+      const report = new AllureReport(
+        await resolveConfig({ qualityGate: { rules: [{ maxFailures: 0 }] } }, { cwd, plugins: {} }),
+      );
+      const file = join(cwd, "cucumber-result.json");
+      await report.start();
+      await writeFile(file, "[");
+      await report.readFile(file);
+      await writeFile(file, "[]");
+      await report.store.inputFailures.retryUnreadable(report.readResult);
+      const trs = await report.store.allTestResults();
+      const { results } = await report.validate({ trs });
+      await report.done();
+      expect(trs).toEqual([]);
+      expect(results).toMatchObject([{ key: "maxFailures", status: "passed" }]);
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+
+  it.each([true, false])("keeps a linked JSON array as an attachment (file first: %s)", async (fileFirst) => {
+    const report = new AllureReport(
+      await resolveConfig({ qualityGate: { rules: [{ maxFailures: 0 }] } }, { plugins: {} }),
+    );
+    const source = "api-result.json";
+    const content = '[{"ok":true}]';
+    const owner = { name: "owner", status: "passed", attachments: [{ name: "response", source }] };
+    const result = new BufferResultFile(Buffer.from(JSON.stringify(owner)), "owner-result.json");
+    const attachment = new BufferResultFile(Buffer.from(content), source);
+    await report.start();
+    await report.readResult(fileFirst ? attachment : result);
+    await report.readResult(fileFirst ? result : attachment);
+    const trs = await report.store.allTestResults();
+    const { results } = await report.validate({ trs });
+    const [link] = await report.store.attachmentsByTrId(trs[0].id);
+    const file = await report.store.attachmentContentById(link.id);
+    await report.store.inputFailures.beginRerun(false);
+    const rerun = await report.validate({ trs });
+    await report.done();
+    expect(trs).toMatchObject([{ name: "owner" }]);
+    expect(await file?.asUtf8String()).toBe(content);
+    expect(results).toMatchObject([{ key: "maxFailures", status: "passed" }]);
+    expect(rerun.results).toEqual(results);
+  });
+
+  it("reports an invalid result even when a linked JSON array has the same name", async () => {
+    const report = new AllureReport(
+      await resolveConfig({ qualityGate: { rules: [{ maxFailures: 0 }] } }, { plugins: {} }),
+    );
+    const source = "api-result.json";
+    const owner = { name: "owner", status: "passed", attachments: [{ name: "response", source }] };
+    await report.start();
+    await report.readResult(new BufferResultFile(Buffer.from('[{"unexpected":true}]'), source));
+    await report.readResult(new BufferResultFile(Buffer.from('[{"ok":true}]'), source));
+    await report.readResult(new BufferResultFile(Buffer.from(JSON.stringify(owner)), "owner-result.json"));
+    const { results } = await report.validate({ trs: await report.store.allTestResults() });
+    await report.done();
+    expect(results).toContainEqual(
+      expect.objectContaining({
+        key: "incompleteResults",
+        status: "failed",
+        details: expect.objectContaining({ actual: 1 }),
+      }),
+    );
+  });
+
   it("accepts Cucumber JSON recognized after a result file name match", async () => {
     const report = new AllureReport(
       await resolveConfig({ qualityGate: { rules: [{ minTestsCount: 1 }] } }, { plugins: {} }),

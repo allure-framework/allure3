@@ -197,6 +197,10 @@ export const allure2: ResultsReader = {
         } else if (!metric && parsed && isStringAnyRecord(parsed)) {
           visiting = true;
           await processTestResult(visitor, parsed, originalFileName);
+        } else if (!metric && Array.isArray(parsed) && parsed.length === 0) {
+          // An empty Cucumber shard has no features to identify it. Keep the bytes for possible attachment links.
+          visiting = true;
+          await visitor.visitAttachmentFile(data, { readerId });
         } else {
           visitor.recordInputFailure?.(data, kind, parsed === undefined ? "read" : "format");
           return false;

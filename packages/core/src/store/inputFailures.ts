@@ -21,15 +21,23 @@ const revision = async (path: string) => {
 };
 
 export class InputFailures {
-  readonly #local = new Map<string | ResultFile, InputFailure>();
+  readonly #local = new Map<string | ResultFile, { failure: InputFailure; possibleAttachment?: ResultFile }>();
+  readonly #isLinkedAttachment: (file: ResultFile) => boolean;
   readonly #previous: InputFailure[] = [];
   readonly #restored: InputFailure[] = [];
   readonly #retries = new Map<string, PathResultFile>();
   readonly #existing = new Map<string, string>();
 
+  constructor(isLinkedAttachment: (file: ResultFile) => boolean) {
+    this.#isLinkedAttachment = isLinkedAttachment;
+  }
+
   record: NonNullable<ResultsVisitor["recordInputFailure"]> = (file, kind, stage) => {
     const key = fileKey(file);
-    this.#local.set(key, { kind, name: win32.basename(file.getOriginalFileName()) });
+    this.#local.set(key, {
+      failure: { kind, name: win32.basename(file.getOriginalFileName()) },
+      possibleAttachment: kind === "result" && stage === "format" ? file : undefined,
+    });
     if (typeof key === "string") {
       this.#existing.delete(key);
       if (stage === "read") {
@@ -52,14 +60,24 @@ export class InputFailures {
     }
   }
 
+  *#localFailures() {
+    // A test may link a JSON attachment after its contents have already been read.
+    for (const { failure, possibleAttachment } of this.#local.values()) {
+      if (!possibleAttachment || !this.#isLinkedAttachment(possibleAttachment)) {
+        yield failure;
+      }
+    }
+  }
+
   async beginRerun(full: boolean) {
     if (full) {
       this.#previous.length = 0;
-    }
-    for (const [key, failure] of this.#local) {
-      if (!full) {
+    } else {
+      for (const failure of this.#localFailures()) {
         this.#previous.push(failure);
       }
+    }
+    for (const key of this.#local.keys()) {
       // Watchers skip paths present at startup. Only a rewrite belongs to the next attempt.
       if (typeof key === "string") {
         const before = await revision(key);
@@ -89,6 +107,6 @@ export class InputFailures {
   }
 
   snapshot() {
-    return [...this.#restored, ...this.#previous, ...this.#local.values()];
+    return [...this.#restored, ...this.#previous, ...this.#localFailures()];
   }
 }

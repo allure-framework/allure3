@@ -190,7 +190,10 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
   #processGlobalErrorsByEnv: Map<string, PluginGlobalError[]> = new Map();
   #globalExitCode: ExitCode | undefined;
   #qualityGateResults: AllureQualityGateResult[] = [];
-  readonly inputFailures = new InputFailures();
+  readonly inputFailures = new InputFailures((file) => {
+    const id = this.#readerAttachmentId(file.getOriginalFileName());
+    return this.#attachments.get(id)?.used === true && this.#attachmentContents.get(id) === file;
+  });
   readonly recordInputFailure = this.inputFailures.record;
   #metrics: MetricSample[] = [];
   #metricsConfig: MetricsConfig = {};
