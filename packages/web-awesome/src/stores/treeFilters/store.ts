@@ -9,6 +9,7 @@ import {
   setFlakyFilter,
   setQueryFilter,
   setResolutionFilter,
+  setRetriesStatusChangeFilter,
   setRetryFilter,
   setSeverityFilter,
   setStatusFilter,
@@ -28,6 +29,7 @@ import {
   isCategoryFilter,
   isFlakyFilter,
   isResolutionFilter,
+  isRetriesStatusChangeFilter,
   isRetryFilter,
   isSeverityFilter,
   isTagFilter,
@@ -68,6 +70,7 @@ const urlStatusFilter = computed<TestStatus | undefined>(() => {
 
 const urlFlakyFilter = computed(() => getParamValue(PARAMS.FLAKY) === "true");
 const urlRetryFilter = computed(() => getParamValue(PARAMS.RETRY) === "true");
+const urlRetriesStatusChangeFilter = computed(() => getParamValue(PARAMS.RETRIES_STATUS_CHANGE) === "true");
 
 const EMPTY_RESOLUTIONS: ResolutionFilterValue[] = [];
 
@@ -207,6 +210,16 @@ const treeRetryFilter = computed<AwesomeBooleanFieldFilter>(() => {
   };
 });
 
+const treeRetriesStatusChangeFilter = computed<AwesomeBooleanFieldFilter>(() => ({
+  type: "field",
+  logicalOperator: "OR",
+  value: {
+    key: "retriesStatusChange",
+    value: urlRetriesStatusChangeFilter.value,
+    type: "boolean",
+  },
+}));
+
 const treeFlakyFilter = computed<AwesomeBooleanFieldFilter>(() => ({
   type: "field",
   logicalOperator: "OR",
@@ -289,6 +302,7 @@ const treeCategoriesFilter = computed<AwesomeArrayFieldFilter>(() => ({
 
 export const treeQuickFilters = computed<AwesomeFilter[]>(() => [
   treeRetryFilter.value,
+  treeRetriesStatusChangeFilter.value,
   treeFlakyFilter.value,
   treeResolutionFilter.value,
   treeTransitionFilter.value,
@@ -303,6 +317,7 @@ export const hasActiveTreeFilters = computed(() =>
     status: urlStatusFilter.value,
     flaky: urlFlakyFilter.value,
     retry: urlRetryFilter.value,
+    retriesStatusChange: urlRetriesStatusChangeFilter.value,
     resolution: urlResolutionFilter.value,
     transition: urlTransitionFilter.value,
     tags: urlTagsFilter.value,
@@ -317,6 +332,10 @@ export const treeNonQueryFilters = computed(() => {
 
   if (urlRetryFilter.value) {
     markerFilters.push(treeRetryFilter.value);
+  }
+
+  if (urlRetriesStatusChangeFilter.value) {
+    markerFilters.push(treeRetriesStatusChangeFilter.value);
   }
 
   if (urlFlakyFilter.value) {
@@ -391,6 +410,10 @@ export const setTreeFilter = (filter: AwesomeFilter) => {
     setRetryFilter(filter.value.value);
   }
 
+  if (isRetriesStatusChangeFilter(filter)) {
+    setRetriesStatusChangeFilter(filter.value.value);
+  }
+
   if (isFlakyFilter(filter)) {
     setFlakyFilter(filter.value.value);
   }
@@ -426,6 +449,7 @@ export const setTreeFilter = (filter: AwesomeFilter) => {
 
 export const treeStatus = computed<ReportStatus>(() => urlStatusFilter.value ?? "total");
 export const treeRetry = computed(() => urlRetryFilter.value);
+export const treeRetriesStatusChange = computed(() => urlRetriesStatusChangeFilter.value);
 export const treeFlaky = computed(() => urlFlakyFilter.value);
 export const treeTransitions = computed(() => urlTransitionFilter.value);
 
@@ -435,6 +459,10 @@ export const setTreeStatus = (status: ReportStatus) => {
 
 export const setTreeRetry = (retry: boolean) => {
   setRetryFilter(retry);
+};
+
+export const setTreeRetriesStatusChange = (retriesStatusChange: boolean) => {
+  setRetriesStatusChangeFilter(retriesStatusChange);
 };
 
 export const setTreeFlaky = (flaky: boolean) => {

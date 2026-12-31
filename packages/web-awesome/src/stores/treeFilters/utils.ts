@@ -98,6 +98,7 @@ export const hasActiveFilters = (filters: Filters): boolean => {
     filters.status ||
     filters.flaky ||
     filters.retry ||
+    filters.retriesStatusChange ||
     (filters.resolution && filters.resolution.length > 0) ||
     (filters.transition && filters.transition.length > 0) ||
     (filters.tags && filters.tags.length > 0) ||
@@ -123,6 +124,10 @@ export const constructFilterParams = (filters: Filters) => {
 
   if (filters.retry) {
     params.set(PARAMS.RETRY, "true");
+  }
+
+  if (filters.retriesStatusChange) {
+    params.set(PARAMS.RETRIES_STATUS_CHANGE, "true");
   }
 
   if (filters.resolution) {
@@ -164,6 +169,10 @@ export const constructFilterParams = (filters: Filters) => {
 
 export const isRetryFilter = (filter: AwesomeFilter): filter is AwesomeBooleanFieldFilter => {
   return filter.type === "field" && filter.value.type === "boolean" && filter.value.key === "retry";
+};
+
+export const isRetriesStatusChangeFilter = (filter: AwesomeFilter): filter is AwesomeBooleanFieldFilter => {
+  return filter.type === "field" && filter.value.type === "boolean" && filter.value.key === "retriesStatusChange";
 };
 
 export const isFlakyFilter = (filter: AwesomeFilter): filter is AwesomeBooleanFieldFilter => {

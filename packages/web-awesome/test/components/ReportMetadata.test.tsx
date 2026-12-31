@@ -26,19 +26,23 @@ const resolvedLeaf = (
 
 const {
   setTreeFlakyMock,
+  setTreeRetriesStatusChangeMock,
   setTreeRetryMock,
   setTreeStatusMock,
   setTreeTransitionsMock,
   treeFlakyMock,
+  treeRetriesStatusChangeMock,
   treeRetryMock,
   treeStatusMock,
   treeTransitionsMock,
 } = vi.hoisted(() => ({
   setTreeFlakyMock: vi.fn(),
+  setTreeRetriesStatusChangeMock: vi.fn(),
   setTreeRetryMock: vi.fn(),
   setTreeStatusMock: vi.fn(),
   setTreeTransitionsMock: vi.fn(),
   treeFlakyMock: { value: false },
+  treeRetriesStatusChangeMock: { value: false },
   treeRetryMock: { value: false },
   treeStatusMock: { value: "total" },
   treeTransitionsMock: { value: [] as string[] },
@@ -128,10 +132,12 @@ vi.mock("@/stores/tree", () => ({
 
 vi.mock("@/stores/treeFilters/store", () => ({
   setTreeFlaky: setTreeFlakyMock,
+  setTreeRetriesStatusChange: setTreeRetriesStatusChangeMock,
   setTreeRetry: setTreeRetryMock,
   setTreeStatus: setTreeStatusMock,
   setTreeTransitions: setTreeTransitionsMock,
   treeFlaky: treeFlakyMock,
+  treeRetriesStatusChange: treeRetriesStatusChangeMock,
   treeRetry: treeRetryMock,
   treeStatus: treeStatusMock,
   treeTransitions: treeTransitionsMock,
@@ -145,6 +151,7 @@ vi.mock("@/stores/variables", () => ({
 beforeEach(() => {
   vi.clearAllMocks();
   treeFlakyMock.value = false;
+  treeRetriesStatusChangeMock.value = false;
   treeRetryMock.value = false;
   treeStatusMock.value = "total";
   treeTransitionsMock.value = [];
@@ -396,5 +403,40 @@ describe("components > ReportMetadata", () => {
     expect(screen.getByTestId("metadata-item-new")).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByTestId("metadata-item-retries")).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByTestId("metadata-item-flaky")).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("should toggle the changed on retry filter from the summary", () => {
+    const stats = { total: 4, passed: 4, retries: 2, retriesStatusChange: 1 };
+    const { unmount } = render(<MetadataSummary stats={stats} />);
+
+    expect(screen.getByTestId("metadata-item-retriesStatusChange")).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(screen.getByTestId("metadata-item-retriesStatusChange"));
+    expect(setTreeRetriesStatusChangeMock).toHaveBeenLastCalledWith(true);
+    expect(setTreeRetryMock).not.toHaveBeenCalled();
+
+    unmount();
+    treeRetriesStatusChangeMock.value = true;
+    render(<MetadataSummary stats={stats} />);
+
+    expect(screen.getByTestId("metadata-item-retriesStatusChange")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("metadata-item-total")).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(screen.getByTestId("metadata-item-retriesStatusChange"));
+    expect(setTreeRetriesStatusChangeMock).toHaveBeenLastCalledWith(false);
+  });
+
+  it("should clear the changed on retry filter when total is clicked", () => {
+    treeRetriesStatusChangeMock.value = true;
+    render(<MetadataSummary stats={{ total: 4, passed: 4, retries: 2, retriesStatusChange: 1 }} />);
+
+    fireEvent.click(screen.getByTestId("metadata-item-total"));
+
+    expect(setTreeRetriesStatusChangeMock).toHaveBeenCalledWith(false);
+  });
+
+  it("should keep an active changed on retry filter visible when no tests match it", () => {
+    treeRetriesStatusChangeMock.value = true;
+    render(<MetadataSummary stats={{ total: 4, passed: 4 }} />);
+
+    expect(screen.getByTestId("metadata-item-retriesStatusChange")).toHaveTextContent("Changed on retry-");
   });
 });

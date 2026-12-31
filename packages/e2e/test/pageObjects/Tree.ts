@@ -26,6 +26,7 @@ export class TreePage extends CommonPage {
 
   metadataTotalLocator: Locator;
   metadataRetriesLocator: Locator;
+  metadataRetriesStatusChangeLocator: Locator;
   metadataFlakyLocator: Locator;
   metadataPassedLocator: Locator;
   metadataFailedLocator: Locator;
@@ -83,6 +84,7 @@ export class TreePage extends CommonPage {
 
     this.metadataTotalLocator = page.getByTestId("metadata-item-total");
     this.metadataRetriesLocator = page.getByTestId("metadata-item-retries");
+    this.metadataRetriesStatusChangeLocator = page.getByTestId("metadata-item-retriesStatusChange");
     this.metadataFlakyLocator = page.getByTestId("metadata-item-flaky");
     this.metadataPassedLocator = page.getByTestId("metadata-item-passed");
     this.metadataFailedLocator = page.getByTestId("metadata-item-failed");
@@ -329,6 +331,10 @@ export class TreePage extends CommonPage {
 
   async toggleRetryFilter() {
     await this.metadataRetriesLocator.click();
+  }
+
+  async toggleRetriesStatusChangeFilter() {
+    await this.metadataRetriesStatusChangeLocator.click();
   }
 
   async toggleFlakyFilter() {

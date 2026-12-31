@@ -8,6 +8,7 @@ import {
   isCategoryFilter,
   isFlakyFilter,
   isResolutionFilter,
+  isRetriesStatusChangeFilter,
   isRetryFilter,
   isSeverityFilter,
   isTagFilter,
@@ -27,7 +28,7 @@ const Filter = (props: { filter: AwesomeFilter; onChange: (filter: AwesomeFilter
   const { filter, onChange } = props;
   const { value: field, type } = filter;
 
-  if (isRetryFilter(filter) || isFlakyFilter(filter)) {
+  if (isRetryFilter(filter) || isRetriesStatusChangeFilter(filter) || isFlakyFilter(filter)) {
     return null;
   }
 

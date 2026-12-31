@@ -8,10 +8,12 @@ import { MetadataWithIcon } from "@/components/ReportMetadata/MetadataWithIcon";
 import { useI18n } from "@/stores/locale";
 import {
   setTreeFlaky,
+  setTreeRetriesStatusChange,
   setTreeRetry,
   setTreeStatus,
   setTreeTransitions,
   treeFlaky,
+  treeRetriesStatusChange,
   treeRetry,
   treeStatus,
   treeTransitions,
@@ -36,6 +38,7 @@ const applyTotalFilter = () => {
   setTreeStatus("total");
   setTreeFlaky(false);
   setTreeRetry(false);
+  setTreeRetriesStatusChange(false);
   setTreeTransitions([]);
 };
 
@@ -55,6 +58,10 @@ const applyMetadataFilter = (type: keyof Statistic) => {
   if (type === "retries") {
     setTreeRetry(!treeRetry.value);
   }
+
+  if (type === "retriesStatusChange") {
+    setTreeRetriesStatusChange(!treeRetriesStatusChange.value);
+  }
 };
 
 const isMetadataFilterActive = (type: keyof Statistic) => {
@@ -70,10 +77,15 @@ const isMetadataFilterActive = (type: keyof Statistic) => {
     return treeRetry.value;
   }
 
+  if (type === "retriesStatusChange") {
+    return treeRetriesStatusChange.value;
+  }
+
   return false;
 };
 
-const hasActiveMetadataFilter = () => treeFlaky.value || treeRetry.value || treeTransitions.value.includes("new");
+const hasActiveMetadataFilter = () =>
+  treeFlaky.value || treeRetry.value || treeRetriesStatusChange.value || treeTransitions.value.includes("new");
 
 export const MetadataSummary: FunctionalComponent<MetadataSummaryProps> = ({ stats, statusCounts }) => {
   const { t } = useI18n("statuses");
@@ -87,12 +99,12 @@ export const MetadataSummary: FunctionalComponent<MetadataSummaryProps> = ({ sta
 
   const metaDataTests = metadataTestsTypes
     .map((type) => {
-      if (type === "retriesStatusChange" && !stats[type]) {
+      // An active filter stays visible without matching tests, so that it can still be switched off
+      if (type === "retriesStatusChange" && !stats[type] && !treeRetriesStatusChange.value) {
         return null;
       }
 
       const props = { title: testSummary(type), count: stats[type] || emptyMetadataCount, type: type };
-      const isFilterableMetadataType = type !== "retriesStatusChange";
 
       return (
         <div key={type}>
@@ -100,8 +112,8 @@ export const MetadataSummary: FunctionalComponent<MetadataSummaryProps> = ({ sta
             data-testid={`metadata-item-${type}`}
             props={props}
             renderComponent={MetadataWithIcon}
-            onClick={isFilterableMetadataType ? () => applyMetadataFilter(type) : undefined}
-            active={isFilterableMetadataType && isMetadataFilterActive(type)}
+            onClick={() => applyMetadataFilter(type)}
+            active={isMetadataFilterActive(type)}
           />
         </div>
       );

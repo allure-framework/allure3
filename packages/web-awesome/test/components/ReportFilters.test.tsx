@@ -19,6 +19,7 @@ vi.mock("@/stores/treeFilters/utils", () => ({
   isCategoryFilter: () => false,
   isFlakyFilter: (filter: { id?: string }) => filter.id === "flaky",
   isResolutionFilter: () => false,
+  isRetriesStatusChangeFilter: (filter: { id?: string }) => filter.id === "retriesStatusChange",
   isRetryFilter: (filter: { id?: string }) => filter.id === "retry",
   isSeverityFilter: () => false,
   isTagFilter: () => false,
@@ -97,12 +98,18 @@ describe("components > ReportFilters", () => {
     expect(clearTreeFiltersMock).toHaveBeenCalledOnce();
   });
 
-  it("should hide retry and flaky quick filters", () => {
-    treeQuickFiltersMock.value = [{ id: "retry" }, { id: "flaky" }, { id: "transition" }];
+  it("should hide the quick filters offered by the report summary", () => {
+    treeQuickFiltersMock.value = [
+      { id: "retry" },
+      { id: "retriesStatusChange" },
+      { id: "flaky" },
+      { id: "transition" },
+    ];
 
     render(<ReportFilters />);
 
     expect(screen.queryByTestId("retry-filter")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("retriesStatusChange-filter")).not.toBeInTheDocument();
     expect(screen.queryByTestId("flaky-filter")).not.toBeInTheDocument();
     expect(screen.getByTestId("transition-filter")).toBeInTheDocument();
   });

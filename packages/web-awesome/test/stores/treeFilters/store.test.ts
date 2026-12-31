@@ -171,6 +171,7 @@ const leaf = (params: {
   status?: TestStatus;
   flaky?: boolean;
   retry?: boolean;
+  retriesStatusChange?: boolean;
   resolution?: ResolutionCategory;
   resolutionStatus?: ResolutionFilterValue;
   resolutionState?: ReportTreeLeaf["resolutionState"];
@@ -261,6 +262,22 @@ describe("stores > treeFilters > store", () => {
     expect(matchesActiveFilters(leaf({ resolution: "issue", resolutionStatus: "issue" }))).toBe(true);
     expect(matchesActiveFilters(leaf({ retry: true, resolutionStatus: "none" }))).toBe(true);
     expect(matchesActiveFilters(leaf({ retry: false, resolutionStatus: "none" }))).toBe(false);
+  });
+
+  it("should only match tests whose status changed on retry when that filter is active", () => {
+    setParams({ key: "retriesStatusChange", value: "true" });
+
+    expect(matchesActiveFilters(leaf({ retry: true, retriesStatusChange: true }))).toBe(true);
+    expect(matchesActiveFilters(leaf({ retry: true, retriesStatusChange: false }))).toBe(false);
+    expect(matchesActiveFilters(leaf({ retry: false }))).toBe(false);
+  });
+
+  it("should combine changed on retry and flaky filters as OR", () => {
+    setParams({ key: "retriesStatusChange", value: "true" }, { key: "flaky", value: "true" });
+
+    expect(matchesActiveFilters(leaf({ retriesStatusChange: true }))).toBe(true);
+    expect(matchesActiveFilters(leaf({ flaky: true }))).toBe(true);
+    expect(matchesActiveFilters(leaf({ retry: true }))).toBe(false);
   });
 
   it("should combine resolution category with flaky filters as OR", () => {

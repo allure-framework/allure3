@@ -9,6 +9,7 @@ export type Filters = {
   status?: TestStatus;
   flaky?: boolean;
   retry?: boolean;
+  retriesStatusChange?: boolean;
   resolution?: ResolutionFilterValue[];
   transition?: TestStatusTransition[];
   tags?: string[];
