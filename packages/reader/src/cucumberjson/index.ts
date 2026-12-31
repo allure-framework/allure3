@@ -69,6 +69,7 @@ type PreProcessedFeature = {
 };
 
 type PreProcessedScenario = {
+  exampleKey: string | undefined;
   id: string | undefined;
   name: string | undefined;
   description: string | undefined;
@@ -342,9 +343,32 @@ const parseTags = (tags: unknown) => {
     .filter(isString);
 };
 
+const getExampleKey = ({ keyword, line, steps, id }: CucumberFeatureElement) => {
+  const outline = keyword === "Scenario Outline" || keyword === "Scenario Template";
+  if (!Number.isSafeInteger(line) || line <= 0) {
+    // Some formatters encode the examples table and row in the id, e.g. orders;payment;cash;2.
+    return outline && isString(id) && /;\d+$/.test(id) ? id : undefined;
+  }
+
+  // Cucumber.js can give every example the same name and id, even when rerunning just one row.
+  if (outline) {
+    return String(line);
+  }
+
+  if (keyword === "Scenario" || keyword === "Example") {
+    // Cucumber.js also allows Examples under Scenario. The row follows the last Gherkin step,
+    // whereas an ordinary scenario starts before its own steps, even with a Background.
+    const lastStep = steps?.findLast((step) => step.line !== undefined);
+    if (lastStep?.line !== undefined && lastStep.line > 0 && lastStep.line < line && isArray(lastStep.arguments)) {
+      return String(line);
+    }
+  }
+};
+
 const preProcessScenario = (scenario: CucumberFeatureElement): PreProcessedScenario => {
   return {
     id: ensureString(scenario.id),
+    exampleKey: getExampleKey(scenario),
     name: ensureString(scenario.name),
     description: readMultilineText(scenario.description),
     tags: parseTags(scenario.tags),
@@ -354,24 +378,21 @@ const preProcessScenario = (scenario: CucumberFeatureElement): PreProcessedScena
 
 const calculateFullName = (
   { uri: featureUri, name: featureName, id: featureId }: PreProcessedFeature,
-  { name: scenarioName, id: scenarioId }: PreProcessedScenario,
+  { name: scenarioName, id: scenarioId, exampleKey }: PreProcessedScenario,
 ) => {
-  if (!scenarioName && !scenarioId) {
+  const featurePart = featureUri || featureName || featureId;
+  // Prefer the name over a lossy slug unless the id is our only source of feature information.
+  const scenarioPart = featurePart ? scenarioName || scenarioId : scenarioId || scenarioName;
+  if (featurePart && exampleKey) {
+    return `${featurePart}:${exampleKey}#${scenarioPart ?? ""}`;
+  }
+  if (!scenarioPart) {
     return randomUUID();
   }
-
-  // featureUri may contain the feature file's path, hence, is more precise.
-  // featureName is the second best choice because it most probably won't have collisions.
-  const featurePart = featureUri || featureName || featureId;
-  if (featurePart) {
-    // scenarioId might have collisions: differenc names are translated into the same id.
-    // That's why we're prioritizing scenarioName if the feature part is proven to exist.
-    const scenarioPart = scenarioName || scenarioId;
-    return `${featurePart}#${scenarioPart!}`;
+  if (!featurePart) {
+    return exampleKey ? `${scenarioPart}:${exampleKey}` : scenarioPart;
   }
-
-  // If no feature part found, we're prioritizing scenarioId because there can be the feature id in it.
-  return scenarioId || scenarioName;
+  return `${featurePart}#${scenarioPart}`;
 };
 
 const calculateTestDuration = (cucumberAllureStepData: readonly PostProcessedStep[]) =>
