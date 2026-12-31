@@ -1,6 +1,11 @@
 import type { CategoryDefinition } from "@allurereport/core-api";
 import type { AllureStore } from "@allurereport/plugin-api";
-import type { TestOpsClient, TestOpsUploadTestResult, UploadCategory } from "@allurereport/service/testops";
+import type {
+  LaunchCategoryBulkItem,
+  TestOpsUploader,
+  TestOpsUploadTestResult,
+  UploadCategory,
+} from "@allurereport/service/testops";
 
 import { toUploadCategory } from "./categories.js";
 import { unwrapStepsAttachments } from "./resolvers.js";
@@ -64,7 +69,7 @@ const assignCreatedCategoryIds = (trs: TestOpsUploadTestResult[], idByExternalId
 };
 
 export const syncLaunchCategories = async (
-  client: TestOpsClient,
+  uploader: Pick<TestOpsUploader, "createLaunchCategories">,
   trs: TestOpsUploadTestResult[],
   contextCategories: CategoryDefinition[],
 ): Promise<Error | undefined> => {
@@ -74,7 +79,7 @@ export const syncLaunchCategories = async (
     return undefined;
   }
 
-  const bulkItems: { externalId: string; name: string; hide?: boolean; expand?: boolean }[] = [];
+  const bulkItems: LaunchCategoryBulkItem[] = [];
   const seenExternalIds = new Set<string>();
 
   for (const tr of trs) {
@@ -116,14 +121,8 @@ export const syncLaunchCategories = async (
 
   const orderedBulkItems = ranked.map((rankedItem) => rankedItem.item);
 
-  const launchId = client.launchId;
-
-  if (launchId === undefined) {
-    return new Error("Launch isn't created, skipping launch categories");
-  }
-
   try {
-    const created = await client.createLaunchCategoriesBulk(launchId, orderedBulkItems);
+    const created = await uploader.createLaunchCategories(orderedBulkItems);
     const categoryIdByExternalId = new Map(created.map((result) => [result.externalId, result.id]));
 
     assignCreatedCategoryIds(trs, categoryIdByExternalId);
