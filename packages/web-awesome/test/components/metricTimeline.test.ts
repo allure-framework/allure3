@@ -74,6 +74,14 @@ describe("metric timeline", () => {
     expect(metricTimeline(input, "a-point").duration).toBe(0);
   });
 
+  it("skips measurements with no summary row when choosing the active timeline", () => {
+    const valid = sample("child", 0, 14);
+    const model = metricTimeline(data([sample("", 0, 70), { ...sample("other", 0, 50), value: NaN }, valid]));
+
+    expect(model.roots).toEqual(["run"]);
+    expect(model.rows[0].intervals.map((interval) => interval.sample)).toEqual([valid]);
+  });
+
   it("rejects invalid intervals without hiding valid zero or negative metric values", () => {
     const input = data([
       sample("run", NaN, 1),

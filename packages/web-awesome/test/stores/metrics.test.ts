@@ -114,6 +114,57 @@ describe("metrics store helpers", () => {
     metricsStore.value = { loading: true, error: undefined, data: undefined };
   });
 
+  it("keeps the trend flat after a legacy average becomes an older history point", () => {
+    const legacy = Array.from({ length: 50 }, () => 0.1).reduce((sum, value) => sum + value, 0) / 50;
+    const history = [
+      { uuid: "a", name: "A", timestamp: 1, metrics: { time: legacy } },
+      { uuid: "b", name: "B", timestamp: 2, metrics: { time: 0.1 } },
+    ];
+    const current = [{ id: "c", key: "time", value: 0.1, unit: "s", start: 0, stop: 100 }];
+    const [row] = metricRows({ current, history });
+    expect(row.delta).toBe(0);
+    expect(row.trend).toHaveLength(3);
+    expect(new Set(row.trend).size).toBe(1);
+    expect(metricHistoryRows({ current, history }, "time")).toMatchObject([
+      { value: legacy },
+      { value: 0.1, delta: 0 },
+    ]);
+
+    const [slower] = metricRows({ current: [{ ...current[0], value: 0.100000000000001 }], history });
+    expect(slower.delta).toBeGreaterThan(0);
+    expect(slower.trend[2]).toBeGreaterThan(slower.trend[1]);
+  });
+
+  it("keeps a zero delta when the converted times average exactly to the previous value", () => {
+    const history = [{ uuid: "previous", name: "Previous", timestamp: 1, metrics: { time: 0.2 } }];
+    const current = [0.1, 0.2, 0.3].map((value, index) => ({
+      id: String(index),
+      key: "time",
+      value,
+      unit: "s",
+      start: 0,
+      stop: 100,
+    }));
+
+    for (const samples of [current, [...current].reverse()]) {
+      const [row] = metricRows({ current: samples, history });
+      expect(row).toMatchObject({ value: 0.2, delta: 0, trend: [0.2, 0.2] });
+    }
+  });
+
+  it("does not compare an incompatible measurement with unlabelled history", () => {
+    const current = [
+      { id: "one", key: "time", value: 14, unit: "bytes", unitMismatch: true as const, start: 0, stop: 1 },
+    ];
+    const history = [{ uuid: "old", name: "Previous", timestamp: 1, metrics: { time: 10 } }];
+
+    const [row] = metricRows({ current, history });
+    expect(row.mixedUnits).toBe(true);
+    expect(row.delta).toBeUndefined();
+    expect(row.trend).toEqual([]);
+    expect(history[0].metrics.time).toBe(10);
+  });
+
   it("should compute metric rows with nearest available previous value", () => {
     expect(metricRows(data)).toEqual(
       expect.arrayContaining([

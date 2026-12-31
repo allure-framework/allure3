@@ -70,7 +70,7 @@ export type MetricsPluginOptions = {
   influxdb?: boolean | InfluxDbOptions;
   /**
    * Export values recorded with the Allure metrics API alongside test counts and durations.
-   * Samples with the same key are averaged and exported as `launch_metric_<key>`. Default: false.
+   * Exports the average as `launch_metric_<key>`. Keys with mixed units are omitted. Default: false.
    */
   exportRunMetrics?: boolean;
   /** @deprecated Use exportRunMetrics. */
