@@ -356,10 +356,10 @@ const getExampleKey = ({ keyword, line, steps, id }: CucumberFeatureElement) => 
   }
 
   if (keyword === "Scenario" || keyword === "Example") {
-    // Cucumber.js also allows Examples under Scenario. The row follows the last Gherkin step,
-    // whereas an ordinary scenario starts before its own steps, even with a Background.
+    // An Examples row follows the last Gherkin step. An ordinary scenario starts before
+    // its own steps, even when the formatter includes Background steps.
     const lastStep = steps?.findLast((step) => step.line !== undefined);
-    if (lastStep?.line !== undefined && lastStep.line > 0 && lastStep.line < line && isArray(lastStep.arguments)) {
+    if (lastStep?.line !== undefined && lastStep.line > 0 && lastStep.line < line) {
       return String(line);
     }
   }

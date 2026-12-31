@@ -49,6 +49,21 @@ describe("cucumberjson reader", () => {
       expect(await readNames([second, first])).toEqual([names[1], names[0]]);
     });
 
+    it("keeps Cucumber-JVM Scenario examples distinct without step arguments", async () => {
+      const row = (line: number) => ({
+        keyword: "Scenario",
+        type: "scenario",
+        name: "payment",
+        id: `orders;payment;;${line - 6}`,
+        line,
+        steps: [{ line: 5, name: "pay" }],
+      });
+      const names = await readNames([row(8), row(9), row(10)]);
+
+      expect(new Set(names).size).toBe(3);
+      expect(await readNames([row(9)])).toEqual([names[1]]);
+    });
+
     it("does not mistake a background step for an example", async () => {
       const steps = [
         { line: 3, arguments: [] },
@@ -73,7 +88,7 @@ describe("cucumberjson reader", () => {
 
     it.each([
       { keyword: "Scenario", line: 6 },
-      { keyword: "Scenario", line: 6, steps: [{ line: 3 }] },
+      { keyword: "Scenario", line: 6, steps: [{ line: 7 }] },
       { keyword: "Scenario Outline" },
       { keyword: "Scenario Outline", line: 0 },
     ])("preserves the original full name without a reliable example key: %j", async (input) => {
