@@ -143,6 +143,34 @@ describe("generated report summary", () => {
     },
   );
 
+  it("refreshes the root page when the test plan appears and when its directory remains", async () => {
+    const { tempDir, resultsDir, config } = await setup();
+    const { output, historyPath, historyBaseUrl } = config;
+    const ids = new Set<string>();
+    for (const status of ["passed", "failed", "passed"] as const) {
+      await writeAllureResult(resultsDir, { uuid: "one", testCaseId: "one", status, start: 100, duration: 10 });
+      const current = await resolveConfig({
+        output,
+        historyPath,
+        historyBaseUrl,
+        plugins: { "awesome": {}, "@allurereport/plugin-testplan": {} },
+      });
+      const result = await generate({ cwd: tempDir, config: current, resultsDir: [resultsDir], collectSummary: true });
+      expect(result?.exitCode).toBe(0);
+      expect(result?.servePath).toBe(output);
+      expect(result?.summary?.reports).toMatchObject([{ reportPath: "", status }]);
+      const summary = JSON.parse(await readFile(join(output, "summary.json"), "utf8"));
+      expect(summary.status).toBe(status);
+      expect(await readFile(join(output, "index.html"), "utf8")).toContain(summary.meta.reportId);
+      ids.add(summary.meta.reportId);
+      if (status === "failed") {
+        const plan = JSON.parse(await readFile(join(output, "plugin-testplan", "testplan.json"), "utf8"));
+        expect(plan.tests).toEqual([{ selector: "native.one" }]);
+      }
+    }
+    expect(ids.size).toBe(3);
+  });
+
   it("opens the current nested report when the previous root cannot be replaced", async () => {
     const { tempDir, resultsDir, config } = await setup();
     const generateAndOpen = async (status: "passed" | "failed") => {

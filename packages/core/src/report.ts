@@ -1358,7 +1358,7 @@ export class AllureReport {
     }
   };
 
-  #planRootReport = async (entries: Dirent[]) => {
+  #planRootReport = async (entries: Dirent[], pages: PluginReportFile[]) => {
     if (this.#summaryPath) {
       return;
     }
@@ -1368,13 +1368,18 @@ export class AllureReport {
       this.#plugins.some(({ id, enabled }) => enabled && id === entry.name),
     );
 
-    if (pluginDirs.length !== 1) {
+    const rootIndex = entries.find((entry) => entry.name === "index.html");
+    // A test plan may first appear alongside an existing report when a test fails.
+    const candidates =
+      rootIndex && pluginDirs.length > 1 && pages.length === 1
+        ? pluginDirs.filter(({ name }) => name === pages[0].pluginId)
+        : pluginDirs;
+    if (candidates.length !== 1) {
       return;
     }
 
-    const pluginId = pluginDirs[0].name;
+    const pluginId = candidates[0].name;
     const source = join(this.#output, pluginId);
-    const rootIndex = entries.find((entry) => entry.name === "index.html");
     const files = this.#fingerprints.get(pluginId);
     const hasReportId = this.#summariesByPluginId.get(pluginId)?.meta?.reportId === this.reportUuid;
 
@@ -1584,11 +1589,11 @@ export class AllureReport {
         entries = await readdir(this.#output, { withFileTypes: true });
       } catch {}
 
-      const root = await this.#planRootReport(entries);
       const reports = await this.#getPluginReports();
       const pages = reports.filter(
         ({ files, pluginId }) => files["index.html"] && !this.#failedGenerationPlugins.has(pluginId),
       );
+      const root = await this.#planRootReport(entries, pages);
       let singlePage: string | undefined;
       if (!this.#summaryPath && pages.length === 1) {
         const { pluginId } = pages[0];
