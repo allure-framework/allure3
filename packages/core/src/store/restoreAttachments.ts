@@ -77,6 +77,7 @@ const isolateFixtures = (dump: AllureStoreDump, existing: ReadonlyMap<string, Te
 export type AttachmentRestoreState = {
   attachments: ReadonlyMap<string, AttachmentLink>;
   restoredIds: ReadonlySet<string>;
+  globalIds: readonly string[];
   testAttachments: AttachmentIndex;
   fixtureAttachments: AttachmentIndex;
   fixtures: ReadonlyMap<string, TestFixtureResult>;
@@ -85,22 +86,43 @@ export type AttachmentRestoreState = {
 export const isolateDumpAttachments = (
   input: AllureStoreDump,
   files: Record<string, ResultFile>,
-  { attachments: existing, restoredIds, testAttachments, fixtureAttachments, fixtures }: AttachmentRestoreState,
+  {
+    attachments: existing,
+    restoredIds,
+    globalIds,
+    testAttachments,
+    fixtureAttachments,
+    fixtures,
+  }: AttachmentRestoreState,
 ) => {
   const dump = isolateFixtures(input, fixtures);
-  // Only a local unused file can still be waiting for its link. Dumps omit unused bodies.
+  // A local file can still be waiting for its link. Older dumps can also list unused files as globals.
   const isReserved = (id: string) => {
     const link = existing.get(id);
-    return !!link && (link.used || !restoredIds.has(id));
+    return !!link && (link.used || !restoredIds.has(id) || globalIds.includes(id));
   };
 
   // Older writers could give several owners one ZIP entry. Assign a separate store ID
   // to each owner on first read, before an update can overwrite another owner's file.
   const sourceByTarget = new Map<string, string>();
   const rewritten = new Set<string>();
-  for (const id of dump.globalAttachmentIds ?? []) {
-    sourceByTarget.set(id, id);
-  }
+  const availableId = (id: string, owner: string, attempt = 0) => {
+    let next: string;
+    do {
+      next = md5(JSON.stringify([id, owner, attempt++]));
+    } while (Object.hasOwn(dump.attachments, next) || existing.has(next) || sourceByTarget.has(next));
+    return next;
+  };
+
+  // Globals are appended across dumps and have no test or fixture owner to update.
+  const globalAttachmentIds = dump.globalAttachmentIds?.map((id) => {
+    const next = isReserved(id) && Object.hasOwn(dump.attachments, id) ? availableId(id, "global", existing.size) : id;
+    sourceByTarget.set(next, id);
+    if (next !== id) {
+      rewritten.add(id);
+    }
+    return next;
+  });
   for (const [id, link] of Object.entries(dump.attachments)) {
     if (link.used === false && isReserved(id)) {
       rewritten.add(id);
@@ -132,10 +154,7 @@ export const isolateDumpAttachments = (
         const known = link.originalFileName ? sources?.get(link.originalFileName) : undefined;
         let next = known ?? id;
         if (sourceByTarget.has(next) || (isReserved(next) && !owned?.has(next))) {
-          let attempt = 0;
-          do {
-            next = md5(JSON.stringify([id, owner, attempt++]));
-          } while (Object.hasOwn(dump.attachments, next) || existing.has(next) || sourceByTarget.has(next));
+          next = availableId(id, owner);
         }
         sourceByTarget.set(next, id);
         updates ||= owned?.has(next) === true;
@@ -169,6 +188,7 @@ export const isolateDumpAttachments = (
   const fixtureResults = remapOwners(dump.fixtures, dump.indexAttachmentByFixture, fixtureAttachments);
   const indexed = {
     ...dump,
+    globalAttachmentIds,
     indexAttachmentByTestResult: results.links,
     indexAttachmentByFixture: fixtureResults.links,
     testResults: results.owners,
@@ -190,7 +210,7 @@ export const isolateDumpAttachments = (
       continue;
     }
     const link = dump.attachments[id];
-    if (link.used === false) {
+    if (link.used === false && !globalAttachmentIds?.includes(target)) {
       // An old dump may retain an index after unused metadata replaced the actual file.
       attachments[target] = {
         id: target,
