@@ -368,7 +368,7 @@ export const metricMaxDeltaPercentRule: QualityGateRule<MetricRuleConfig> = {
   },
 };
 
-export const qualityGateDefaultRules = [
+const testRules = [
   maxFailuresRule,
   minTestsCountRule,
   newTestsRule,
@@ -376,8 +376,19 @@ export const qualityGateDefaultRules = [
   maxDurationRule,
   allTestsContainEnvRule,
   environmentsTestedRule,
-  metricMaxRule,
-  metricMinRule,
-  metricMaxDeltaRule,
-  metricMaxDeltaPercentRule,
 ];
+
+const metricRules = [metricMaxRule, metricMinRule, metricMaxDeltaRule, metricMaxDeltaPercentRule];
+
+export const qualityGateDefaultRules = [...testRules, ...metricRules];
+
+export const ruleInput = (validate: QualityGateRule["validate"]) => {
+  if (testRules.some((rule) => rule.validate === validate)) {
+    return "result";
+  }
+  if (metricRules.some((rule) => rule.validate === validate)) {
+    return "metric";
+  }
+  // Custom validators receive both datasets, even when they override a built-in name.
+  return "both";
+};

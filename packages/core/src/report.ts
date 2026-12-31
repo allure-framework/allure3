@@ -684,6 +684,10 @@ export class AllureReport {
         const processed = await reader.read(this.#store, data);
 
         if (processed) {
+          // The attachment fallback accepts arbitrary bytes, including truncated JSON.
+          if (reader.readerId() !== attachments.readerId()) {
+            this.#store.inputFailures.accept(data);
+          }
           return;
         }
       } catch (error) {
@@ -714,6 +718,7 @@ export class AllureReport {
       trs: trs.filter(Boolean),
       state,
       metrics: await this.#store.allMetrics(),
+      inputFailures: state ? undefined : this.#store.inputFailures.snapshot(),
       previousHistory: (await this.#store.allHistoryDataPoints()).filter(({ uuid }) => uuid !== this.reportUuid),
       environment: qualityGateEnvironment,
     });
@@ -984,7 +989,12 @@ export class AllureReport {
         );
       }
 
-      for (const [entryName, value] of dumpJsonEntries(this.#store.dumpState())) {
+      const dump = this.#store.dumpState();
+      const entries = dumpJsonEntries(dump);
+      if (dump.inputFailures?.length) {
+        entries.push([AllureStoreDumpFiles.InputFailures, dump.inputFailures]);
+      }
+      for (const [entryName, value] of entries) {
         const err = await addEntry(Buffer.from(JSON.stringify(value)), entryName);
         if (err) {
           throw new Error(`Failed to write dump entry "${entryName}": ${errMessage(err)}`);
@@ -1123,6 +1133,7 @@ export class AllureReport {
               const qualityGateResultsEntry = await requiredEntryData(AllureStoreDumpFiles.QualityGateResults);
               const testResultIngestOrderEntry = await optionalEntryData(AllureStoreDumpFiles.TestResultIngestOrder);
               const metricsEntry = await optionalEntryData(AllureStoreDumpFiles.Metrics);
+              const failuresEntry = await optionalEntryData(AllureStoreDumpFiles.InputFailures);
               const attachmentsLinks = JSON.parse(attachmentsEntry.toString("utf8")) as AllureStoreDump["attachments"];
 
               const dumpState: AllureStoreDump = {
@@ -1154,6 +1165,7 @@ export class AllureReport {
                   ? JSON.parse(testResultIngestOrderEntry.toString("utf8"))
                   : [],
                 metrics: metricsEntry ? JSON.parse(metricsEntry.toString("utf8")) : [],
+                inputFailures: failuresEntry ? JSON.parse(failuresEntry.toString("utf8")) : [],
               };
               const dumpTempDir = await this.#createDumpDirectory(basename(dump, ".zip"));
               const resultsAttachments: Record<string, ResultFile> = {};
