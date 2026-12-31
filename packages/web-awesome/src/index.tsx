@@ -155,13 +155,14 @@ const App = () => {
       // Choose the initial route before mounting any report view.
       resolveReportLanding();
       setPrefetched(true);
+      // Keep the HTML loader until the content is mounted: large reports take a while to fetch and
+      // render, and the page would stay blank meanwhile. The content renders before the next frame,
+      // and a frame callback runs even if a component throws, so the loader can't cover the report.
+      requestAnimationFrame(removeInitialLoader);
     }
   };
 
   useEffect(() => {
-    // Hand control over to the app-level Loader immediately: if prefetchData never
-    // settles (hangs rather than rejects), the fixed HTML loader must not stay on top forever.
-    removeInitialLoader();
     initialLoad = prefetchData();
   }, []);
 
