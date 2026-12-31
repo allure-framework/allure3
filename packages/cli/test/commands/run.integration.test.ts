@@ -1,5 +1,5 @@
-import { type ExecFileOptionsWithStringEncoding, execFile, spawn } from "node:child_process";
-import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { type ExecFileException, type ExecFileOptionsWithStringEncoding, execFile, spawn } from "node:child_process";
+import { copyFile, cp, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import process from "node:process";
@@ -7,6 +7,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
 import { formatProcessLogAttachmentName } from "@allurereport/plugin-agent";
+import type { PluginSummary } from "@allurereport/plugin-api";
+import AdmZip from "adm-zip";
 import { attachment, epic, feature, label, step, story } from "allure-js-commons";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vite-plus/test";
 
@@ -18,7 +20,7 @@ const repoRoot = resolve(commandsDir, "../../../..");
 const yarnRcPath = join(repoRoot, ".yarnrc.yml");
 const requiredPackageEntryPoints = {
   "@allurereport/plugin-log": join(repoRoot, "packages", "plugin-log", "dist", "index.js"),
-  "allure": join(repoRoot, "packages", "cli", "dist", "index.js"),
+  "allure": join(repoRoot, "packages", "cli", "dist", "cli.js"),
 };
 const cliPath = join(repoRoot, "packages", "cli", "cli.js");
 const simpleResultFixture = join(repoRoot, "packages", "reader", "test", "resources", "allure2data", "simple.json");
@@ -26,15 +28,17 @@ const maxBuffer = 10 * 1024 * 1024;
 
 type RunCommandOptions = ExecFileOptionsWithStringEncoding;
 
+const childEnvironment = (overrides?: NodeJS.ProcessEnv): NodeJS.ProcessEnv => ({
+  ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.toUpperCase().startsWith("ALLURE_"))),
+  ...overrides,
+});
+
 const runCommand = async (command: string, args: string[], options: RunCommandOptions = {}) => {
   const { env: customEnv, ...restOptions } = options;
-  const env = { ...process.env, ...customEnv };
-
-  delete env.ALLURE_CLI_ACTIVE_COMMAND;
 
   return await execFileAsync(command, args, {
     cwd: repoRoot,
-    env,
+    env: childEnvironment(customEnv),
     maxBuffer,
     ...restOptions,
     encoding: "utf8",
@@ -50,17 +54,12 @@ const runCommandWithExitCode = async (command: string, args: string[], options: 
       exitCode: 0,
     };
   } catch (error) {
-    const commandError = error as Error & {
-      code?: number;
-      stdout?: string;
-      stderr?: string;
-    };
+    const { code, killed, signal, stdout, stderr } = error as ExecFileException;
+    if (killed || signal || typeof code !== "number") {
+      throw error;
+    }
 
-    return {
-      stdout: commandError.stdout ?? "",
-      stderr: commandError.stderr ?? "",
-      exitCode: commandError.code ?? 1,
-    };
+    return { stdout: stdout?.toString() ?? "", stderr: stderr?.toString() ?? "", exitCode: code };
   }
 };
 
@@ -71,6 +70,17 @@ const pathExists = async (filePath: string) => {
   } catch {
     return false;
   }
+};
+
+const readOverview = async (output: string): Promise<PluginSummary[]> => {
+  const html = await readFile(join(output, "index.html"), "utf8");
+  const summaries = html.match(/window\.reportSummaries\s*=\s*(\[.*\])/);
+
+  if (!summaries) {
+    throw new Error("Missing report summaries in the overview");
+  }
+
+  return JSON.parse(summaries[1]);
 };
 
 const attachCommandOutput = async (name: string, output: { stdout: string; stderr: string }) => {
@@ -180,6 +190,79 @@ describe("run command integration", () => {
   afterAll(async () => {
     await rm(tempDir, { recursive: true, force: true });
   });
+
+  it.each(["run", "watch"])(
+    "refuses to clear the working directory before %s starts",
+    async (command) => {
+      const cwd = await mkdtemp(join(tempDir, "unsafe-output-"));
+      const marker = join(cwd, "keep.txt");
+      await writeFile(marker, "keep");
+      const args = command === "run" ? ["--", process.execPath, "-e", "require('fs').writeFileSync('ran', 'yes')"] : [];
+      const result = await runCommandWithExitCode(process.execPath, [cliPath, command, "--output", ".", ...args], {
+        cwd,
+        timeout: 15000,
+      });
+
+      await attachCommandOutput(command, result);
+      expect(result.exitCode).toBe(1);
+      expect(result.stdout + result.stderr).toContain("working directory");
+      expect(await readFile(marker, "utf8")).toBe("keep");
+      expect(await pathExists(join(cwd, "ran"))).toBe(false);
+      expect(result.stdout).not.toContain("Press Ctrl+C to exit");
+    },
+    20000,
+  );
+
+  it.each(["snapshot", "report/snapshot"])(
+    "keeps the previous report when run writes a dump to %s",
+    async (dump) => {
+      const cwd = await mkdtemp(join(tempDir, "dump-output-"));
+      const output = join(cwd, "report");
+      const index = join(output, "index.html");
+
+      await mkdir(output);
+      await writeFile(index, "previous report");
+      const result = await runCommandWithExitCode(
+        process.execPath,
+        [cliPath, "run", "--output", output, "--dump", dump, "--", process.execPath, "-e", "process.exit(0)"],
+        { cwd, timeout: 15_000 },
+      );
+
+      await attachCommandOutput("run --dump", result);
+      expect(result.exitCode).toBe(0);
+      expect(await readFile(index, "utf8")).toBe("previous report");
+      expect(new AdmZip(join(cwd, `${dump}.zip`)).getEntry("test-results.json")).not.toBeNull();
+    },
+    20_000,
+  );
+
+  it("keeps the previous report when generate --clean writes a dump and replaces it when restoring the dump", async () => {
+    const cwd = await mkdtemp(join(tempDir, "generate-dump-"));
+    const config = join(cwd, "allurerc.json");
+    const output = join(cwd, "report");
+    const index = join(output, "index.html");
+    const marker = join(output, "old.txt");
+    const results = join(cwd, "results");
+    const generate = [cliPath, "generate", "--output", output, "--clean"];
+
+    await mkdir(results);
+    await writeFile(join(results, "simple-result.json"), await readFile(simpleResultFixture));
+    await mkdir(output);
+    await writeFile(index, "previous report");
+    await writeFile(marker, "old asset");
+    await writeJson(config, { dump: "snapshot" });
+
+    const saved = await runCommand(process.execPath, [...generate, results], { cwd, timeout: 15_000 });
+    expect(await readFile(index, "utf8")).toBe("previous report");
+    expect(await readFile(marker, "utf8")).toBe("old asset");
+    expect(saved.stderr).toContain("Ignoring --clean");
+
+    await writeJson(config, {});
+    await runCommand(process.execPath, [...generate, "--dump", "snapshot.zip"], { cwd, timeout: 15_000 });
+    await expect(stat(marker)).rejects.toMatchObject({ code: "ENOENT" });
+    expect((await stat(index)).size).toBeGreaterThan(0);
+    expect(JSON.parse(await readFile(join(output, "summary.json"), "utf8")).stats.passed).toBe(1);
+  }, 35_000);
 
   it("persists a global error when SIGINT interrupts allure run", async () => {
     const fixtureDir = join(tempDir, "sigint-global-error");
@@ -411,6 +494,304 @@ describe("run command integration", () => {
     });
   }, 240_000);
 
+  it.each([
+    { hook: "prepare", mode: "report", minTestsCount: 1, status: "passed", exitCode: 0 },
+    { hook: "done", mode: "report", minTestsCount: 2, status: "failed", exitCode: 1 },
+    { hook: "exit", mode: "dump", minTestsCount: 2, status: "failed", exitCode: 1 },
+  ])(
+    "finishes generate when a plugin buffers quality gate results until $hook ($mode)",
+    async ({ hook, mode, minTestsCount, status, exitCode }) => {
+      const cwd = join(tempDir, `generate-ack-${hook}-${mode}`);
+      const results = join(cwd, "allure-results");
+      const output = join(cwd, "report");
+      const config = join(cwd, "allurerc.json");
+      const plugin = join(cwd, "buffer.mjs");
+      const delivered = join(cwd, "delivered.json");
+      const scratch = join(cwd, "tmp");
+      const input = join(cwd, "input");
+      const dump = mode === "dump" ? join(cwd, "merged") : undefined;
+      const generate = [cliPath, "generate", "--no-update-notifier", "--config", config];
+
+      await mkdir(results, { recursive: true });
+      await mkdir(scratch);
+      await writeFile(join(results, "one-attachment.txt"), "evidence");
+      await writeJson(join(results, "one-result.json"), {
+        uuid: "one",
+        name: "one",
+        status: "passed",
+        attachments: [{ name: "evidence", source: "one-attachment.txt", type: "text/plain" }],
+      });
+      if (dump) {
+        await writeJson(config, { dump: input, plugins: {} });
+        await runCommand(process.execPath, [...generate, results], { cwd, timeout: 15_000 });
+      }
+      await writeJson(config, {
+        output,
+        dump,
+        qualityGate: { enabled: true, rules: [{ minTestsCount }] },
+        plugins: { buffer: { import: plugin } },
+      });
+      await writeFile(
+        plugin,
+        `
+import { readdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+export default class BufferedPlugin {
+  static supportsDump = true;
+  async start(context, store, realtime) {
+    const ack = Promise.withResolvers();
+    const hook = ${JSON.stringify(hook)};
+    let status;
+    const deliver = () => {
+      writeFileSync(${JSON.stringify(delivered)}, JSON.stringify({ status, dirs: readdirSync(tmpdir()) }));
+      ack.resolve();
+    };
+    if (hook === "exit") process.once("exit", deliver);
+    else this[hook] = deliver;
+    realtime.onQualityGateResults(([result]) => {
+      status = result.status;
+      return ack.promise;
+    });
+  }
+}`,
+      );
+
+      const result = await runCommandWithExitCode(
+        process.execPath,
+        [...generate, ...(dump ? ["--dump", `${input}.zip`] : [results])],
+        { cwd, timeout: 15_000, env: { TMPDIR: scratch, TMP: scratch, TEMP: scratch } },
+      );
+
+      await attachCommandOutput("generate with a buffered plugin", result);
+      await step("verify the exit code, plugin acknowledgement and generated files", async () => {
+        expect(result.exitCode).toBe(exitCode);
+        const acknowledgement = JSON.parse(await readFile(delivered, "utf8"));
+        expect(acknowledgement.status).toBe(status);
+        if (dump) {
+          // The input must survive until the listener runs at exit, then be removed.
+          const dirs = acknowledgement.dirs.filter((name: string) => name.startsWith("input"));
+          expect(dirs).toHaveLength(1);
+          expect(await readdir(scratch)).not.toContain(dirs[0]);
+          const archive = new AdmZip(`${dump}.zip`);
+          const [id] = Object.keys(JSON.parse(archive.readAsText("attachments.json")));
+          expect(archive.readAsText(id)).toBe("evidence");
+          return;
+        }
+        const qualityGate = JSON.parse(await readFile(join(output, "quality-gate.json"), "utf8"));
+        expect(qualityGate).toEqual([expect.objectContaining({ status })]);
+        const registry = JSON.parse(await readFile(join(output, "test-results.json"), "utf8"));
+        expect(Object.values(registry.byId)).toEqual([expect.objectContaining({ name: "one", status: "passed" })]);
+      });
+    },
+    35_000,
+  );
+
+  it("rejects duplicate normalized plugin IDs before cleaning the previous report", async () => {
+    const cwd = await mkdtemp(join(tempDir, "duplicate-plugins-"));
+    const results = join(cwd, "results");
+    const output = join(cwd, "report");
+    await mkdir(results);
+    await writeFile(join(results, "simple-result.json"), await readFile(simpleResultFixture));
+    await mkdir(output);
+    await writeFile(join(output, "index.html"), "previous report");
+    await writeJson(join(cwd, "allurerc.json"), {
+      plugins: { "awesome": {}, "@company/awesome": { import: "classic" } },
+    });
+
+    const result = await runCommandWithExitCode(
+      process.execPath,
+      [cliPath, "generate", results, "--output", output, "--clean"],
+      { cwd, timeout: 15_000 },
+    );
+    await attachCommandOutput("duplicate plugin IDs", result);
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr + result.stdout).toContain('Duplicate plugin ID "awesome"');
+    expect(await readFile(join(output, "index.html"), "utf8")).toBe("previous report");
+  }, 20_000);
+
+  it.each([
+    { plugin: "awesome", code: 0, fatal: false },
+    { plugin: "classic", code: 0, fatal: false },
+    { plugin: "classic", code: 7, fatal: false },
+    { plugin: "classic", code: 7, fatal: true },
+  ])(
+    "fails run when $plugin cannot write a report (worker exit $code, fatal prepare $fatal)",
+    async ({ plugin, code, fatal }) => {
+      const cwd = await mkdtemp(join(tempDir, "run-output-conflict-"));
+      const config = join(cwd, "config.json");
+      const runner = join(cwd, "runner.cjs");
+      const extra = join(cwd, "extra.mjs");
+      if (fatal) {
+        await writeFile(
+          extra,
+          `
+          import { PluginFatalError } from ${JSON.stringify(import.meta.resolve("@allurereport/plugin-api"))};
+          export default class {
+            prepare() { throw new PluginFatalError("metrics push failed"); }
+          }
+        `,
+        );
+      }
+      await writeJson(config, {
+        output: join(cwd, "out"),
+        plugins: { [plugin]: {}, ...(fatal && { extra: { import: extra } }) },
+      });
+      await writeFile(
+        runner,
+        `
+      const fs = require("node:fs");
+      fs.mkdirSync("allure-results", { recursive: true });
+      fs.copyFileSync(process.argv[2], "allure-results/simple-result.json");
+      fs.mkdirSync("out/${plugin}/data", { recursive: true });
+      fs.writeFileSync("out/${plugin}/data/test-results", "conflict");
+      process.exitCode = ${code};
+    `,
+      );
+      const result = await runCommandWithExitCode(
+        process.execPath,
+        [cliPath, "run", "--config", config, "--", process.execPath, runner, simpleResultFixture],
+        { cwd, timeout: 20_000 },
+      );
+      await attachCommandOutput("run with a report write error", result);
+      expect(result.stderr).toMatch(/EEXIST.*test-results/);
+      if (fatal) {
+        expect(result.stderr).toContain("metrics push failed");
+      }
+      expect(result.exitCode).toBe(code === 0 ? 1 : code);
+      expect(await pathExists(join(cwd, "out/index.html"))).toBe(false);
+    },
+    25_000,
+  );
+
+  it.each([
+    { command: "awesome", plugin: "awesome", other: "off", conflict: "cards" },
+    { command: "classic", plugin: "classic", other: "off", conflict: "cards" },
+    { command: "allure2", plugin: "allure2", other: "off", conflict: "site" },
+    { command: "dashboard", plugin: "dashboard", other: "off", conflict: "site" },
+    { command: "generate", plugin: "classic", other: "off", conflict: "cards" },
+    { command: "generate", plugin: "awesome", other: "off", conflict: "cards" },
+    { command: "generate", plugin: "classic", other: "before", conflict: "cards" },
+    { command: "generate", plugin: "awesome", other: "after", conflict: "cards" },
+    { command: "generate", plugin: "awesome", other: "after", conflict: "stale" },
+    { command: "generate", plugin: "awesome", other: "after", conflict: "site" },
+  ])(
+    "$command fails when $plugin cannot write its report (other report $other, conflict $conflict)",
+    async ({ command, plugin, other, conflict }) => {
+      const healthy = plugin === "classic" ? "awesome" : "classic";
+      const cwd = await mkdtemp(join(tempDir, "output-conflict-"));
+      const results = join(cwd, "results");
+      const config = join(cwd, "config.json");
+      await mkdir(results, { recursive: true });
+      await writeFile(join(results, "simple-result.json"), await readFile(simpleResultFixture));
+      if (command === "generate") {
+        await writeJson(config, {
+          plugins: {
+            ...(other === "before" && { [healthy]: {} }),
+            site: { import: plugin },
+            ...(other === "after" && { [healthy]: {} }),
+          },
+        });
+      } else {
+        await writeJson(config, {});
+      }
+
+      for (const blocked of [false, true]) {
+        await step(blocked ? `generate with a ${conflict} conflict` : "generate a working report", async () => {
+          const output = join(cwd, blocked ? "blocked" : "control");
+          if (blocked) {
+            const dir = join(output, command === "generate" ? "site" : command);
+            const file = conflict === "site" ? dir : join(dir, "data", "test-results");
+            await mkdir(dirname(file), { recursive: true });
+            await writeFile(file, "conflict");
+            if (conflict === "stale") {
+              await writeFile(join(dir, "index.html"), "previous report");
+            }
+          }
+
+          const result = await runCommandWithExitCode(
+            process.execPath,
+            [cliPath, command, results, "--config", config, "--output", output],
+            { cwd, timeout: 15_000 },
+          );
+          await attachCommandOutput(command, result);
+          expect(result.exitCode).toBe(blocked ? 1 : 0);
+          const site = other === "off" ? output : join(output, "site");
+          if (blocked && conflict === "stale") {
+            expect(await readFile(join(site, "index.html"), "utf8")).toBe("previous report");
+          } else {
+            expect(await pathExists(join(site, "index.html"))).toBe(!blocked);
+          }
+          if (other !== "off") {
+            const html = await readFile(join(output, healthy, "index.html"), "utf8");
+            expect(html).toContain('"overviewHref":"../index.html"');
+            const summaries = await readOverview(output);
+            expect(summaries.find(({ pluginId }) => pluginId === healthy)?.href).toBe(`${healthy}/`);
+            const failedReport = summaries.find(({ pluginId }) => pluginId === "site");
+            expect(failedReport?.stats.total).toBe(1);
+            expect(failedReport?.remoteHref ?? failedReport?.href).toBe(blocked ? undefined : "site/");
+          }
+          if (blocked) {
+            expect(result.stderr).toMatch(conflict === "site" ? /ENOTDIR|EEXIST/ : /EEXIST.*test-results/);
+            expect(result.stdout).not.toContain("successfully generated");
+          } else if (command !== "generate") {
+            expect(result.stdout).toContain("successfully generated");
+          }
+        });
+      }
+    },
+    35_000,
+  );
+
+  it("imports the config API without running the caller's command line", async () => {
+    const consumer = `
+      import { defineConfig } from "allure";
+      console.log(defineConfig({ name: "consumer" }).name);
+    `;
+
+    const result = await runCommand(process.execPath, [
+      "--input-type=module",
+      "--eval",
+      consumer,
+      "--",
+      "consumer",
+      "--version",
+    ]);
+
+    expect(result.stdout.trim()).toBe("consumer");
+    expect(result.stderr).toBe("");
+  });
+
+  it("generates a single report when the config imports a separate installation of allure", async () => {
+    const cwd = join(tempDir, "project-with-allure");
+    const local = join(cwd, "node_modules", "allure");
+    const results = join(cwd, "allure-results");
+
+    await cp(join(dirname(cliPath), "dist"), join(local, "dist"), { recursive: true });
+    await copyFile(join(dirname(cliPath), "package.json"), join(local, "package.json"));
+    await symlink(join(repoRoot, "node_modules"), join(local, "node_modules"), "junction");
+    await mkdir(results);
+    await copyFile(simpleResultFixture, join(results, "simple-result.json"));
+    await writeFile(
+      join(cwd, "allurerc.mjs"),
+      `import { defineConfig } from "allure";
+      export default defineConfig({ historyPath: "./history.jsonl" });`,
+    );
+
+    const result = await runCommandWithExitCode(process.execPath, [cliPath, "generate", "allure-results"], {
+      cwd,
+      env: { HOME: cwd, USERPROFILE: cwd },
+      timeout: 15_000,
+    });
+
+    await attachCommandOutput("generate with a separate installation", result);
+    expect(result.exitCode).toBe(0);
+    expect(await pathExists(join(cwd, "allure-report", "index.html"))).toBe(true);
+    const history = await readFile(join(cwd, "history.jsonl"), "utf8");
+    const entries = history.trim().split("\n");
+    expect(entries).toHaveLength(1);
+    expect(Object.values(JSON.parse(entries[0]).testResults)).toMatchObject([{ status: "passed" }]);
+  }, 20_000);
+
   it("runs the built generate command with a TypeScript config", async () => {
     const fixtureDir = join(tempDir, "typescript-config-generate");
     const resultsDir = join(fixtureDir, "allure-results");
@@ -457,6 +838,47 @@ export default config;
       expect(stderr).toBe("");
     });
   }, 240_000);
+
+  it("reports the output of awesome when dump is configured", async () => {
+    const cwd = join(tempDir, "awesome-dump");
+    const config = join(cwd, "allurerc.json");
+    const results = join(cwd, "allure-results");
+    const args = [cliPath, "awesome", results, "-o", "report"];
+
+    await mkdir(results, { recursive: true });
+    await writeFile(join(results, "one-result.json"), await readFile(simpleResultFixture));
+
+    await step("generate the report without a dump", async () => {
+      await writeJson(config, {});
+      const result = await runCommand(process.execPath, args, { cwd });
+      await attachCommandOutput("report", result);
+      expect(await pathExists(join(cwd, "report", "index.html"))).toBe(true);
+      expect(result.stdout).toContain("the report successfully generated");
+      expect(result.stdout + result.stderr).not.toContain("Created a ZIP dump");
+    });
+
+    await step("write a dump while the previous report is still present", async () => {
+      await writeJson(config, { dump: "archive" });
+      const result = await runCommand(process.execPath, args, { cwd });
+      await attachCommandOutput("dump", result);
+      const archive = new AdmZip(join(cwd, "archive.zip"));
+      expect(archive.readAsText("test-results.json")).toContain("Passed test");
+      expect(result.stdout).toContain("Created a ZIP dump");
+      expect(result.stdout + result.stderr).not.toContain("report successfully generated");
+    });
+
+    await step("fail to write the dump when its parent is a file", async () => {
+      await writeJson(config, { dump: "archive.zip/blocked" });
+      const result = await runCommandWithExitCode(process.execPath, args, { cwd });
+      await attachCommandOutput("failed dump", result);
+      const output = result.stdout + result.stderr;
+      expect(result.exitCode).toBe(1);
+      expect(output).toMatch(/ENOTDIR|EEXIST|ENOENT/);
+      expect(output).toMatch(/archive\.zip[\\/]blocked/);
+      expect(output).not.toContain("Created a ZIP dump");
+      expect(output).not.toContain("report successfully generated");
+    });
+  }, 35_000);
 
   it("stores per-environment quality gates in dumps without revalidating the combined report", async () => {
     const fixtureDir = join(tempDir, "generate-quality-gate-dumps");
@@ -591,6 +1013,36 @@ ${environmentsSource}
     });
   }, 240_000);
 
+  it("keeps incomplete inputs from outside a focused rerun", async () => {
+    const dir = join(tempDir, "allure-results");
+    await mkdir(dir);
+    await writeJson(join(tempDir, "allurerc.json"), { qualityGate: { rules: [{ maxFailures: 0 }] } });
+    await writeFile(
+      join(tempDir, "runner.cjs"),
+      `
+const fs = require("node:fs");
+const retry = !!process.env.ALLURE_TESTPLAN_PATH;
+if (!retry) fs.writeFileSync("allure-results/lost-result.json", "{");
+const id = retry ? "second" : "first";
+fs.writeFileSync("allure-results/" + id + "-result.json", JSON.stringify({
+  uuid: id, historyId: "retry", name: "retry", fullName: "retry", status: retry ? "passed" : "failed",
+  start: retry ? 3 : 1, stop: retry ? 4 : 2
+}));
+`,
+    );
+    const result = await runCommandWithExitCode(
+      process.execPath,
+      [cliPath, "run", "--rerun", "1", "--", process.execPath, "runner.cjs"],
+      { cwd: tempDir },
+    );
+    expect(result.exitCode).toBe(1);
+    const gate = JSON.parse(await readFile(join(tempDir, "allure-report", "quality-gate.json"), "utf8"));
+    expect(gate).toMatchObject([
+      { key: "maxFailures", status: "passed" },
+      { key: "incompleteResults", status: "failed", details: { message: expect.stringContaining("lost-result.json") } },
+    ]);
+  }, 60000);
+
   it("restarts the full command after a fast-failing Quality Gate", async () => {
     const fixtureDir = join(tempDir, "quality-gate-rerun");
     const resultsDir = join(fixtureDir, "allure-results");
@@ -617,6 +1069,9 @@ const testPlan = testPlanPath ? JSON.parse(await readFile(testPlanPath, "utf-8")
 const rerun = process.env.ALLURE_RERUN;
 const isRerun = rerun !== undefined;
 
+if (!isRerun) {
+  await writeFile(join(resultsDir, "partial-result.json"), "{");
+}
 await appendFile(invocationsPath, JSON.stringify({ rerun, testPlanPath, testPlan }) + "\\n", "utf-8");
 await writeFile(
   join(resultsDir, isRerun ? "retry-result.json" : "initial-result.json"),
@@ -816,6 +1271,169 @@ await new Promise((resolve) => setTimeout(resolve, 2500));
       });
     });
   }, 240_000);
+
+  it.each(["dump", "report"])(
+    "preserves earlier attachments when reruns clean results (%s)",
+    async (mode) => {
+      const fixtureDir = join(tempDir, `cleaning-reruns-${mode}`);
+      const resultsDir = join(fixtureDir, "allure-results");
+      const configPath = join(fixtureDir, "allurerc.json");
+      const runnerPath = join(fixtureDir, "runner.mjs");
+      const pluginPath = join(fixtureDir, "probe.mjs");
+      const observedPath = join(fixtureDir, "observed.json");
+      const dumpPath = join(fixtureDir, "dump");
+      let stderr = "";
+      const expectedFiles = [
+        "test-attachment.bin",
+        "fixture-attachment.txt",
+        "global-attachment.txt",
+        "attempt-0-attachment.txt",
+        "attempt-1-attachment.txt",
+        "attempt-2-attachment.txt",
+        "shared-attachment.txt",
+      ];
+      const expectedContents: Record<string, Buffer> = {
+        ...Object.fromEntries(expectedFiles.map((name) => [name, Buffer.from(`body of ${name}`)])),
+        "test-attachment.bin": Buffer.from([0, 1, 127, 128, 255]),
+        "shared-attachment.txt": Buffer.from("shared payload 2"),
+      };
+      const runnerSource = `
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
+const resultsDir = ${JSON.stringify(resultsDir)};
+const attempt = process.env.ALLURE_RERUN === undefined ? 0 : Number(process.env.ALLURE_RERUN) + 1;
+const writeJson = (name, value) => writeFile(join(resultsDir, name), JSON.stringify(value));
+const link = (source) => ({
+  name: source, source, type: source.endsWith(".bin") ? "application/octet-stream" : "text/plain"
+});
+
+if (attempt > 0) {
+  const plan = JSON.parse(await readFile(process.env.ALLURE_TESTPLAN_PATH, "utf8"));
+  if (JSON.stringify(plan.tests) !== JSON.stringify([{ selector: "suite.retry" }])) {
+    throw new Error("Unexpected retry selection: " + JSON.stringify(plan));
+  }
+  await rm(resultsDir, { recursive: true });
+}
+await mkdir(resultsDir, { recursive: true });
+
+if (attempt === 0) {
+  for (const name of ${JSON.stringify(expectedFiles.slice(0, 3))}) {
+    await writeFile(join(resultsDir, name), name.endsWith(".bin") ? Buffer.from([0, 1, 127, 128, 255]) : "body of " + name);
+  }
+  await writeJson("passed-result.json", {
+    uuid: "passed", name: "passed", fullName: "suite.passed", status: "passed",
+    attachments: [link("test-attachment.bin")]
+  });
+  await writeJson("setup-container.json", {
+    uuid: "setup", children: ["passed"],
+    befores: [{ name: "setup", status: "passed", attachments: [link("fixture-attachment.txt")] }]
+  });
+  await writeJson("run-globals.json", { attachments: [link("global-attachment.txt")] });
+}
+const name = "attempt-" + attempt + "-attachment.txt";
+await writeFile(join(resultsDir, name), "body of " + name);
+await writeFile(join(resultsDir, "shared-attachment.txt"), "shared payload " + attempt);
+await writeJson("retry-" + attempt + "-result.json", {
+  uuid: "retry-" + attempt, name: "retry", fullName: "suite.retry",
+  status: attempt < 2 ? "failed" : "passed", start: attempt * 10 + 1, stop: attempt * 10 + 2,
+  attachments: [link(name), link("shared-attachment.txt")]
+});
+process.exitCode = attempt < 2 ? 1 : 0;
+`.trimStart();
+      const pluginSource = `
+import { writeFile } from "node:fs/promises";
+export default class {
+  async done(context, store) {
+    const observed = [];
+    for (const attachment of await store.allAttachments()) {
+      const content = await store.attachmentContentById(attachment.id);
+      if (!content) continue;
+      observed.push({
+        name: attachment.originalFileName,
+        body: (await content.asBuffer())?.toString("base64"),
+        path: content.path
+      });
+    }
+    await writeFile(${JSON.stringify(observedPath)}, JSON.stringify(observed));
+  }
+}
+`.trimStart();
+
+      await step("prepare a runner that deletes all earlier results on every retry", async () => {
+        await mkdir(fixtureDir, { recursive: true });
+        await writeFile(runnerPath, runnerSource);
+        await writeFile(pluginPath, pluginSource);
+        await writeJson(configPath, {
+          output: join(fixtureDir, "report"),
+          plugins: { probe: { import: pluginPath } },
+        });
+        await attachment("cleaning retry runner", runnerSource, "text/plain");
+      });
+
+      await step("run three attempts through the built CLI", async () => {
+        const result = await runCommandWithExitCode(process.execPath, [
+          cliPath,
+          "run",
+          "--cwd",
+          fixtureDir,
+          "--config",
+          configPath,
+          "--rerun",
+          "2",
+          "--results-dir",
+          resultsDir,
+          ...(mode === "dump" ? ["--dump", dumpPath] : []),
+          "--",
+          process.execPath,
+          runnerPath,
+        ]);
+        await attachCommandOutput("cleaning retries", result);
+        stderr = result.stderr;
+        expect(result.exitCode).toBe(0);
+        expect(stripAnsi(result.stdout)).toContain("Attempt 3/3 finished with code 0");
+      });
+
+      await step("verify test, fixture, global and retry attachment bytes survive cleanup", async () => {
+        if (mode === "dump") {
+          const zip = new AdmZip(`${dumpPath}.zip`);
+          const attachments = JSON.parse(zip.readAsText("attachments.json")) as Record<
+            string,
+            { id: string; originalFileName: string; missed?: boolean; used?: boolean }
+          >;
+          for (const name of expectedFiles) {
+            const record = Object.values(attachments).find((entry) => entry.originalFileName === name && entry.used);
+            expect(record, name).toBeDefined();
+            expect(record?.missed, name).toBe(false);
+            expect(zip.readFile(record!.id)).toEqual(expectedContents[name]);
+          }
+        } else {
+          const observed = JSON.parse(await readFile(observedPath, "utf8")) as {
+            name: string;
+            body: string;
+            path?: string;
+          }[];
+          await attachment(
+            "attachment content observed by the report plugin",
+            JSON.stringify(observed),
+            "application/json",
+          );
+          for (const name of expectedFiles) {
+            expect(observed).toContainEqual(
+              expect.objectContaining({ name, body: expectedContents[name].toString("base64") }),
+            );
+          }
+          const cached = observed.filter(({ path }) => path?.includes("allure-run-attachments-"));
+          expect(cached).toHaveLength(5);
+          for (const { path } of cached) {
+            expect(await pathExists(path!)).toBe(false);
+          }
+        }
+        expect(stderr).toBe("");
+      });
+    },
+    240_000,
+  );
 
   it("prints quality gate results from the built log command after test results", async () => {
     const fixtureDir = join(tempDir, "log-quality-gates");
@@ -1033,7 +1651,6 @@ console.log("emitted simple result");
         ],
         {
           env: {
-            ...process.env,
             HOME: homeDir,
           },
         },
@@ -1044,7 +1661,6 @@ console.log("emitted simple result");
 
       const latestResult = await runCommand(process.execPath, [cliPath, "agent", "latest", "--cwd", fixtureDir], {
         env: {
-          ...process.env,
           HOME: homeDir,
         },
       });
@@ -1054,7 +1670,6 @@ console.log("emitted simple result");
 
       const stateDirResult = await runCommand(process.execPath, [cliPath, "agent", "state-dir", "--cwd", fixtureDir], {
         env: {
-          ...process.env,
           HOME: homeDir,
         },
       });
@@ -1238,7 +1853,6 @@ console.error("emitted newly added test diagnostic");
         ],
         {
           env: {
-            ...process.env,
             HOME: homeDir,
           },
         },
@@ -1549,7 +2163,6 @@ console.log(\`selected selectors: \${Array.from(selectors).join(",")}\`);
         [cliPath, "agent", "select", "--from", previousOutputDir],
         {
           env: {
-            ...process.env,
             HOME: homeDir,
           },
         },
@@ -1563,7 +2176,6 @@ console.log(\`selected selectors: \${Array.from(selectors).join(",")}\`);
         [cliPath, "agent", "select", "--from", previousOutputDir, "--output", selectedTestPlanPath],
         {
           env: {
-            ...process.env,
             HOME: homeDir,
           },
         },
@@ -1592,7 +2204,6 @@ console.log(\`selected selectors: \${Array.from(selectors).join(",")}\`);
         ],
         {
           env: {
-            ...process.env,
             HOME: homeDir,
           },
         },
@@ -2247,14 +2858,9 @@ describe("serve command integration", () => {
       "utf-8",
     );
 
-    const env = { ...process.env };
-
-    // other suites in the same worker may have left it behind, and the CLI refuses nested commands
-    delete env.ALLURE_CLI_ACTIVE_COMMAND;
-
     const child = spawn(process.execPath, [cliPath, "serve", "allure-results"], {
       cwd: workspace,
-      env,
+      env: childEnvironment(),
       stdio: ["ignore", "pipe", "pipe"],
     });
 

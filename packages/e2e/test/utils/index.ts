@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
 import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve, sep } from "node:path";
@@ -25,10 +24,12 @@ import { FileSystemWriter, ReporterRuntime } from "allure-js-commons/sdk/reporte
 
 export type GeneratorParams = {
   history?: HistoryDataPoint[];
+  historyPath?: string;
   rootDir: string;
   reportDir: string;
   resultsDir: string;
   testResults?: TestResultFixture[];
+  dumps?: string[];
   rawTestResults?: Partial<TestResult>[];
   rawTestResultContainers?: {
     uuid?: string;
@@ -81,14 +82,9 @@ export const generateReport = async (payload: GeneratorParams) => {
     globals,
     qualityGateResults,
   } = payload;
-  const hasHistory = history.length > 0;
-  const historyPath = resolve(rootDir, `history-${randomUUID()}.jsonl`);
-
-  if (!existsSync(historyPath)) {
-    await writeFile(historyPath, "");
-  }
-
-  if (hasHistory) {
+  let { historyPath } = payload;
+  if (history.length > 0) {
+    historyPath = resolve(rootDir, `history-${randomUUID()}.jsonl`);
     await writeFile(historyPath, history.map((item) => JSON.stringify(item)).join("\n"), { encoding: "utf-8" });
   }
 
@@ -99,7 +95,7 @@ export const generateReport = async (payload: GeneratorParams) => {
     ...reportConfig,
     output: reportDir,
     reportFiles: new FileSystemReportFiles(reportDir),
-    historyPath: hasHistory ? historyPath : undefined,
+    historyPath,
   });
   const runtime = new ReporterRuntime({
     writer: new FileSystemWriter({
@@ -127,6 +123,9 @@ export const generateReport = async (payload: GeneratorParams) => {
 
   runtime.writeScope(scopeUuid);
 
+  if (payload.dumps) {
+    await report.restoreState(payload.dumps);
+  }
   await report.start();
 
   if (globals) {

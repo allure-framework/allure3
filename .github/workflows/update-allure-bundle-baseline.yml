@@ -117,6 +117,8 @@ jobs:
     if: needs.gate.outputs.should_run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # This job builds PR code in the cache scope of the dispatch branch.
+    cache-mode: read
     permissions:
       contents: read
     outputs:
@@ -149,7 +151,7 @@ jobs:
           fi
 
       - name: Build project
-        uses: ./.github/actions/build
+        uses: $/.github/actions/build
 
       - name: Update baseline
         id: measure

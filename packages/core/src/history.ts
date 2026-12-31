@@ -8,6 +8,7 @@ import { pipeline } from "node:stream/promises";
 
 import {
   type AllureHistory,
+  averageMetricSamples,
   type HistoryDataPoint,
   type HistoryTestResult,
   type MetricSample,
@@ -17,6 +18,7 @@ import {
 } from "@allurereport/core-api";
 
 import { isFileNotFoundError } from "./utils/misc.js";
+import { closeStream } from "./utils/streams.js";
 
 const createHistoryItems = (testResults: TestResult[], remoteUrl: string) => {
   return testResults
@@ -30,7 +32,7 @@ const createHistoryItems = (testResults: TestResult[], remoteUrl: string) => {
         retryHash,
         status,
         retries = [],
-        error: { message, trace } = {},
+        error: { message, trace } = {} as NonNullable<TestResult["error"]>,
         start,
         stop,
         duration,
@@ -67,22 +69,6 @@ const createHistoryItems = (testResults: TestResult[], remoteUrl: string) => {
       },
       {} as Record<string, HistoryTestResult>,
     );
-};
-
-const metricsToHistoryValues = (metrics: MetricSample[]): Record<string, number> => {
-  const grouped = new Map<string, number[]>();
-
-  for (const metric of metrics) {
-    if (!metric.key || !Number.isFinite(metric.value)) {
-      continue;
-    }
-
-    grouped.set(metric.key, [...(grouped.get(metric.key) ?? []), metric.value]);
-  }
-
-  return Object.fromEntries(
-    [...grouped.entries()].map(([key, values]) => [key, values.reduce((acc, value) => acc + value, 0) / values.length]),
-  );
 };
 
 export const normalizeHistoryBaseUrl = (historyBaseUrl: string): string => {
@@ -126,30 +112,9 @@ export const createHistory = (
     timestamp: new Date().getTime(),
     knownTestCaseIds,
     testResults: createHistoryItems(testResults, remoteUrl),
-    metrics: metricsToHistoryValues(metrics),
+    metrics: Object.fromEntries(averageMetricSamples(metrics).averages),
     url: remoteUrl,
   };
-};
-
-/**
- * Streams opened on a `FileHandle` with `autoClose: false` are never destroyed on their own, and
- * the handle stays referenced until they emit "close". `FileHandle.close()` waits for that
- * reference to be released, so leaving such a stream behind makes the close never settle: the
- * awaiting code hangs and the process may exit silently with code 0. Destroy them explicitly.
- */
-const closeStream = async (stream: Readable | Writable): Promise<void> => {
-  if (stream.closed) {
-    return;
-  }
-
-  await new Promise<void>((resolve) => {
-    // only "close" tells us the handle reference has been released; an "error" is emitted before
-    // it, so it must not end the wait -- but it still has to be swallowed, because releasing the
-    // resources must not fail the operation the stream has already completed
-    stream.once("error", () => {});
-    stream.once("close", () => resolve());
-    stream.destroy();
-  });
 };
 
 export class AllureLocalHistory implements AllureHistory {

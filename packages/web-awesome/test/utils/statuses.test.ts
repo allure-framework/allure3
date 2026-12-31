@@ -1,7 +1,7 @@
 import type { ReportTree, ReportTreeLeaf } from "types";
 import { describe, expect, it } from "vite-plus/test";
 
-import { getUnresolvedStatusCounts } from "@/utils/statuses";
+import { summarizeTestResults } from "@/utils/statuses";
 
 const leaf = (
   nodeId: string,
@@ -29,7 +29,7 @@ const tree = (leaves: ReportTreeLeaf[]): ReportTree => ({
 
 describe("utils > statuses", () => {
   it("should count unresolved failed and broken results only", () => {
-    const counts = getUnresolvedStatusCounts(
+    const { statusCounts: counts, unresolvedIds } = summarizeTestResults(
       { total: 6, failed: 4, broken: 1, passed: 1 },
       {
         default: tree([
@@ -45,10 +45,26 @@ describe("utils > statuses", () => {
     );
 
     expect(counts).toEqual({ failed: 2, broken: 1, passed: 1, skipped: 0, unknown: 0 });
+    expect(unresolvedIds).toEqual(new Set(["failed-unresolved", "failed-outdated-muted", "broken-unresolved"]));
+  });
+
+  it("uses the recorded resolution for results without a resolution filter bucket", () => {
+    const { unresolvedIds } = summarizeTestResults(
+      { total: 3, failed: 2, broken: 1 },
+      {
+        default: tree([
+          leaf("unresolved", "failed"),
+          { ...leaf("accepted", "failed"), resolution: "accepted" },
+          { ...leaf("issue", "broken"), resolution: "issue" },
+        ]),
+      },
+    );
+
+    expect(unresolvedIds).toEqual(new Set(["unresolved"]));
   });
 
   it("should aggregate counts across environments", () => {
-    const counts = getUnresolvedStatusCounts(
+    const { statusCounts: counts } = summarizeTestResults(
       { total: 4, failed: 3, passed: 1 },
       {
         "env-a": tree([leaf("failed-env-a", "failed", "none"), leaf("issue-env-a", "failed", "issue")]),
@@ -60,7 +76,7 @@ describe("utils > statuses", () => {
   });
 
   it("should report zero failed and broken when every result of that status is resolved", () => {
-    const counts = getUnresolvedStatusCounts(
+    const { statusCounts: counts } = summarizeTestResults(
       { total: 4, failed: 2, broken: 1, passed: 1 },
       {
         default: tree([
@@ -77,7 +93,7 @@ describe("utils > statuses", () => {
   });
 
   it("should report zero failed when every failed result is resolved in every environment", () => {
-    const counts = getUnresolvedStatusCounts(
+    const { statusCounts: counts } = summarizeTestResults(
       { total: 3, failed: 2, passed: 1 },
       {
         "env-a": tree([leaf("issue-env-a", "failed", "issue")]),
@@ -90,7 +106,7 @@ describe("utils > statuses", () => {
   });
 
   it("should fall back to raw stats until the requested environment tree is available", () => {
-    const counts = getUnresolvedStatusCounts(
+    const { statusCounts: counts } = summarizeTestResults(
       { total: 3, failed: 2, broken: 1, passed: undefined },
       { default: tree([leaf("failed-default", "failed", "none")]) },
       "env-a",
@@ -101,7 +117,7 @@ describe("utils > statuses", () => {
 
   it("should fall back to raw stats for all environments until every environment tree is loaded", () => {
     // Only the passing environment tree is loaded, the failing one is not fetched yet
-    const counts = getUnresolvedStatusCounts(
+    const { statusCounts: counts } = summarizeTestResults(
       { total: 2, failed: 1, passed: 1 },
       { "env-pass": tree([leaf("passed-env-pass", "passed")]) },
       "",
@@ -112,7 +128,7 @@ describe("utils > statuses", () => {
   });
 
   it("should count unresolved results across all environments once every environment tree is loaded", () => {
-    const counts = getUnresolvedStatusCounts(
+    const { statusCounts: counts } = summarizeTestResults(
       { total: 3, failed: 2, passed: 1 },
       {
         "env-pass": tree([leaf("passed-env-pass", "passed")]),

@@ -4,8 +4,11 @@ import {
   type TestStepResult,
   formatDuration,
 } from "@allurereport/core-api";
-import { SvgIcon, Text, allureIcons } from "@allurereport/web-components/core";
+import { SvgIcon, Text, Tooltip, TooltipWrapper, allureIcons } from "@allurereport/web-components/core";
 import clsx from "clsx";
+import type { FunctionalComponent } from "preact";
+
+import { formatTimeRange, isValidTimestamp } from "@/utils/time";
 
 import * as styles from "@/components/TestResult/TrSteps/styles.scss";
 
@@ -80,9 +83,19 @@ const icons = {
   unknown: lineGeneralHelpCircle,
 };
 
+/**
+ * Rendered by the tooltip only while it is visible, so timestamps are formatted on hover rather than for every step.
+ */
+const TrStepTimeTooltip: FunctionalComponent<{ start?: number; stop?: number }> = ({ start, stop }) => {
+  const text = formatTimeRange(start, stop);
+
+  return text ? <Tooltip data-testid="test-result-step-time-tooltip">{text}</Tooltip> : null;
+};
+
 export const TrStepInfo = (props: { item: DefaultTestStepResult }) => {
   const { item } = props;
   const formattedDuration = formatDuration(item?.duration as number);
+  const hasTimeRange = isValidTimestamp(item?.start) || isValidTimestamp(item?.stop);
   const stepLength = countDescendantSteps(item);
   const attachmentLength = countDescendantAttachments(item);
 
@@ -118,9 +131,21 @@ export const TrStepInfo = (props: { item: DefaultTestStepResult }) => {
           <Text size={"s"}>{attachmentLength}</Text>
         </div>
       )}
-      <Text type="ui" size={"s"} className={styles["item-time"]}>
-        {formattedDuration}
-      </Text>
+      {hasTimeRange ? (
+        <TooltipWrapper
+          className={styles["item-time-wrapper"]}
+          triggerClassName={styles["item-time-trigger"]}
+          tooltipComponent={<TrStepTimeTooltip start={item.start} stop={item.stop} />}
+        >
+          <Text type="ui" size={"s"} className={styles["item-time"]}>
+            {formattedDuration}
+          </Text>
+        </TooltipWrapper>
+      ) : (
+        <Text type="ui" size={"s"} className={styles["item-time"]}>
+          {formattedDuration}
+        </Text>
+      )}
     </div>
   );
 };

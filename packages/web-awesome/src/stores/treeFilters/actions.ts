@@ -145,13 +145,26 @@ export const clearTreeFilterParams = () => {
   });
 };
 
+let latestFiltersRequest = 0;
+
 export const fetchTreeFiltersData = async () => {
+  // The initial filter request runs independently of the app's prefetch.
+  const requestId = ++latestFiltersRequest;
+
   try {
     const response = await fetchReportJsonData<TreeFiltersData>("widgets/tree-filters.json", { bustCache: true });
+
+    if (requestId !== latestFiltersRequest) {
+      return;
+    }
 
     treeTags.value = response.tags;
     treeCategories.value = response.categories ?? [];
   } catch (error) {
+    if (requestId !== latestFiltersRequest) {
+      return;
+    }
+
     if (error instanceof ReportFetchError && error.response.status === 404) {
       treeTags.value = [];
       treeCategories.value = [];

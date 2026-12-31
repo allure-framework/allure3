@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { constants, existsSync } from "node:fs";
+import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 import { Logger } from "@allurereport/cli-commons";
 import {
   AllureReport,
+  isFileNotFoundError,
   QualityGateState,
   filterFailedQualityGateResults,
   stringifyQualityGateResults,
@@ -324,6 +326,9 @@ export const runTests = async (params: {
         );
   }
 
+  // The watcher visits each path once. Retry partial writes after the producer and watchers have stopped.
+  await allureReport.store.inputFailures.retryUnreadable(allureReport.readResult);
+
   return {
     code,
     stdout: await supervisor.stdout,
@@ -388,6 +393,37 @@ const publishProcessGlobals = (params: {
   }
 };
 
+const preserveAttachments = async (allureReport: AllureReport, directory: string) => {
+  const preservedAttachments = new Map<PathResultFile, string>();
+
+  for (const attachment of await allureReport.store.allAttachments()) {
+    const content = await allureReport.store.attachmentContentById(attachment.id);
+
+    if (
+      !(content instanceof PathResultFile) ||
+      dirname(content.path) === directory ||
+      preservedAttachments.has(content)
+    ) {
+      continue;
+    }
+
+    const path = join(directory, randomUUID());
+
+    try {
+      await copyFile(content.path, path, constants.COPYFILE_FICLONE);
+    } catch (error) {
+      if (isFileNotFoundError(error)) {
+        continue;
+      }
+      throw error;
+    }
+
+    preservedAttachments.set(content, path);
+  }
+
+  return preservedAttachments;
+};
+
 export const executeAllureRun = async (params: {
   allureReport: AllureReport;
   cwd: string;
@@ -396,6 +432,7 @@ export const executeAllureRun = async (params: {
   environmentVariables?: Record<string, string>;
   environment?: string;
   withQualityGate: boolean;
+  writingDump?: boolean;
   silent?: boolean;
   logs?: RunLogsMode;
   ignoreLogs?: boolean;
@@ -404,6 +441,7 @@ export const executeAllureRun = async (params: {
   resultsPatterns?: readonly string[];
 }): Promise<{
   globalExitCode: ExitCode;
+  generationFailed: boolean;
   testProcessResult: TestProcessResult | null;
 }> => {
   const {
@@ -431,6 +469,7 @@ export const executeAllureRun = async (params: {
   };
   let qualityGateResults: AllureQualityGateResult[] = [];
   let testProcessResult: TestProcessResult | null = null;
+  let attachmentsDirectory: string | undefined;
 
   try {
     testProcessResult = await runTests({
@@ -523,6 +562,9 @@ export const executeAllureRun = async (params: {
         });
       }
 
+      // The replayed command may clean results from earlier attempts.
+      attachmentsDirectory ??= await mkdtemp(join(tmpdir(), "allure-run-attachments-"));
+      const preservedAttachments = await preserveAttachments(allureReport, attachmentsDirectory);
       const tmpDir = fullRerun ? undefined : await mkdtemp(join(tmpdir(), "allure-run-"));
       const testPlanPath = tmpDir ? resolve(tmpDir, `${rerun}-testplan.json`) : undefined;
 
@@ -532,6 +574,7 @@ export const executeAllureRun = async (params: {
           rerunLogger.debug(`Test plan: ${testPlanPath}`);
         }
 
+        await allureReport.store.inputFailures.beginRerun(fullRerun);
         allureReport.realtimeDispatcher.sendProcessGlobalsReset();
 
         testProcessResult = await runTests({
@@ -553,6 +596,12 @@ export const executeAllureRun = async (params: {
           resultsPatterns,
         });
       } finally {
+        for (const [content, path] of preservedAttachments) {
+          if (!existsSync(content.path)) {
+            content.path = path;
+          }
+        }
+
         if (tmpDir) {
           await rm(tmpDir, { recursive: true, force: true });
         }
@@ -648,28 +697,42 @@ export const executeAllureRun = async (params: {
     });
   }
 
+  // Keep the worker's failure code if a dump compatible plugin also fails during preparation.
+  if (params.writingDump && globalExitCode.original !== 0) {
+    globalExitCode.actual ??= globalExitCode.original;
+  }
+
   allureReport.realtimeDispatcher.sendGlobalExitCode(globalExitCode);
 
   logRunDiagnostic("finalizing report");
 
+  let generationFailed = false;
   try {
-    await allureReport.done();
+    const result = await allureReport.done();
+    generationFailed = result.failed;
   } catch (error) {
     // an unexpected failure keeps propagating, so the command cleans up and fails as before
     if (!(error instanceof KnownError)) {
       throw error;
     }
 
-    // e.g. a plugin failed the report generation on purpose, such as a metrics push with `failOnPushError`;
-    // the same precedence as the store uses for the report: a non-zero code (e.g. 130 on interruption) is kept
-    globalExitCode.actual ||= 1;
+    // A fatal prepare error can mask a failed HTML write because done() rejects before returning its result.
+    generationFailed = true;
+    if ((globalExitCode.actual ?? globalExitCode.original) === 0) {
+      globalExitCode.actual = 1;
+    }
     runLogger.error(error.message);
+  } finally {
+    if (attachmentsDirectory) {
+      await rm(attachmentsDirectory, { recursive: true, force: true });
+    }
   }
 
   logRunDiagnostic("report finalization complete");
 
   return {
     globalExitCode,
+    generationFailed,
     testProcessResult,
   };
 };

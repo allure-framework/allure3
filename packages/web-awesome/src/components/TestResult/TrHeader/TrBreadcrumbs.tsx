@@ -16,8 +16,9 @@ import { getCategoriesBreadcrumbs, revealCategoryNode } from "@/stores/categorie
 import { revealTreeNode } from "@/stores/keyboard";
 import { isSplitMode } from "@/stores/layout";
 import { useI18n } from "@/stores/locale";
-import { categoriesRoute, navigateToCategoriesRoot, navigateToRoot } from "@/stores/router";
+import { categoriesRoute, navigateToCategoriesRoot, navigateToResultsRoot } from "@/stores/router";
 import { getTreeBreadcrumbs } from "@/stores/tree";
+import { getFinalTestResultId } from "@/utils/attempts";
 
 import * as styles from "@/components/TestResult/TrHeader/styles.scss";
 
@@ -131,12 +132,13 @@ export const TrBreadcrumbs = ({ testResult }: TrBreadcrumbs) => {
   };
 
   useEffect(() => clearCloseTimer, []);
-  const { breadcrumbs, name, id } = testResult || {};
+  const { breadcrumbs, name } = testResult || {};
+  const id = getFinalTestResultId(testResult);
   const inCategories = categoriesRoute.value.matches;
   const resultBreadcrumbs = inCategories ? [] : getTreeBreadcrumbs(id);
   const treeBreadcrumbs = inCategories ? getCategoriesBreadcrumbs(id) : resultBreadcrumbs;
   const fallbackBreadcrumbs = treeBreadcrumbs.length ? [] : (breadcrumbs?.[0] ?? []);
-  const navigateToTreeRoot = inCategories ? navigateToCategoriesRoot : navigateToRoot;
+  const navigateToTreeRoot = inCategories ? navigateToCategoriesRoot : navigateToResultsRoot;
 
   const indexedBreadcrumbs = treeBreadcrumbs.map((breadcrumb, index) => ({ ...breadcrumb, index }));
   const groupsCount = indexedBreadcrumbs.length;
@@ -241,7 +243,7 @@ export const TrBreadcrumbs = ({ testResult }: TrBreadcrumbs) => {
       {hiddenBreadcrumbs.length > 0 && moreMenu}
       {trailingBreadcrumbs.map((breadcrumb) => renderGroup(breadcrumb))}
       {fallbackBreadcrumbs.map((item, key) => (
-        <div className={styles["test-result-breadcrumb"]} key={key}>
+        <div className={clsx(styles["test-result-breadcrumb"], styles["test-result-breadcrumb-text"])} key={key}>
           {breadcrumbArrow}
           <BreadcrumbTitle text={Array.isArray(item) ? item.join("") : item} />
         </div>

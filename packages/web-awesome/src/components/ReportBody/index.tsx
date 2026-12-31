@@ -2,11 +2,10 @@ import { capitalize, statusesList } from "@allurereport/core-api";
 import { Counter, Loadable } from "@allurereport/web-components/core";
 
 import { reportStatsStore, statsByEnvStore } from "@/stores";
-import { currentEnvironment, environmentsStore } from "@/stores/env";
+import { currentEnvironment } from "@/stores/env";
 import { useI18n } from "@/stores/locale";
-import { treeStore } from "@/stores/tree";
-import { setTreeStatus, treeStatus } from "@/stores/treeFilters/store";
-import { getUnresolvedStatusCounts } from "@/utils/statuses";
+import { currentResultSummary } from "@/stores/tree";
+import { treeStatus } from "@/stores/treeFilters/store";
 
 import { ReportTab, ReportTabsList } from "../ReportTabs";
 import { TreeList } from "../Tree";
@@ -31,28 +30,15 @@ const Header = () => {
             renderData={(stats) => {
               const envId = currentEnvironment.value;
               const currentEnv = stats[envId] || reportStatsStore.value.data;
-              const statusTabCounts = getUnresolvedStatusCounts(
-                currentEnv,
-                treeStore.value.data,
-                envId,
-                environmentsStore.value.data.map(({ id }) => id),
-              );
-              const statList = statusesList
-                .map((status) => {
-                  return { status, value: statusTabCounts[status] };
-                })
-                .filter((entry): entry is typeof entry & { value: number } => !!entry.value);
-              const isStatListHaveCurrentTab = statList.filter(({ status }) => status === treeStatus.value);
-
-              if (!isStatListHaveCurrentTab.length && treeStatus.value !== "total") {
-                setTreeStatus("total");
-              }
-
-              const allStatuses = statList.map(({ status, value }) => (
-                <ReportTab data-testid={`tab-${status}`} key={status} id={status}>
-                  {capitalize(t(status) ?? status)} <Counter count={value} size="s" status={status} />
-                </ReportTab>
-              ));
+              const statusTabCounts = currentResultSummary.value?.statusCounts ?? currentEnv;
+              const allStatuses = statusesList
+                .filter((status) => statusTabCounts[status] || status === treeStatus.value)
+                .map((status) => (
+                  <ReportTab data-testid={`tab-${status}`} key={status} id={status}>
+                    {capitalize(t(status) ?? status)}{" "}
+                    <Counter count={statusTabCounts[status] ?? 0} size="s" status={status} />
+                  </ReportTab>
+                ));
 
               return (
                 <>

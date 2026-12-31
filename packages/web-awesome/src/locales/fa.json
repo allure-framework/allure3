@@ -24,6 +24,8 @@
     "globalErrors": "خطاهای سراسری",
     "qualityGates": "دروازه‌های کیفیت",
     "categories": "دسته‌بندی‌ها",
+    "resultFailures": "خطاهای رفع‌نشده · {{failed}} ناموفق، {{broken}} خراب (از مجموع {{total}})",
+    "categoryFailures": "{{affected}} از {{total}} دسته دارای خطای رفع‌نشده",
     "resolutionCategories": "رسیدگی‌ها"
   },
   "search": {
@@ -157,6 +159,8 @@
     "all": "همه"
   },
   "ui": {
+    "start": "شروع",
+    "stop": "پایان",
     "labels": "برچسب‌ها",
     "metadata": "فراداده",
     "parameters": "پارامترها",
@@ -184,7 +188,9 @@
     "retry-hash": "هش تکرار",
     "test-case-id": "شناسه‌ی تست‌کیس",
     "attempt": "تلاش {{attempt}} از {{total}}",
-    "retry": "تکرار {{attempt}} از {{total}}",
+    "attempt-number": "تلاش {{attempt}}",
+    "attempt-final": "نهایی",
+    "final-result": "نتیجه‌ی نهایی",
     "at": "در",
     "generated": "ساخته‌شده در",
     "variables": "متغیرها",
@@ -199,13 +205,7 @@
     "gitCommit": "کامیت",
     "openPullRequest": "باز کردن PR",
     "openJobRun": "باز کردن اجرای Job",
-    "breadcrumbs-hidden": "نمایش مسیرهای پنهان",
-    "failureSummary": {
-      "title": "گزارش ناموفق بود",
-      "unsuccessfulTests": "تست‌های ناموفق",
-      "failedQualityGates": "دروازه‌های کیفیت ردشده",
-      "globalErrors": "خطاهای سراسری"
-    }
+    "breadcrumbs-hidden": "نمایش مسیرهای پنهان"
   },
   "shortcuts": {
     "title": "میان‌برهای صفحه‌کلید",
@@ -272,6 +272,9 @@
     "newTabAttachment": "باز کردن پیوست در زبانه‌ی جدید",
     "nextTR": "نتیجه‌ی تست بعدی",
     "prevTR": "نتیجه‌ی تست قبلی",
+    "nextAttempt": "تلاش بعدی",
+    "openAttempt": "باز کردن تلاش",
+    "prevAttempt": "تلاش قبلی",
     "downloadAttachment": "دانلود پیوست",
     "previewAttachment": "پیش‌نمایش",
     "viewCode": "مشاهده‌ی کد",
@@ -375,10 +378,40 @@
         "history": "{{timestamp, timestamp_date}}"
       }
     },
+    "trendDetails": {
+      "comparisonCount": "بر اساس {{count, number}} مقایسه",
+      "growthRate": {
+        "rising": "تعداد تست‌ها در هر اجرا {{value, number(maximumFractionDigits: 1)}} افزایش می‌یابد",
+        "falling": "تعداد تست‌ها در هر اجرا {{value, number(maximumFractionDigits: 1)}} کاهش می‌یابد",
+        "steady": "تعداد تست‌ها پایدار است"
+      },
+      "growthShift": {
+        "rising": "رشد خالص در هر اجرا {{value, number(maximumFractionDigits: 1)}} افزایش می‌یابد",
+        "falling": "رشد خالص در هر اجرا {{value, number(maximumFractionDigits: 1)}} کاهش می‌یابد",
+        "steady": "نرخ تغییر تعداد تست‌ها پایدار است"
+      },
+      "statusRate": {
+        "rising": "روند به نفع اصلاح‌هاست ({{value, number(maximumFractionDigits: 1)}} در هر اجرا)",
+        "falling": "روند به سمت پسرفت‌ها و خرابی‌هاست ({{value, number(maximumFractionDigits: 1)}} در هر اجرا)",
+        "steady": "روند از تعادلی پایدار میان اصلاح‌ها و موارد بدترشدن حکایت دارد"
+      },
+      "statusShift": {
+        "rising": "تراز اصلاح‌ها و موارد بدترشدن با هر اجرا {{value, number(maximumFractionDigits: 1)}} بهبود می‌یابد",
+        "falling": "تراز اصلاح‌ها و موارد بدترشدن با هر اجرا {{value, number(maximumFractionDigits: 1)}} بدتر می‌شود",
+        "steady": "تراز اصلاح‌ها و موارد بدترشدن در هر اجرا پایدار است"
+      },
+      "netChange": "تغییر خالص این اجرا",
+      "cumulativeChange": "تغییر خالص تجمعی",
+      "observed": "مشاهده‌شده",
+      "estimate": "برآورد روند",
+      "number": "{{value, number(signDisplay: exceptZero; maximumFractionDigits: 1)}}",
+      "noChanges": "بدون تغییر"
+    },
     "statusTransitions": {
       "title": "تغییرات وضعیت",
       "legend": {
-        "trend": "نرخ رفع"
+        "cumulativeTrend": "روند تجمعی",
+        "diffTrend": "روند تغییر در هر اجرا"
       },
       "transitions": {
         "new": "$t(transitions:new, capitalize)",
@@ -438,11 +471,16 @@
         "removedunknown": "$t(statuses:unknown) حذف‌شده"
       },
       "legend": {
-        "trend": "روند رشد"
+        "cumulativeTrend": "روند تجمعی",
+        "diffTrend": "روند تغییر در هر اجرا"
       },
       "no-history": "$t(empty:no-history-results)",
       "no-results": "$t(empty:no-results)",
       "tooltips": {
+        "newTests": "تست‌های جدید",
+        "removedTests": "تست‌های حذف‌شده",
+        "number": "{{value, number}}",
+        "statusCount": "{{status}}: {{count}}",
         "current": "آخرین گزارش ({{timestamp, timestamp_long_no_seconds}})",
         "history": "گزارش {{timestamp, timestamp_long_no_seconds}}"
       },
@@ -536,6 +574,10 @@
       "noFavorites": "برای افزودن یک معیار به علاقه‌مندی‌ها، ستاره کنار آن را انتخاب کنید.",
       "noMatches": "هیچ معیار منطبقی یافت نشد",
       "currentValues": "مقادیر فعلی",
+      "avgTrend": "روند میانگین",
+      "sources": "منابع: {{count}}",
+      "mixedUnits": "واحدهای متفاوت",
+      "mixedDirections": "نمونه‌ها دربارهٔ بهتر بودن مقدار بیشتر یا کمتر اختلاف دارند.",
       "historyTitle": "تاریخچه‌ی معیار",
       "noHistory": "هنوز تاریخچه‌ای برای این معیار نیست",
       "date": "{{timestamp, timestamp_long_no_seconds}}",

@@ -4,22 +4,17 @@ import type { TimelineData } from "../types.js";
 
 export const useDurationRange = (data: TimelineData) => {
   const durationDomain = useMemo(() => {
-    const result = data.reduce(
-      (domain, group) => {
-        const durations = group.segments.map((segment) => segment.val);
+    let min = Infinity;
+    let max = -Infinity;
 
-        return {
-          min: Math.min(domain.min, ...durations),
-          max: Math.max(domain.max, ...durations),
-        };
-      },
-      {
-        min: Infinity,
-        max: -Infinity,
-      },
-    );
+    for (const group of data) {
+      for (const segment of group.segments) {
+        min = Math.min(min, segment.val);
+        max = Math.max(max, segment.val);
+      }
+    }
 
-    return [result.min, result.max] as const;
+    return [min, max] as const;
   }, [data]);
 
   const [minDuration, setMinDuration] = useState<number>(durationDomain[0]);

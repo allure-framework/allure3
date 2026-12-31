@@ -1,3 +1,5 @@
+import { gzipReportDataPrefix } from "@allurereport/core-api";
+
 import { normalizeAttachmentContentType } from "./contentTypes.js";
 import { fetchReportAttachment } from "./data.js";
 
@@ -46,11 +48,10 @@ const downloadContentType = (contentType?: string) => {
     : contentType;
 };
 
-export const fetchFromUrl = async ({ id, ext, contentType }: AttachmentPayload) => {
-  const fileName = `${id || "-"}${ext || ""}`;
+const attachmentPath = (id?: string, ext?: string) => `data/attachments/${id || "-"}${ext || ""}`;
 
-  return fetchReportAttachment(`data/attachments/${fileName}?attachment`, contentType);
-};
+export const fetchFromUrl = async ({ id, ext, contentType }: AttachmentPayload) =>
+  fetchReportAttachment(`${attachmentPath(id, ext)}?attachment`, contentType);
 
 export const fetchAttachment = async (
   id: string,
@@ -103,7 +104,34 @@ export const fetchAttachment = async (
 };
 
 export const blobAttachment = async (id: string, ext: string, contentType?: string) => {
-  const response = await fetchFromUrl({ id, ext, contentType: downloadContentType(contentType) });
+  const type = downloadContentType(contentType) ?? "application/octet-stream";
+  const path = attachmentPath(id, ext);
+  const value = globalThis.allureReportDataReady && globalThis.allureReportData?.[path];
+  const { fromBase64 } = Uint8Array as typeof Uint8Array & {
+    fromBase64?: (base64: string) => Uint8Array<ArrayBuffer>;
+  };
+
+  if (
+    fromBase64 &&
+    typeof value === "string" &&
+    value.length >= 1024 * 1024 &&
+    !value.startsWith(gzipReportDataPrefix) &&
+    !path.includes("?") &&
+    /^[\w.+-]+\/[\w.+-]+$/.test(type)
+  ) {
+    // Keep the browser's data URL policy check without parsing a multi-megabyte URL.
+    await fetch(`data:${type};base64,`);
+    try {
+      return new Blob([fromBase64(value)], { type });
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) {
+        throw error;
+      }
+      // The data URL reader can also interpret percent-escaped base64.
+    }
+  }
+
+  const response = await fetchFromUrl({ id, ext, contentType: type });
   return await response.blob();
 };
 

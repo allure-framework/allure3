@@ -40,10 +40,14 @@ import { extension, lookupContentType } from "@allurereport/reader-api";
 
 const defaultStatus: TestStatus = "unknown";
 
-export type StateData = {
-  testCases: Map<string, TestCase>;
+type AttachmentState = {
+  readerAttachmentId: (originalFileName: string) => string;
   attachments: Map<string, AttachmentLink>;
   visitAttachmentLink: (link: AttachmentLink) => void;
+};
+
+export type StateData = AttachmentState & {
+  testCases: Map<string, TestCase>;
 };
 
 const convertRawError = (raw: RawError): TestError => ({
@@ -61,7 +65,7 @@ const convertTestErrors = (raw: RawTestResult): TestResult["errors"] => {
 };
 
 export const testFixtureResultRawToState = (
-  stateData: Pick<StateData, "attachments" | "visitAttachmentLink">,
+  stateData: AttachmentState,
   raw: RawFixtureResult,
   context: ReaderContext,
 ): TestFixtureResult => {
@@ -213,7 +217,7 @@ const createAttachmentStep = (
 };
 
 const processAttachmentLink = (
-  { attachments, visitAttachmentLink }: Pick<StateData, "attachments" | "visitAttachmentLink">,
+  { attachments, readerAttachmentId, visitAttachmentLink }: AttachmentState,
   attach: RawTestAttachment,
 ): AttachmentTestStepResult => {
   if (!attach.originalFileName) {
@@ -228,7 +232,7 @@ const processAttachmentLink = (
     });
   }
 
-  const id = md5(attach.originalFileName);
+  const id = readerAttachmentId(attach.originalFileName);
 
   const previous: AttachmentLink | undefined = attachments.get(id);
 
@@ -330,7 +334,7 @@ const convertLabel = (label: RawTestLabel): TestLabel => {
 };
 
 const convertSteps = (
-  stateData: Pick<StateData, "attachments" | "visitAttachmentLink">,
+  stateData: AttachmentState,
   steps: RawStep[] | undefined,
 ): { convertedSteps: TestStepResult[]; messages: Set<string> } => {
   const convertedSteps: TestStepResult[] = [];
@@ -349,7 +353,7 @@ const convertSteps = (
 };
 
 const convertStep = (
-  stateData: Pick<StateData, "attachments" | "visitAttachmentLink">,
+  stateData: AttachmentState,
   step: RawStep,
 ): { convertedStep: TestStepResult; messages?: Set<string> } => {
   if (step.type === "step") {

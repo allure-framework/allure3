@@ -8,6 +8,7 @@ import { useEffect } from "preact/hooks";
 import { chartsStore, fetchChartsData } from "@/stores/chart";
 import { currentEnvironment } from "@/stores/env";
 import { useI18n } from "@/stores/locale";
+import { getReportInfo } from "@/stores/reportInfo";
 
 import * as styles from "./styles.scss";
 
@@ -16,6 +17,7 @@ const currentTheme = computed(() => themeStore.value.current);
 export const Charts = () => {
   const { t } = useI18n("charts");
   const { t: empty } = useI18n("empty");
+  const createdAt = getReportInfo()?.createdAt;
 
   useEffect(() => {
     fetchChartsData();
@@ -36,7 +38,7 @@ export const Charts = () => {
           const charts = Object.entries(currentChartsData).map(([chartId, value]) => {
             return (
               <GridItem key={chartId} className={styles["overview-grid-item"]}>
-                <ChartWidget chartData={value} t={t} empty={empty} />
+                <ChartWidget chartData={value} t={t} empty={empty} createdAt={createdAt} />
               </GridItem>
             );
           });

@@ -1,0 +1,12 @@
+[
+  {
+    "keyword": "Feature",
+    "uri": "features/login.feature",
+    "elements": [{ "type": "scenario", "name": "Sign in" }]
+  },
+  {
+    "keyword": "Feature",
+    "uri": "features/cart.feature",
+    "elements": [{ "type": "scenario", "name": "Add an item" }]
+  }
+]

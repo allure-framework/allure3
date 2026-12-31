@@ -1,6 +1,8 @@
 import { realpathSync } from "node:fs";
 import { basename, relative, resolve, sep } from "node:path";
 
+import type { DumpSource } from "./dumpAttachments.js";
+
 export const ARTIFACTS_MANIFEST_FILENAME = "artifacts.json";
 
 export type ReportArtifact = {
@@ -13,6 +15,7 @@ export type ReportArtifactsManifest = ReportArtifact[];
 export type RestoreStateDumpInput = {
   artifactPath?: string;
   path: string;
+  source?: DumpSource;
   recordArtifact?: boolean;
 };
 

@@ -10,7 +10,11 @@ import { afterEach, describe, expect, it } from "vite-plus/test";
 const execute = promisify(execFile);
 const cli = fileURLToPath(new URL("../../cli.js", import.meta.url));
 const directories: string[] = [];
-const runGate = async (config: string, flags: string[] = [], { withResults = true } = {}) => {
+const runGate = async (
+  config: string,
+  flags: string[] = [],
+  { withResults = true, files = {} }: { withResults?: boolean; files?: Record<string, string> } = {},
+) => {
   const cwd = await mkdtemp(join(tmpdir(), "allure-quality-gate-"));
   directories.push(cwd);
   const results = join(cwd, "allure-results");
@@ -20,6 +24,9 @@ const runGate = async (config: string, flags: string[] = [], { withResults = tru
       join(results, "test-result.json"),
       JSON.stringify({ name: "Passed test", fullName: "Passed test", status: "passed", start: 1, stop: 2 }),
     );
+    for (const [name, content] of Object.entries(files)) {
+      await writeFile(join(results, name), content);
+    }
   }
   await writeFile(join(cwd, "allurerc.yml"), config);
   const env = { ...process.env };
@@ -41,6 +48,38 @@ afterEach(async () => {
 });
 
 describe("serialized quality-gate command", { timeout: 20000 }, () => {
+  it.each([
+    ["second-result.json", '{"name":"Failed test","status":"failed"'],
+    ["second-metric.json", '[{"key":"latency","id":"slow","value":29,"start":1,"stop":2}'],
+  ])("rejects an incomplete gate input in %s", async (name, content) => {
+    const config = `
+qualityGate:
+  rules:
+    - maxFailures: 0
+    - metricMax: {key: latency, value: 10}
+`;
+    const files = { "first-metric.json": '[{"key":"latency","id":"fast","value":1,"start":1,"stop":2}]' };
+    const control = await runGate(config, [], { files: { ...files, "unrelated.json": content } });
+    expect(control.code).toBe(0);
+
+    const result = await runGate(config, [], { files: { ...files, [name]: content } });
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain("incompleteResults");
+    expect(result.stderr).toContain(name);
+  });
+
+  it("evaluates the quality gate with an invalid filter in the unused TestOps config", async () => {
+    const result = await runGate(`
+testops:
+  filter: "\${{ invalid. }}"
+qualityGate:
+  rules:
+    - minTestsCount: 2
+`);
+    expect(result.code).toBe(1);
+    expect(result.stdout + result.stderr).toContain("minTestsCount");
+  });
+
   it("skips a disabled gate without requiring result directories", async () => {
     const result = await runGate(
       `

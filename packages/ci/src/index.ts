@@ -1,6 +1,6 @@
 export * from "./reportContext.js";
 export * from "./reportMarkdown.js";
-export { applyAllureCiEnv } from "./ciEnv.js";
+export { applyAllureCiEnv, readAllureCiEnv } from "./ciEnv.js";
 export { detect } from "./detect.js";
 export { createReportCiContext } from "./helpers/reportCiContext.js";
 export { isLocalCiDescriptor } from "./detectors/local.js";

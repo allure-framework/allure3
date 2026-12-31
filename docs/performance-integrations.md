@@ -1,12 +1,19 @@
 # Performance integrations
 
-Allure 3 uses Allure JS 3.15 integrations for native Node.js measures and AQL benchmarks.
+Allure 3 uses Allure JS integrations for native Node.js measures and AQL benchmarks.
 
 ## Generator measures
 
 `ALLURE_PERF_METRICS=1` enables native measures for generator stages. The generator only creates measures with stable metric keys and clears its unique marks. It does not install an observer or an Allure runtime, collect Allure results, write metric files, or insert its own measurements into report history.
 
-Instrumentation belongs to the dedicated performance probe, not to ordinary core unit tests. Only `vitest.perf.config.ts` installs the performance setup; helper tests may create synthetic native measures, but do not publish them into the CI report. The probe setup starts an `allure-node-performance` session in `beforeEach` and stops it in `afterEach`, while the test runtime context is active. File-level `afterAll` publication does not reach the reporter in the current Allure Vitest/Vite+ combination. Tests sharing a worker must not run concurrent instrumentation sessions; parallel workers have independent observers. The configured Allure test reporter provides the runtime and writes collected measures as `<uuid>-metric.json` batches (`<uuid>-perf.json` with older reporters) in its results directory. Application measures remain in the native timeline; profiling does not clear entries belonging to other callers.
+The dedicated performance probe requires `allure-node-performance` 3.17.0 or later. The probe starts
+one instrumentation session and calls `stop()` to publish or `stop.discard()` to drop all collected
+measures before the test runtime ends. Ordinary core unit tests do not start this session.
+File-level `afterAll` publication does not reach the current Allure Vitest reporter.
+Only one instrumentation session can run per worker at a time. Parallel workers have independent observers.
+The Allure reporter provides the runtime and writes collected measures as `<uuid>-metric.json` batches
+(`<uuid>-perf.json` with older reporters) in its results directory. Profiling leaves application measures
+in the native timeline.
 
 A standalone `allure generate` invocation no longer writes self-profiling files, even with the flag enabled. Integration calls without a configured runtime follow Allure JS's standard no-op behavior. The old workload counters and aggregated `.totalMs`/`.avgMs` metrics have been removed; high-frequency store and reader operations are not measured individually.
 
@@ -16,9 +23,47 @@ CI runs a dedicated core probe with the normal Allure reporter:
 
 `yarn workspace @allurereport/core test --config=vitest.perf.config.ts`
 
-The probe is excluded from normal test discovery. It restores downloaded result dumps and generates an unpublished report in the same process as the test runtime. `ALLURE_PERF_DUMPS` may override the default repository-relative `allure-results-*/*.zip` input glob; missing archives fail the probe. The native `allure.total` measure includes restore and generation.
+The probe is excluded from normal test discovery. It restores downloaded result dumps and generates
+an unpublished report in the test process. The native `allure.total` measure covers restore and generation.
+`ALLURE_PERF_DUMPS` overrides the default repository-relative `allure-results-*/*.zip` input glob.
+The probe fails if no archives match or no visible tests remain after restore.
 
-`ALLURE_RESULTS_DIR` selects the reporter output directory. CI copies only its `*-metric.json` files into the main report input, excluding the probe's own test result. The main report reads these metrics through the normal reader and persists them in history. There is no self-profiling snapshot or second generation of plugin files. Reports include all samples from new and legacy files. When combining inputs, include each recording once.
+`ALLURE_RESULTS_DIR` selects the reporter output directory. CI restores the test dumps from
+`test-dumps/*.zip` and records the probe result in `allure-results-performance.zip`.
+With an expected ZIP list, the probe publishes timings only after a successful run with complete
+restore coverage. A partial restore can still pass and produce diagnostics without any timings.
+A rerun can combine earlier test archives with a newly produced archive and measure the full set again.
+A local probe without a configured roster still publishes timings on success.
+
+The main report restores this dump once and persists the available metrics in history.
+When combining inputs, include each recording once.
+
+The **Measure report performance and size** job summary lists expected, downloaded and restored ZIPs,
+plus missing, unexpected and duplicate inputs. Bytes are the compressed file sizes. The summary also
+shows the restored store's total attempts, visible results (excluding retries), and distinct environments.
+A restored ZIP is confirmed by its name and path in the probe report's artifacts manifest. For an outer
+ZIP containing nested dumps, that confirmation means at least one nested dump restored. Complete path
+coverage describes the ZIP roster. A confirmed ZIP can still contain failed tests or missing attachments.
+
+The separate `probe-inputs-<attempt>` artifact contains a small versioned JSON file. It is uploaded even
+if the probe fails, when a complete diagnostic file is available. For a local run, set `ALLURE_PROBE_CONTEXT` to
+a writable JSON path outside the reporter results, or set `GITHUB_STEP_SUMMARY` to capture the summary.
+Diagnostics or a configured roster put the report in a fresh directory under `out/`. Otherwise the
+report uses `out/performance-probe`. CI supplies `ALLURE_PROBE_PROFILE=validate-flat-v1` and
+`ALLURE_PROBE_EXPECTED` (a JSON array of ZIP names). Setting just one variable or using an invalid
+profile suppresses timings. Without a roster, expected inputs and coverage are unknown.
+If the report entry page or manifest cannot be read, restore confirmation is unknown.
+Diagnostic collection runs outside the generation measure.
+
+## Awesome browser timings
+
+The first E2E shard uses its installed Chromium to measure opening the tree, navigating to Timeline and
+following a test result link on a fixed 10,000-test report. The report job imports the three median values
+from the `metrics/` directory of `allure-results-ui` alongside the generator measures. Look for **Awesome UI (10,000 tests)**
+in **Metrics → Table**. The existing `generate.plugin.awesome.timeline` measures the generator's work.
+
+See [Timeline performance](timeline-performance.md) for the measurement boundaries, the history keys and
+the local comparison procedure.
 
 ## AQL benchmarks
 

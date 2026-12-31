@@ -89,6 +89,8 @@ export type ReportContextData = {
 };
 
 export type ReadReportContextFilesOptions = {
+  /** Absolute paths from a single generation. Omit to discover all summaries in an existing output directory. */
+  summaryFiles?: readonly string[];
   onError?: (message: string) => void;
 };
 
@@ -446,7 +448,7 @@ export const readReportContextFiles = async (
   options: ReadReportContextFilesOptions = {},
 ): Promise<ReportContextData> => {
   const { onError } = options;
-  const summaryFiles = await findSummaryFiles(reportDir);
+  const summaryFiles = options.summaryFiles ?? (await findSummaryFiles(reportDir));
   const reports = (
     await Promise.all(summaryFiles.map((summaryFile) => readPluginSummary(reportDir, summaryFile, onError)))
   ).filter((summary): summary is ReportContextTestReport => summary !== undefined);

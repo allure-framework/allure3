@@ -219,7 +219,7 @@ test.describe("commons", () => {
     await expect(treePage.leafLocator).toHaveCount(5);
     await expect(treePage.clearFiltersButtonLocator).not.toBeVisible();
     await expect(treePage.searchLocator).toHaveValue("");
-    await expect(page).toHaveURL(bootstrap.url);
+    await expect(page).toHaveURL(`${bootstrap.url}#results`);
   });
 });
 
@@ -505,6 +505,64 @@ test.describe("suites", () => {
     await expect(treePage.getLeafByTitle("1 without subSuite")).toHaveCount(1);
     await expect(treePage.getLeafByTitle("2 without parentSuite")).toHaveCount(1);
   });
+});
+
+test("batches Shift+A after another tab opens groups in the same report", async ({ page, context }) => {
+  const testResults = Array.from({ length: 12 }, (_, i) => ({
+    name: `test ${i}`,
+    fullName: `test ${i}`,
+    status: i % 2 ? Status.PASSED : Status.FAILED,
+    stage: Stage.FINISHED,
+    labels: [
+      { name: "parentSuite", value: "parent" },
+      { name: "suite", value: `group ${i}` },
+    ],
+  }));
+  const report = await bootstrapReport(
+    { reportConfig: { name: "Shared groups", appendHistory: false }, testResults },
+    { groupBy: ["parentSuite", "suite"] },
+  );
+
+  try {
+    await page.goto(report.url);
+    await expect(treePage.getNthSectionTitleLocator(0)).toHaveText("parent");
+    await page.keyboard.press("Home");
+    await page.keyboard.press("Shift+C");
+    await page.keyboard.press("f");
+    await expect(treePage.leafLocator).toHaveCount(0);
+
+    const other = await context.newPage();
+    await other.goto(report.url);
+    await other.getByText("group 0", { exact: true }).click();
+    await other.getByText("group 2", { exact: true }).click();
+    await expect(new TreePage(other).leafLocator).toHaveCount(2);
+    await page.bringToFront();
+
+    // Read the count only after the second tab has received all earlier storage events.
+    const changes = await other.evaluateHandle(() => ({
+      done: new Promise<number>((resolve) => {
+        let count = 0;
+        window.addEventListener("storage", ({ key }) => {
+          if (key?.endsWith(":expandedTrees") || key?.endsWith(":collapsedTrees")) {
+            count++;
+          }
+          if (key === "tree-update-done") {
+            resolve(count);
+          }
+        });
+      }),
+    }));
+    await page.keyboard.press("Shift+A");
+    await expect(treePage.leafLocator).toHaveCount(testResults.length);
+    await page.evaluate(() => localStorage.setItem("tree-update-done", "1"));
+    const count = await changes.evaluate(({ done }) => done);
+    expect(count).toBeGreaterThan(0);
+    expect(count).toBeLessThanOrEqual(4);
+    await page.reload();
+    await expect(treePage.leafLocator).toHaveCount(testResults.length);
+  } finally {
+    await report.shutdown();
+  }
 });
 
 test("reveals a compact group in the test's environment from its breadcrumb", async ({ page }) => {

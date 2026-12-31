@@ -1,5 +1,7 @@
 import { defaultChartsConfig } from "@allurereport/charts-api";
 import {
+  DEFAULT_ENVIRONMENT,
+  createDictionary,
   incrementStatistic,
   hasRetriesStatusChange,
   type EnvironmentItem,
@@ -18,6 +20,7 @@ import {
   type PluginExpressionFields,
   type PluginContext,
   type PluginSummary,
+  REPORT_ROOT_TAB,
   createPluginSummary,
   generateTimeline,
   getRunSummary,
@@ -119,12 +122,18 @@ export class AwesomePlugin implements Plugin {
     charts: { items: { title: "name" } },
   } as const satisfies PluginExpressionFields;
 
-  // Updating runs retain all assets through done; only start resets this policy.
-  #retainAllAssets = false;
+  // Once updated, a report stays live through done, including its optional assets.
+  #live = false;
 
   #writer: AwesomeDataWriter | undefined;
 
   constructor(readonly options: AwesomePluginOptions = {}) {
+    const tabs = Object.values(REPORT_ROOT_TAB);
+
+    if (options.defaultTab !== undefined && !tabs.includes(options.defaultTab)) {
+      throw new Error(`Invalid defaultTab: expected one of ${tabs.join(", ")}`);
+    }
+
     validateChartsOptions(options.charts ?? []);
   }
 
@@ -153,6 +162,7 @@ export class AwesomePlugin implements Plugin {
       statistics,
       environments,
       allTestEnvGroups,
+      omitEnvGroups,
       globalAttachments,
       globalAttachmentsByEnv,
       globalExitCode,
@@ -161,6 +171,12 @@ export class AwesomePlugin implements Plugin {
       qualityGateResults,
     } = await measure("readData", async () => {
       const testResults = await store.allTestResults({ includeRetries: true, filter });
+      const omitEnvGroups =
+        context.realTime === false &&
+        !this.#live &&
+        !filter &&
+        testResults.length > 0 &&
+        testResults.every((tr) => tr.environment === DEFAULT_ENVIRONMENT);
       const relatedData = await store.relatedByTestResultIds(testResults.map(({ id }) => id));
 
       return {
@@ -172,7 +188,8 @@ export class AwesomePlugin implements Plugin {
         runSummary: getRunSummary(testResults),
         statistics: await store.testsStatistic(filter),
         environments: await store.allEnvironmentIdentities(),
-        allTestEnvGroups: await store.allTestEnvGroups(),
+        allTestEnvGroups: omitEnvGroups ? [] : await store.allTestEnvGroups(testResults),
+        omitEnvGroups,
         globalAttachments: await store.allGlobalAttachments(),
         globalAttachmentsByEnv: await store.allGlobalAttachmentsByEnv(),
         globalExitCode: await store.globalExitCode(),
@@ -247,7 +264,7 @@ export class AwesomePlugin implements Plugin {
         envs: environments,
       });
     });
-    const runSummaryByEnv: Record<string, ReportRunSummary> = {};
+    const runSummaryByEnv = createDictionary<ReportRunSummary>();
 
     for (const { id } of environments) {
       const envRunSummary = getRunSummary(trsByEnvId.get(id) ?? []);
@@ -286,6 +303,7 @@ export class AwesomePlugin implements Plugin {
 
     await measure("timeline", () =>
       generateTimeline(this.#writer!, allTrs, {
+        fixturesByTrId: related.fixturesByTrId,
         minDuration: this.options.timeline?.minDuration,
         environments: {
           idByTrId: envIdByTrId,
@@ -384,24 +402,20 @@ export class AwesomePlugin implements Plugin {
       }),
     );
 
-    const reportDataFiles = !singleFile
-      ? []
-      : perf
-        ? await perf.measure("singleFileReportFiles", async () =>
-            (this.#writer as InMemoryReportDataWriter).reportFiles(),
-          )
-        : (this.#writer as InMemoryReportDataWriter).reportFiles();
+    const reportDataFiles = singleFile
+      ? await measure("singleFileReportFiles", () => (this.#writer as InMemoryReportDataWriter).reportFiles())
+      : [];
 
     const configuredSections = this.options.sections ?? ["charts", "timeline"];
     const sections = hasMetrics
       ? [...new Set([...configuredSections, "metrics"])]
       : configuredSections.filter((section) => section !== "metrics");
 
-    const chartFeatures = !this.#retainAllAssets
+    const chartFeatures = !this.#live
       ? collectChartAssetFeatures(this.options.charts ?? defaultChartsConfig)
       : undefined;
 
-    await measure("staticFiles", () =>
+    const reportInfo = await measure("staticFiles", () =>
       generateStaticFiles({
         ...this.options,
         sections,
@@ -417,6 +431,7 @@ export class AwesomePlugin implements Plugin {
         runSummary,
         runSummaryByEnv,
         reportDataFiles,
+        omitEnvGroups,
         requiredAssetFeatures: chartFeatures
           ? [
               ...chartFeatures,
@@ -426,10 +441,15 @@ export class AwesomePlugin implements Plugin {
           : undefined,
       }),
     );
+
+    // Open result pages keep their document when the same run changes.
+    if (this.#live && !singleFile) {
+      await this.#writer!.writeWidget("live.json", reportInfo);
+    }
   };
 
   start = async (context: PluginContext) => {
-    this.#retainAllAssets = context.realTime === true;
+    this.#live = context.realTime === true;
     const { singleFile } = this.options;
 
     if (singleFile) {
@@ -443,7 +463,7 @@ export class AwesomePlugin implements Plugin {
   };
 
   update = async (context: PluginContext, store: AllureStore) => {
-    this.#retainAllAssets = true;
+    this.#live = true;
     await this.#generateAfterStart(context, store);
   };
 

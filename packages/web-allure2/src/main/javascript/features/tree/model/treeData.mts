@@ -84,7 +84,7 @@ const calculateTime = (items: TreeNode[]): Time => {
       const durationValue = item.time?.duration;
       if (typeof durationValue === "number" && isFinite(durationValue)) {
         time.maxDuration = Math.max(time.maxDuration || 0, durationValue);
-        time.minDuration = Math.min(time.minDuration || durationValue, durationValue);
+        time.minDuration = Math.min(time.minDuration ?? durationValue, durationValue);
         time.sumDuration = (time.sumDuration || 0) + durationValue;
       }
     }

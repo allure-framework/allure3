@@ -15,3 +15,8 @@ describe("Awesome chart configuration", () => {
     expect(act).toThrow(field);
   });
 });
+
+it("rejects an unknown default tab during setup", () => {
+  // @ts-expect-error Config files can supply arbitrary strings at runtime.
+  expect(() => new AwesomePlugin({ defaultTab: "qualityGates" })).toThrow(/defaultTab.*qualityGate\b/);
+});

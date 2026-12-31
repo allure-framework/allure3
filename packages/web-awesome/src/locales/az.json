@@ -24,6 +24,8 @@
     "globalErrors": "Qlobal xətalar",
     "qualityGates": "Keyfiyyət meyarları",
     "categories": "Kateqoriyalar",
+    "resultFailures": "Həll edilməmiş xətalar · {{failed}} uğursuz, {{broken}} pozulmuş (cəmi {{total}})",
+    "categoryFailures": "{{total}} kateqoriyadan {{affected}} kateqoriyada həll edilməmiş xəta var",
     "resolutionCategories": "Resolutions"
   },
   "search": {
@@ -157,6 +159,8 @@
     "all": "Hamısı"
   },
   "ui": {
+    "start": "Başlanğıc",
+    "stop": "Son",
     "labels": "Etiketlər",
     "metadata": "Metaməlumat",
     "parameters": "Parametrlər",
@@ -181,7 +185,9 @@
     "open-link": "Linki aç",
     "copy-link": "Linki kopyala",
     "attempt": "Cəhd {{attempt}} / {{total}}",
-    "retry": "Təkrar cəhd {{attempt}} / {{total}}",
+    "attempt-number": "Cəhd {{attempt}}",
+    "attempt-final": "yekun",
+    "final-result": "Yekun nəticə",
     "at": "tarixində",
     "generated": "Yaradıldı",
     "variables": "Dəyişənlər",
@@ -201,6 +207,9 @@
     "newTabAttachment": "Qoşmanı yeni tabda aç",
     "nextTR": "Növbəti test nəticəsi",
     "prevTR": "Əvvəlki test nəticəsi",
+    "nextAttempt": "Növbəti cəhd",
+    "openAttempt": "Cəhdi aç",
+    "prevAttempt": "Əvvəlki cəhd",
     "downloadAttachment": "Qoşmanı yüklə",
     "previewAttachment": "Önizləmə",
     "viewCode": "Kodu göstər",
@@ -303,10 +312,40 @@
         "history": "{{timestamp, timestamp_date}}"
       }
     },
+    "trendDetails": {
+      "comparisonCount": "{{count, number}} müqayisə əsasında",
+      "growthRate": {
+        "rising": "Testlərin sayı hər icrada {{value, number(maximumFractionDigits: 1)}} artır",
+        "falling": "Testlərin sayı hər icrada {{value, number(maximumFractionDigits: 1)}} azalır",
+        "steady": "Testlərin sayı sabitdir"
+      },
+      "growthShift": {
+        "rising": "Xalis artım hər icrada {{value, number(maximumFractionDigits: 1)}} yüksəlir",
+        "falling": "Xalis artım hər icrada {{value, number(maximumFractionDigits: 1)}} azalır",
+        "steady": "Test sayının dəyişmə sürəti sabitdir"
+      },
+      "statusRate": {
+        "rising": "Meyl düzəlişlərin üstünlüyünü göstərir (hər icrada {{value, number(maximumFractionDigits: 1)}})",
+        "falling": "Meyl geriləmələrin və nasazlıqların üstünlüyünü göstərir (hər icrada {{value, number(maximumFractionDigits: 1)}})",
+        "steady": "Meyl düzəlişlərlə pisləşmələr arasında sabit tarazlığı göstərir"
+      },
+      "statusShift": {
+        "rising": "Düzəlişlərlə pisləşmələrin balansı hər icrada {{value, number(maximumFractionDigits: 1)}} yaxşılaşır",
+        "falling": "Düzəlişlərlə pisləşmələrin balansı hər icrada {{value, number(maximumFractionDigits: 1)}} pisləşir",
+        "steady": "Hər icra üzrə düzəlişlərlə pisləşmələrin balansı sabitdir"
+      },
+      "netChange": "Bu icrada xalis dəyişiklik",
+      "cumulativeChange": "Kumulyativ xalis dəyişiklik",
+      "observed": "Faktiki dəyər",
+      "estimate": "Trend qiyməti",
+      "number": "{{value, number(signDisplay: exceptZero; maximumFractionDigits: 1)}}",
+      "noChanges": "Dəyişiklik yoxdur"
+    },
     "statusTransitions": {
       "title": "Status keçidləri",
       "legend": {
-        "trend": "Düzəlmə əmsalı"
+        "cumulativeTrend": "Yığılan trend",
+        "diffTrend": "İcra üzrə dəyişiklik trendi"
       },
       "transitions": {
         "new": "$t(transitions:new, capitalize)",
@@ -366,11 +405,16 @@
         "removedunknown": "Silinmiş $t(statuses:unknown)"
       },
       "legend": {
-        "trend": "Artım trendi"
+        "cumulativeTrend": "Yığılan trend",
+        "diffTrend": "İcra üzrə dəyişiklik trendi"
       },
       "no-history": "$t(empty:no-history-results)",
       "no-results": "$t(empty:no-results)",
       "tooltips": {
+        "newTests": "Yeni testlər",
+        "removedTests": "Silinmiş testlər",
+        "number": "{{value, number}}",
+        "statusCount": "{{status}}: {{count}}",
         "current": "Son hesabat ({{timestamp, timestamp_long_no_seconds}})",
         "history": "{{timestamp, timestamp_long_no_seconds}} tarixli hesabat"
       },
@@ -464,6 +508,10 @@
       "noFavorites": "Metrikanı seçilmişlərə əlavə etmək üçün yanındakı ulduzu seçin.",
       "noMatches": "Uyğun metrika yoxdur",
       "currentValues": "Cari dəyərlər",
+      "avgTrend": "Orta göstəricinin trendi",
+      "sources": "Mənbələr: {{count}}",
+      "mixedUnits": "Fərqli vahidlər",
+      "mixedDirections": "Nümunələrdə üstün tutulan dəyişmə istiqamətləri fərqlidir.",
       "historyTitle": "Metrik tarixçəsi",
       "noHistory": "Bu metrik üçün hələ tarixçə yoxdur",
       "date": "{{timestamp, timestamp_long_no_seconds}}",

@@ -1,7 +1,9 @@
-import { type TestResult, formatDuration } from "@allurereport/core-api";
+import { formatDuration } from "@allurereport/core-api";
 import { IconButton, Text, allureIcons } from "@allurereport/web-components";
+import { clsx } from "clsx";
 import { type FunctionalComponent } from "preact";
 import { useState } from "preact/hooks";
+import type { ReportRetry } from "types";
 
 import { ArrowButton } from "@/components/ArrowButton";
 import { TestResultError } from "@/components/TestResult/TestResultError";
@@ -13,7 +15,7 @@ import { timestampToDate } from "@/utils/time";
 import * as styles from "@/components/TestResult/TestResultRetriesView/styles.scss";
 
 export type TrRetriesItemProps = {
-  testResultItem: TestResult;
+  testResultItem: ReportRetry;
   attempt: number;
   totalAttempts: number;
 };
@@ -23,7 +25,7 @@ export const TestResultRetriesItem: FunctionalComponent<TrRetriesItemProps> = ({
   attempt,
   totalAttempts,
 }) => {
-  const { id, status, error, stop, duration } = testResultItem;
+  const { id, status, error, stop, duration, excluded } = testResultItem;
   const { message, trace } = error ?? {};
   const [isOpened, setIsOpen] = useState(false);
   const { t } = useI18n("ui");
@@ -37,7 +39,10 @@ export const TestResultRetriesItem: FunctionalComponent<TrRetriesItemProps> = ({
 
   return (
     <div data-testid="test-result-retries-item">
-      <div className={styles["test-result-retries-item-header"]} onClick={() => setIsOpen(!isOpened)}>
+      <div
+        className={clsx(styles["test-result-retries-item-header"], message && styles.expandable)}
+        onClick={message ? () => setIsOpen(!isOpened) : undefined}
+      >
         {Boolean(message) && <ArrowButton isOpened={isOpened} icon={allureIcons.lineArrowsChevronDown} />}
         <div className={styles["test-result-retries-item-wrap"]}>
           <TreeItemIcon status={status} className={styles["test-result-retries-item-status"]} />
@@ -60,16 +65,19 @@ export const TestResultRetriesItem: FunctionalComponent<TrRetriesItemProps> = ({
                 {formattedDuration}
               </Text>
             )}
-            <IconButton
-              icon={allureIcons.lineGeneralLinkExternal}
-              style={"ghost"}
-              size={"s"}
-              className={styles["test-result-retries-item-link"]}
-              onClick={(e: MouseEvent) => {
-                e.stopPropagation();
-                navigateTo(navigateUrl);
-              }}
-            />
+            {!excluded && (
+              <IconButton
+                aria-label={retryTitlePrefix}
+                icon={allureIcons.lineGeneralLinkExternal}
+                style={"ghost"}
+                size={"s"}
+                className={styles["test-result-retries-item-link"]}
+                onClick={(e: MouseEvent) => {
+                  e.stopPropagation();
+                  navigateTo(navigateUrl);
+                }}
+              />
+            )}
           </div>
         </div>
       </div>

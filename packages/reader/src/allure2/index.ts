@@ -185,36 +185,32 @@ export const allure2: ResultsReader = {
       }
     }
 
-    if (isMetricResultFile(originalFileName)) {
-      try {
-        const results = await data.asJson<unknown>();
-
-        if (!Array.isArray(results)) {
-          return false;
-        }
-
-        await visitor.visitMetrics(results as AllureMetricResult[], { readerId, metadata: { originalFileName } });
-
-        return true;
-      } catch (e) {
-        console.error("error parsing", originalFileName, e);
-        return false;
-      }
-    }
-
-    if (originalFileName.endsWith("-result.json")) {
+    const metric = isMetricResultFile(originalFileName);
+    if (metric || originalFileName.endsWith("-result.json")) {
+      const kind = metric ? "metric" : "result";
+      let visiting = false;
       try {
         const parsed = await data.asJson<unknown>();
-
-        if (parsed && isStringAnyRecord(parsed)) {
+        if (metric && Array.isArray(parsed)) {
+          visiting = true;
+          await visitor.visitMetrics(parsed as AllureMetricResult[], { readerId, metadata: { originalFileName } });
+        } else if (!metric && parsed && isStringAnyRecord(parsed)) {
+          visiting = true;
           await processTestResult(visitor, parsed, originalFileName);
+        } else if (!metric && Array.isArray(parsed) && parsed.length === 0) {
+          // An empty Cucumber shard has no features to identify it. Keep the bytes for possible attachment links.
+          visiting = true;
+          await visitor.visitAttachmentFile(data, { readerId });
+        } else {
+          visitor.recordInputFailure?.(data, kind, parsed === undefined ? "read" : "format");
+          return false;
         }
-
         return true;
       } catch (e) {
         if (e instanceof ExpressionError) {
           throw e;
         }
+        visitor.recordInputFailure?.(data, kind, visiting ? "visit" : "read");
         console.error("error parsing", originalFileName, e);
         return false;
       }

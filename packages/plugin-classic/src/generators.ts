@@ -29,13 +29,14 @@ import {
   type ReportTestResult,
   type ReportTreeGroup,
   type ReportTreeLeaf,
+  generateTimeline,
   type PluginContext,
   type ReportFiles,
   createTreeByCategories,
   createTreeByLabels,
   processTree,
 } from "@allurereport/plugin-api";
-import { convertFixtureResult, writeConcurrently } from "@allurereport/plugin-api/internal/report";
+import { convertFixtureResult, convertRetry, writeConcurrently } from "@allurereport/plugin-api/internal/report";
 import {
   copyReportStaticAssets,
   getReportStaticAsset,
@@ -127,6 +128,7 @@ export const generateTestResults = async (
   store: AllureStore,
   options: {
     filter?: ClassicOptions["filter"];
+    timeline?: ClassicOptions["timeline"];
     categories?: CategoryDefinition[];
     pluginId?: string;
     ideaLinks?: boolean | IdeaLinksOptions;
@@ -135,7 +137,12 @@ export const generateTestResults = async (
 ) => {
   const { filter, categories = [] } = options;
   const allTr = await store.allTestResults({ includeRetries: true, filter });
-  const related = await store.relatedByTestResultIds(allTr.map(({ id }) => id));
+  const ids = allTr.map(({ id }) => id);
+  const includedIds = filter ? new Set(ids) : undefined;
+  const related = await store.relatedByTestResultIds(ids);
+
+  await generateTimeline(writer, allTr, { ...options.timeline, fixturesByTrId: related.fixturesByTrId });
+
   let convertedTrs: ReportTestResult[] = [];
 
   for (const tr of allTr) {
@@ -150,7 +157,13 @@ export const generateTestResults = async (
       ...item,
       url: resolveClassicHistoryUrl(item, options.pluginId ?? "", options.resolveHistoryUrl),
     }));
-    convertedTr.retries = related.retriesByTrId.get(tr.id) ?? [];
+    convertedTr.retries = (related.retriesByTrId.get(tr.id) ?? []).map((retry) => {
+      const summary = convertRetry(retry);
+      if (includedIds && !includedIds.has(retry.id)) {
+        summary.excluded = true;
+      }
+      return summary;
+    });
     convertedTr.retry = convertedTr.retries.length > 0;
     convertedTr.isRetry = tr.isRetry;
     convertedTr.setup = convertedTrFixtures.filter((f) => f.type === "before");
@@ -355,6 +368,7 @@ export const generateStaticFiles = async (
     runSummary,
   };
 
+  let index: Buffer;
   try {
     const html = compiledTemplate({
       headTags: headTags.join("\n"),
@@ -368,16 +382,16 @@ export const generateStaticFiles = async (
       singleFile: payload.singleFile,
     });
 
-    await reportFiles.addFile("index.html", injectReportDataScript(html, reportDataFiles));
+    index = injectReportDataScript(html, reportDataFiles);
   } catch (err) {
-    if (err instanceof RangeError) {
-      // eslint-disable-next-line no-console
-      console.error("The report is too large to be generated in the single file mode!");
-      process.exit(1);
+    if (payload.singleFile && err instanceof RangeError) {
+      throw new Error("The report is too large to be generated in the single file mode!", { cause: err });
     }
 
     throw err;
   }
+
+  await reportFiles.addFile("index.html", index);
 };
 
 export const generateTreeByCategories = async (

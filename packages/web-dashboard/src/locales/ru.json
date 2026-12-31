@@ -84,10 +84,43 @@
         "history": "{{timestamp, timestamp_date}}"
       }
     },
+    "trendDetails": {
+      "comparisonCount_one": "На основе {{count, number}} сравнения",
+      "comparisonCount_few": "На основе {{count, number}} сравнений",
+      "comparisonCount_many": "На основе {{count, number}} сравнений",
+      "comparisonCount_other": "На основе {{count, number}} сравнения",
+      "growthRate": {
+        "rising": "Число тестов растёт на {{value, number(maximumFractionDigits: 1)}} за запуск",
+        "falling": "Число тестов сокращается на {{value, number(maximumFractionDigits: 1)}} за запуск",
+        "steady": "Число тестов стабильно"
+      },
+      "growthShift": {
+        "rising": "Чистый прирост тестов увеличивается на {{value, number(maximumFractionDigits: 1)}} с каждым запуском",
+        "falling": "Чистый прирост тестов уменьшается на {{value, number(maximumFractionDigits: 1)}} с каждым запуском",
+        "steady": "Темп изменения числа тестов стабилен"
+      },
+      "statusRate": {
+        "rising": "Тренд в пользу исправлений ({{value, number(maximumFractionDigits: 1)}} за запуск)",
+        "falling": "Тренд в пользу регрессий и поломок ({{value, number(maximumFractionDigits: 1)}} за запуск)",
+        "steady": "По тренду баланс исправлений и ухудшений стабилен"
+      },
+      "statusShift": {
+        "rising": "Баланс исправлений и ухудшений улучшается на {{value, number(maximumFractionDigits: 1)}} с каждым запуском",
+        "falling": "Баланс исправлений и ухудшений ухудшается на {{value, number(maximumFractionDigits: 1)}} с каждым запуском",
+        "steady": "Баланс исправлений и ухудшений за запуск стабилен"
+      },
+      "netChange": "Чистое изменение за запуск",
+      "cumulativeChange": "Накопленное чистое изменение",
+      "observed": "Факт",
+      "estimate": "Оценка тренда",
+      "number": "{{value, number(signDisplay: exceptZero; maximumFractionDigits: 1)}}",
+      "noChanges": "Нет изменений"
+    },
     "statusTransitions": {
       "title": "Переходы статусов",
       "legend": {
-        "trend": "Коэффициент исправлений"
+        "cumulativeTrend": "Накопительный тренд",
+        "diffTrend": "Тренд изменений по запускам"
       },
       "transitions": {
         "new": "$t(transitions:new, capitalize)",
@@ -147,11 +180,16 @@
         "removedunknown": "Удалённый $t(statuses:unknown)"
       },
       "legend": {
-        "trend": "Тренд роста"
+        "cumulativeTrend": "Накопительный тренд",
+        "diffTrend": "Тренд изменений по запускам"
       },
       "no-history": "$t(empty:no-history-results)",
       "no-results": "$t(empty:no-results)",
       "tooltips": {
+        "newTests": "Новые тесты",
+        "removedTests": "Удалённые тесты",
+        "number": "{{value, number}}",
+        "statusCount": "{{status}}: {{count}}",
         "current": "Последний отчёт ({{timestamp, timestamp_long_no_seconds}})",
         "history": "Отчёт от {{timestamp, timestamp_long_no_seconds}}"
       },

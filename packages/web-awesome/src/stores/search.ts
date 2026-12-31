@@ -1,3 +1,4 @@
+import { createDictionary } from "@allurereport/core-api";
 import { ReportFetchError, errorMessageFromUnknown, fetchReportJsonData } from "@allurereport/web-commons";
 import { signal } from "@preact/signals";
 import type { ReportSearchDocument } from "types";
@@ -130,10 +131,10 @@ export const searchNodeIds = (searchIndex: ReportSearchIndex, query: string) => 
 export const searchIndexesStore = signal<StoreSignalState<Record<string, ReportSearchIndex>>>({
   loading: false,
   error: undefined,
-  data: {},
+  data: createDictionary<ReportSearchIndex>(),
 });
 
-const loadingSearchEnvIds = new Set<string>();
+let loadingSearchEnvIds = new Set<string>();
 const failedSearchEnvIds = new Set<string>();
 
 const searchIndexPath = (env: string) => `widgets/${env}/search-index.json`;
@@ -141,26 +142,25 @@ const isMissingSearchIndexError = (error: unknown) =>
   error instanceof ReportFetchError && error.response.status === 404;
 
 export const resetSearchIndexes = () => {
-  loadingSearchEnvIds.clear();
+  loadingSearchEnvIds = new Set();
   failedSearchEnvIds.clear();
   searchIndexesStore.value = {
     loading: false,
     error: undefined,
-    data: {},
+    data: createDictionary<ReportSearchIndex>(),
   };
 };
 
 export const fetchEnvSearchIndexes = async (envs: string[]) => {
-  const currentData = searchIndexesStore.peek().data ?? {};
-  const envsToFetch = envs.filter(
-    (env) => !currentData[env] && !loadingSearchEnvIds.has(env) && !failedSearchEnvIds.has(env),
-  );
+  const loading = loadingSearchEnvIds;
+  const currentData = searchIndexesStore.peek().data ?? createDictionary<ReportSearchIndex>();
+  const envsToFetch = envs.filter((env) => !currentData[env] && !loading.has(env) && !failedSearchEnvIds.has(env));
 
   if (envsToFetch.length === 0) {
     return;
   }
 
-  envsToFetch.forEach((env) => loadingSearchEnvIds.add(env));
+  envsToFetch.forEach((env) => loading.add(env));
 
   searchIndexesStore.value = {
     ...searchIndexesStore.peek(),
@@ -175,7 +175,12 @@ export const fetchEnvSearchIndexes = async (envs: string[]) => {
         documents: await fetchReportJsonData<ReportSearchDocument[]>(searchIndexPath(env), { bustCache: true }),
       })),
     );
-    const loadedSearchIndexes: Record<string, ReportSearchIndex> = {};
+    // An older request must not repopulate the cache after a live reload.
+    if (loading !== loadingSearchEnvIds) {
+      return;
+    }
+
+    const loadedSearchIndexes = Object.assign(createDictionary<ReportSearchIndex>(), searchIndexesStore.peek().data);
     let error: string | undefined;
 
     for (const [index, result] of documentsByEnv.entries()) {
@@ -194,10 +199,7 @@ export const fetchEnvSearchIndexes = async (envs: string[]) => {
     }
 
     searchIndexesStore.value = {
-      data: {
-        ...(searchIndexesStore.peek().data ?? {}),
-        ...loadedSearchIndexes,
-      },
+      data: loadedSearchIndexes,
       loading: false,
       error,
     };
@@ -209,6 +211,6 @@ export const fetchEnvSearchIndexes = async (envs: string[]) => {
       loading: false,
     };
   } finally {
-    envsToFetch.forEach((env) => loadingSearchEnvIds.delete(env));
+    envsToFetch.forEach((env) => loading.delete(env));
   }
 };

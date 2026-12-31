@@ -63,6 +63,7 @@ vi.mock("node:process", async (importOriginal) => {
     exit: exitFn,
   };
 });
+vi.mock("../../src/utils/cleanOutput.js", () => ({ cleanOutputDirectory: vi.fn() }));
 vi.mock("node:fs/promises", async (importOriginal) => ({
   ...(await importOriginal()),
   realpath: vi.fn().mockResolvedValue("/cwd"),
@@ -73,7 +74,6 @@ vi.mock("@allurereport/core", async () => {
 
   return {
     AllureReport: AllureReportMock,
-    isFileNotFoundError: vi.fn().mockReturnValue(false),
     readConfig: vi.fn(),
   };
 });
@@ -160,6 +160,40 @@ describe("watch command --new-only with dynamic directory discovery", () => {
     expect(server?.stop).toHaveBeenCalled();
     expect(vi.mocked(notifySignals).mock.results.at(-1)?.value.dispose).toHaveBeenCalled();
   });
+  it("requests real-time plugin selection when resolving the shared config", async () => {
+    await run(WatchCommand, ["watch"]);
+
+    expect(readConfig).toHaveBeenCalledWith("/cwd", undefined, expect.objectContaining({ realTime: true }));
+  });
+
+  it("keeps configured plugin IDs when they overlap with internal watch plugins", async () => {
+    const { AllureReportMock } = await import("../utils.js");
+    const ids = ["watch log", "watch log-2", "server reload"];
+    const plugins = ids.map((id) => ({ id, enabled: true, options: {}, plugin: {} }));
+    vi.mocked(readConfig, { partial: true }).mockResolvedValueOnce({ output: "./allure-report", plugins });
+
+    await run(WatchCommand, ["watch"]);
+
+    const config = AllureReportMock.mock.calls[0][0] as { plugins: typeof plugins };
+    expect(config.plugins).toEqual(expect.arrayContaining(plugins));
+    expect(new Set(config.plugins.map(({ id }) => id)).size).toBe(ids.length + 2);
+  });
+
+  it("opens the first enabled report requesting open", async () => {
+    vi.mocked(readConfig, { partial: true }).mockResolvedValueOnce({
+      output: "./allure-report",
+      plugins: [
+        { id: "disabled", enabled: false, options: { open: true }, plugin: {} },
+        { id: "active", enabled: true, options: { open: true }, plugin: {} },
+      ],
+    });
+
+    await run(WatchCommand, ["watch"]);
+
+    const server = await vi.mocked(serve).mock.results.at(-1)?.value;
+    expect(server.open).toHaveBeenCalledWith(expect.stringMatching(/active$/));
+  });
+
   it("only skips the backlog for directories present at the initial scan, not ones discovered later", async () => {
     await run(WatchCommand, ["watch", "--new-only"]);
 

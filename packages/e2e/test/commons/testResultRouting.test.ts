@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import type { ReportTestResult, TestResultRegistry } from "@allurereport/plugin-api";
+import { md5, type TestResultRegistry } from "@allurereport/plugin-api";
 import AwesomePlugin from "@allurereport/plugin-awesome";
 import ClassicPlugin from "@allurereport/plugin-classic";
 import DashboardPlugin from "@allurereport/plugin-dashboard";
@@ -28,6 +28,12 @@ for (const singleFile of [false, true]) {
               plugin: new AwesomePlugin({ singleFile, sections: ["timeline", "charts"], defaultSection: "timeline" }),
             },
             { id: "classic", enabled: true, options: {}, plugin: new ClassicPlugin({ singleFile }) },
+            {
+              id: "classic-passed",
+              enabled: true,
+              options: {},
+              plugin: new ClassicPlugin({ singleFile, filter: (tr) => tr.status === Status.PASSED }),
+            },
             { id: "dashboard", enabled: true, options: {}, plugin: new DashboardPlugin({ singleFile }) },
           ],
         },
@@ -37,6 +43,7 @@ for (const singleFile of [false, true]) {
             name: "Earlier attempt",
             fullName: "routing-test",
             status: Status.FAILED,
+            statusDetails: { message: "First failure", trace: "First stack frame" },
             stage: Stage.FINISHED,
             start: 1000,
             stop: 1100,
@@ -60,22 +67,7 @@ for (const singleFile of [false, true]) {
       expect(current).toBeDefined();
       currentId = current!.id;
 
-      const resultPath = `data/test-results/${currentId}.json`;
-      let resultJson: string;
-      if (singleFile) {
-        const html = await readFile(join(report.reportDir, "awesome/index.html"), "utf8");
-        const encoded = [...html.matchAll(/d\("([^"]+)","([A-Za-z0-9+/=]+)"\)/g)].find(
-          ([, name]) => name === resultPath,
-        )?.[2];
-        expect(encoded).toBeDefined();
-        resultJson = Buffer.from(encoded!, "base64").toString("utf8");
-      } else {
-        resultJson = await readFile(join(report.reportDir, "awesome", resultPath), "utf8");
-      }
-      const currentResult: ReportTestResult = JSON.parse(resultJson);
-      const earlier = currentResult.retries?.find(({ name }) => name === "Earlier attempt");
-      expect(earlier).toBeDefined();
-      earlierId = earlier!.id;
+      earlierId = md5("routing-earlier");
     });
 
     test.afterAll(async () => report?.shutdown());
@@ -98,8 +90,16 @@ for (const singleFile of [false, true]) {
 
       url.hash = "categories";
       await page.goto(url.href);
+      const emptyCategories = page.getByText("No categories results available", { exact: true });
+      await expect(emptyCategories).toBeVisible();
       await expect(page).toHaveURL(url.href);
       await expect(page.locator("html")).toHaveAttribute("data-section", "default");
+      await expect(page.getByTestId("nav-tab-categories")).toHaveCount(0);
+
+      await page.reload();
+      await expect(emptyCategories).toBeVisible();
+      await expect(page).toHaveURL(url.href);
+      await expect(page.getByTestId("nav-tab-categories")).toHaveCount(0);
     });
 
     if (!singleFile) {
@@ -153,6 +153,24 @@ for (const singleFile of [false, true]) {
         });
       }
     }
+
+    test("classic links only to retries included in the report", async ({ page }) => {
+      const retry = page.getByTestId("test-result-retries-item");
+      const openAttempt = retry.getByRole("button", { name: "Attempt 1 of 2" });
+
+      await page.goto(new URL(`/classic/index.html#testresult/${currentId}/retries`, report.url).href);
+      await openAttempt.press("Enter");
+      await expect(page.getByTestId("test-result-info-title")).toHaveText("Earlier attempt");
+
+      const filtered = new URL(`/classic-passed/index.html#testresult/${currentId}/retries`, report.url);
+      await page.goto(filtered.href);
+      await expect(retry.getByTestId("test-result-retries-item-message")).toHaveText("First failure");
+      await expect(openAttempt).toHaveCount(0);
+      await retry.getByRole("button").press("Enter");
+      await retry.getByTestId("test-result-error-message").click();
+      await expect(retry.getByTestId("test-result-error-trace")).toContainText("First stack frame");
+      await expect(page).toHaveURL(filtered.href);
+    });
 
     for (const frontend of ["awesome", "classic"] as const) {
       test(`${frontend} opens exact attempts and handles hash changes and browser history`, async ({ page }) => {

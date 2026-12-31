@@ -1,3 +1,4 @@
+import { groupTimelineByHost } from "@allurereport/web-commons";
 import { Loadable, PageLoader, Widget } from "@allurereport/web-components/core";
 import { Grid, GridItem } from "@allurereport/web-components/Grid";
 import { Timeline as AllureTimeline } from "@allurereport/web-components/Timeline";
@@ -5,10 +6,11 @@ import { computed } from "@preact/signals";
 import { useEffect, useMemo } from "preact/hooks";
 
 import { useI18n } from "@/stores";
-import { fetchTimelineData, groupTimelineByHost, timelineStore } from "@/stores/timeline";
-import { navigateTo } from "@/utils/navigate";
+import { fetchTimelineData, timelineStore } from "@/stores/timeline";
 
 import * as styles from "./styles.scss";
+
+const getTestResultHref = (id: string) => new URL(`#testresult/${id}`, window.location.href).href;
 
 // Classic charts sit next to the side nav, so keep duration labels like "13s 968ms" from overlapping
 const MIN_TICK_SPACING = 100;
@@ -25,6 +27,7 @@ const Timeline = () => {
   const translations = useMemo(
     () => ({
       empty: t("empty"),
+      fixtureLabels: { before: t("execution:setup"), after: t("execution:teardown"), unknown: t("statuses:unknown") },
       selected: (props: { count: number; percentage: string; minDuration: string; maxDuration: string }) =>
         t("selected", {
           count: props.count,
@@ -55,14 +58,14 @@ const Timeline = () => {
               )}
               {groups.map(({ data, host }) => (
                 <GridItem key={host} className={styles["timeline-grid-item"]}>
-                  <Widget title={t("host", { host })}>
+                  <Widget title={t("host", { host: host || t("statuses:unknown") })}>
                     <AllureTimeline
                       data={data}
                       dataId={host}
                       width={100}
                       minTickSpacing={MIN_TICK_SPACING}
                       translations={translations}
-                      onTestResultClick={(testResultId) => navigateTo(`testresult/${testResultId}`)}
+                      getTestResultHref={getTestResultHref}
                     />
                   </Widget>
                 </GridItem>

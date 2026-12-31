@@ -155,11 +155,14 @@ describe("ProgressPlugin", () => {
     const { stream } = createTtyStream();
     const originalWrite = stream.write;
     const plugin = new ProgressPlugin({ stream: stream as any, minRenderIntervalMs: 0 });
-    const patchedWrite = stream.write;
+    const { realtime } = createRealtime();
     const store = {
       testsStatistic: vi.fn().mockRejectedValue(new Error("store unavailable")),
     } as unknown as AllureStore;
 
+    expect(stream.write === originalWrite).toBe(true);
+    await plugin.start({} as PluginContext, store, realtime);
+    const patchedWrite = stream.write;
     await expect(plugin.done({} as PluginContext, store)).rejects.toThrow("store unavailable");
 
     expect(patchedWrite).not.toBe(originalWrite);

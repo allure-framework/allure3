@@ -12,6 +12,7 @@ export type {
   ReportResolutionTestResult,
   ReportRunSummary,
   ReportSearchDocument,
+  ReportRetry,
   ReportStatus,
   ReportTestResult,
   ReportTestResultGroup,

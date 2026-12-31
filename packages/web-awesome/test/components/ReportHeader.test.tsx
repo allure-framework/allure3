@@ -47,7 +47,7 @@ vi.mock("@/stores/env", () => ({ currentEnvironment }));
 
 vi.mock("@/utils/time", () => ({
   timestampToDate: (value: number, options?: Intl.DateTimeFormatOptions) =>
-    `${options?.month === "long" ? "long" : "default"}:${value}`,
+    value === 1779887537802000000 ? undefined : `${options?.month === "long" ? "long" : "default"}:${value}`,
 }));
 
 beforeEach(() => {
@@ -102,6 +102,23 @@ describe("components > ReportHeader", () => {
 
     // "long:1000" (the report-wide start) is not a substring of the rendered "long:10000".
     expect(screen.getByTestId("report-data")).toHaveTextContent("long:10000");
+  });
+
+  it("should fall back to generated time when the run start is outside the valid Date range", () => {
+    (getReportOptions as Mock).mockReturnValue({
+      reportName: "Wrike report",
+      createdAt: 42,
+      runSummary: {
+        start: 1779887537802000000,
+        stop: 1779887537802000000,
+        duration: 0,
+      },
+    });
+
+    render(<ReportHeader />);
+
+    expect(screen.getByTestId("report-data")).toHaveTextContent("long:42");
+    expect(screen.getByTestId("report-data")).not.toHaveTextContent("undefined");
   });
 
   it("should fall back to generated time when the selected environment has no launch interval", () => {

@@ -40,8 +40,8 @@ export interface Config {
   resolutions?: ResolutionsConfig;
   defaultLabels?: DefaultLabelsConfig;
   /**
-   * Signals that the report's plugins shouldn't be executed, but test results should be archived
-   * Archived test results can be restored later
+   * Archive results for later restoration instead of assembling a report.
+   * Only enabled plugins whose constructors declare supportsDump participate.
    */
   dump?: string;
   /**

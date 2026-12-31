@@ -78,10 +78,42 @@
         "history": "{{timestamp, timestamp_date}}"
       }
     },
+    "trendDetails": {
+      "comparisonCount_one": "מבוסס על {{count, number}} השוואה",
+      "comparisonCount_two": "מבוסס על {{count, number}} השוואות",
+      "comparisonCount_other": "מבוסס על {{count, number}} השוואות",
+      "growthRate": {
+        "rising": "מספר הבדיקות גדל ב־{{value, number(maximumFractionDigits: 1)}} בכל הרצה",
+        "falling": "מספר הבדיקות קטן ב־{{value, number(maximumFractionDigits: 1)}} בכל הרצה",
+        "steady": "מספר הבדיקות יציב"
+      },
+      "growthShift": {
+        "rising": "הגידול נטו עולה ב־{{value, number(maximumFractionDigits: 1)}} בכל הרצה",
+        "falling": "הגידול נטו יורד ב־{{value, number(maximumFractionDigits: 1)}} בכל הרצה",
+        "steady": "קצב השינוי במספר הבדיקות יציב"
+      },
+      "statusRate": {
+        "rising": "המגמה נוטה לכיוון התיקונים ({{value, number(maximumFractionDigits: 1)}} להרצה)",
+        "falling": "המגמה נוטה לכיוון הנסיגות והתקלות ({{value, number(maximumFractionDigits: 1)}} להרצה)",
+        "steady": "המגמה מצביעה על איזון יציב בין תיקונים להחמרות"
+      },
+      "statusShift": {
+        "rising": "המאזן בין תיקונים להחמרות משתפר ב־{{value, number(maximumFractionDigits: 1)}} בכל הרצה",
+        "falling": "המאזן בין תיקונים להחמרות מחמיר ב־{{value, number(maximumFractionDigits: 1)}} בכל הרצה",
+        "steady": "המאזן בין תיקונים להחמרות בכל הרצה יציב"
+      },
+      "netChange": "שינוי נטו בהרצה זו",
+      "cumulativeChange": "שינוי נטו מצטבר",
+      "observed": "נצפה",
+      "estimate": "אומדן מגמה",
+      "number": "{{value, number(signDisplay: exceptZero; maximumFractionDigits: 1)}}",
+      "noChanges": "אין שינויים"
+    },
     "statusTransitions": {
       "title": "מעברי סטטוס",
       "legend": {
-        "trend": "שיעור תיקון"
+        "cumulativeTrend": "מגמה מצטברת",
+        "diffTrend": "מגמת השינוי בכל הרצה"
       },
       "transitions": {
         "new": "$t(transitions:new, capitalize)",
@@ -141,11 +173,16 @@
         "removedunknown": "הוסר $t(statuses:unknown)"
       },
       "legend": {
-        "trend": "מגמת צמיחה"
+        "cumulativeTrend": "מגמה מצטברת",
+        "diffTrend": "מגמת השינוי בכל הרצה"
       },
       "no-history": "$t(empty:no-history-results)",
       "no-results": "$t(empty:no-results)",
       "tooltips": {
+        "newTests": "בדיקות חדשות",
+        "removedTests": "בדיקות שהוסרו",
+        "number": "{{value, number}}",
+        "statusCount": "{{status}}: {{count}}",
         "current": "דוח אחרון ({{timestamp, timestamp_long_no_seconds}})",
         "history": "דוח מ-{{timestamp, timestamp_long_no_seconds}}"
       },

@@ -2,6 +2,7 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setImmediate } from "node:timers/promises";
 
 import { ChartType } from "@allurereport/charts-api";
 import type {
@@ -35,6 +36,8 @@ import {
   generateResolutionCategories,
   generateSearchIndex,
   generateStatistic,
+  generateTestCases,
+  generateTestEnvGroups,
   generateTestResults,
   generateTree,
 } from "../src/generators.js";
@@ -46,7 +49,7 @@ beforeEach(async () => {
   await label("coverage", "report-output");
 });
 import type { AwesomeDataWriter } from "../src/writer.js";
-import { FileSystemReportDataWriter } from "../src/writer.js";
+import { FileSystemReportDataWriter, ReportFileDataWriter } from "../src/writer.js";
 
 const getTestResultsStats = (trs: TestResult[], filter: (tr: TestResult) => boolean = () => true) => {
   const trsToProcess = trs.filter(filter);
@@ -120,6 +123,74 @@ const mockFixtureResult = (
     steps: [],
     sourceMetadata: { readerId: "system", metadata: {} },
   }) as TestFixtureResult;
+
+it("drains pending cards and preserves the first rejection without starting another batch", async () => {
+  const cards = Array.from({ length: 65 }, (_, i) => mockTestResult(String(i), "test", "passed"));
+  const error = new Error("card write failed");
+  let finished = false;
+  const addFile = vi.fn(async (path: string) => {
+    if (path.endsWith("/0.json")) {
+      await setImmediate();
+      finished = true;
+      throw new Error("late failure");
+    }
+    if (path.endsWith("/1.json")) {
+      throw error;
+    }
+    return path;
+  });
+
+  await expect(generateTestCases(new ReportFileDataWriter({ addFile }), cards)).rejects.toBe(error);
+  expect(finished).toBe(true);
+  expect(addFile).toHaveBeenCalledTimes(64);
+});
+
+describe("generateTestEnvGroups", () => {
+  const groups = Array.from({ length: 65 }, (_, i) => ({
+    id: `group-${i}`,
+    // Older stores also supply display metadata.
+    name: `test ${i}`,
+    status: "passed" as const,
+    testResultsByEnv: { default: `result-${i}` },
+  }));
+
+  it("writes each group once and waits for the whole batch before starting the next", async () => {
+    const started: string[] = [];
+    const writer = new ReportFileDataWriter({
+      async addFile(path, data) {
+        const index = started.length;
+        started.push(path);
+        expect(JSON.parse(data.toString())).toEqual({ testResultsByEnv: groups[index].testResultsByEnv });
+        if (index === 0) {
+          await setImmediate();
+          expect(started).toHaveLength(64);
+        }
+        return path;
+      },
+    });
+
+    await generateTestEnvGroups(writer, groups);
+
+    expect(started).toEqual(groups.map(({ id }) => `data/test-env-groups/${id}.json`));
+  });
+
+  it("waits for pending writes and reports the first error in input order without starting another batch", async () => {
+    const firstError = new Error("first write failed");
+    const addFile = vi.fn(async (path: string) => {
+      if (path.endsWith("/group-0.json")) {
+        await setImmediate();
+        throw firstError;
+      }
+      if (path.endsWith("/group-1.json")) {
+        throw new Error("second write failed");
+      }
+      return path;
+    });
+
+    await expect(generateTestEnvGroups(new ReportFileDataWriter({ addFile }), groups)).rejects.toBe(firstError);
+    expect(addFile).toHaveBeenCalledTimes(64);
+  });
+});
 
 describe("generateAllCharts", () => {
   it("should count the configured categories in the categories trend", async () => {
@@ -452,6 +523,63 @@ describe("generateTestResults", () => {
 
     return { testResult, writer, store };
   };
+
+  it("should number attempts from the earliest to the final one", async () => {
+    const { writer, store } = historyFixture([]);
+    const [final, second, first, single] = ["final", "second", "first", "single"].map((id) => ({
+      ...mockTestResult(id, "retried test", "passed"),
+      isRetry: id === "second" || id === "first",
+    }));
+    const related = {
+      attachmentsByTrId: new Map(),
+      fixturesByTrId: new Map(),
+      historyByTrId: new Map(),
+      resolutionIssuesByTrId: new Map(),
+      retriesByTrId: new Map([
+        ["final", [second, first]],
+        ["second", [final, first]],
+        ["first", [final, second]],
+        ["single", []],
+      ]),
+    };
+
+    const results = await generateTestResults(writer, store, [final, second, first, single], {
+      pluginId: "awesome",
+      related,
+    });
+
+    expect(Object.fromEntries(results.map(({ id, attempt }) => [id, attempt]))).toEqual({
+      first: 1,
+      second: 2,
+      final: 3,
+      single: undefined,
+    });
+  });
+
+  it("should mark the attempts left out of the report and keep the original numbers", async () => {
+    const { writer, store } = historyFixture([]);
+    const [final, second, first] = ["final", "second", "first"].map((id) => ({
+      ...mockTestResult(id, "retried test", id === "first" ? "passed" : "failed"),
+      isRetry: id !== "final",
+    }));
+    const related = {
+      attachmentsByTrId: new Map(),
+      fixturesByTrId: new Map(),
+      historyByTrId: new Map(),
+      resolutionIssuesByTrId: new Map(),
+      retriesByTrId: new Map([["first", [final, second]]]),
+    };
+
+    Object.assign(store, { retriesByTrId: vi.fn().mockResolvedValue([second, first]) });
+
+    const [result] = await generateTestResults(writer, store, [first], { pluginId: "awesome", related });
+
+    expect(result.attempt).toBe(1);
+    expect(result.retries).toEqual([
+      expect.objectContaining({ id: "final", status: "failed", excluded: true }),
+      expect.objectContaining({ id: "second", status: "failed", excluded: true }),
+    ]);
+  });
 
   it("should use the selected history provider resolver", async () => {
     const item: HistoryTestResult = Object.freeze({

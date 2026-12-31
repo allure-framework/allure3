@@ -9,18 +9,20 @@ import { collapsedEnvironments, currentEnvironment, environmentNameById, environ
 import { flatTree, getFlatTreeNode, setTreeFocusId, treeFocusId, treeScrollPaneToTopPending } from "@/stores/keyboard";
 import { useI18n } from "@/stores/locale";
 import { navigateToTestResult } from "@/stores/router";
-import { currentTrId } from "@/stores/testResult";
+import { currentFinalTrId } from "@/stores/testResults";
 import {
   collapsedTrees,
   filteredTree,
   isTreeOpened,
   noTests,
   noTestsFound,
+  setSubtreeState,
   toggleTree,
   treeStore,
 } from "@/stores/tree";
 import { clearTreeFilters, treeStatus } from "@/stores/treeFilters/store";
-import { createTreeLocalizer } from "@/utils/tree";
+import { formatTimeRange } from "@/utils/time";
+import { createTreeLocalizer, getTreeControlLabels } from "@/utils/tree";
 
 import * as styles from "./styles.scss";
 
@@ -36,7 +38,7 @@ export const TreeList = () => {
   const { t: tControls } = useI18n("controls");
   const { t: tEnvironments } = useI18n("environments");
   const { t: tooltip } = useI18n("transitions");
-  const trId = currentTrId.value;
+  const trId = currentFinalTrId.value;
   const focusedId = treeFocusId.value;
 
   const currentTreeStatus = treeStatus.value;
@@ -85,6 +87,7 @@ export const TreeList = () => {
   const localizers = useMemo(
     () => ({
       tooltip: (key: string, options?: Record<string, string | number>) => tooltip(`description.${key}`, options),
+      timeRange: formatTimeRange,
     }),
     [tooltip],
   );
@@ -125,13 +128,7 @@ export const TreeList = () => {
           );
         }
 
-        const showMoreLabel = tControls("showMore");
-        const subtreeToggleLabels = {
-          "expand-first-level": tControls("expandFirstLevel"),
-          "collapse-to-first-level": tControls("collapseToFirstLevel"),
-          "expand-all": tControls("expandAll"),
-          "collapse-all": tControls("collapseAll"),
-        };
+        const controlLabels = getTreeControlLabels(tControls);
         const treeLocalizer = createTreeLocalizer(localizers);
 
         // render single tree for single environment
@@ -148,14 +145,14 @@ export const TreeList = () => {
                 statistic={soleStatistic}
                 collapsedTrees={collapsedTrees.value}
                 toggleTree={toggleTree}
+                onSubtreeToggle={setSubtreeState}
                 isGroupOpened={isTreeOpened}
                 navigateTo={treeNavigateTo}
                 tree={treeLocalizer(filteredTree.value[soleId])}
                 statusFilter={currentTreeStatus}
                 routeId={trId}
                 focusedId={focusedId}
-                showMoreLabel={showMoreLabel}
-                subtreeToggleLabels={subtreeToggleLabels}
+                {...controlLabels}
                 root
               />
             </div>
@@ -172,14 +169,14 @@ export const TreeList = () => {
                 statistic={statsByEnvStore.value.data[currentEnvironment.value]}
                 collapsedTrees={collapsedTrees.value}
                 toggleTree={toggleTree}
+                onSubtreeToggle={setSubtreeState}
                 isGroupOpened={isTreeOpened}
                 navigateTo={treeNavigateTo}
                 tree={treeLocalizer(currentTree)}
                 statusFilter={currentTreeStatus}
                 routeId={trId}
                 focusedId={focusedId}
-                showMoreLabel={showMoreLabel}
-                subtreeToggleLabels={subtreeToggleLabels}
+                {...controlLabels}
                 root
               />
             </div>
@@ -235,14 +232,14 @@ export const TreeList = () => {
                         reportStatistic={reportStatsStore.value.data}
                         collapsedTrees={collapsedTrees.value}
                         toggleTree={toggleTree}
+                        onSubtreeToggle={setSubtreeState}
                         isGroupOpened={isTreeOpened}
                         statusFilter={currentTreeStatus}
                         navigateTo={treeNavigateTo}
                         tree={treeLocalizer(value)}
                         routeId={trId}
                         focusedId={focusedId}
-                        showMoreLabel={showMoreLabel}
-                        subtreeToggleLabels={subtreeToggleLabels}
+                        {...controlLabels}
                         focusIdPrefix={`${key}:`}
                         root
                       />

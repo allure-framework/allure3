@@ -30,10 +30,11 @@ vi.mock("node:process", async (importOriginal) => ({
   ...(await importOriginal()),
   exit: vi.fn(),
 }));
-vi.mock("@allurereport/core", async () => {
+vi.mock("@allurereport/core", async (importOriginal) => {
   const { AllureReportMock } = await import("../utils.js");
 
   return {
+    ...(await importOriginal<typeof import("@allurereport/core")>()),
     readConfig: vi.fn(),
     AllureReport: AllureReportMock,
   };
@@ -89,20 +90,23 @@ describe("awesome command", () => {
     });
   });
 
-  it("should initialize allure report with default plugin options even when config exists", async () => {
+  it.each([
+    { firstEnabled: true, expectedTab: "qualityGate" },
+    { firstEnabled: false, expectedTab: "results" },
+  ])("uses $expectedTab when the first plugin has enabled=$firstEnabled", async ({ firstEnabled, expectedTab }) => {
     (readConfig as Mock).mockResolvedValueOnce({
       plugins: [
         {
           id: "my-awesome-plugin1",
-          enabled: true,
-          options: {},
-          plugin: new AwesomePlugin({}),
+          enabled: firstEnabled,
+          options: { defaultTab: "qualityGate" },
+          plugin: new AwesomePlugin({ defaultTab: "qualityGate" }),
         },
         {
           id: "my-awesome-plugin2",
           enabled: true,
-          options: {},
-          plugin: new AwesomePlugin({}),
+          options: { defaultTab: "results" },
+          plugin: new AwesomePlugin({ defaultTab: "results" }),
         },
       ],
     });
@@ -116,7 +120,8 @@ describe("awesome command", () => {
         plugins: expect.arrayContaining([
           expect.objectContaining({
             id: "awesome",
-            plugin: expect.any(AwesomePlugin),
+            options: expect.objectContaining({ defaultTab: expectedTab }),
+            plugin: expect.objectContaining({ options: expect.objectContaining({ defaultTab: expectedTab }) }),
           }),
         ]),
       }),
@@ -144,6 +149,7 @@ describe("awesome command", () => {
 
     expect(readConfig).toHaveBeenCalledTimes(1);
     expect(readConfig).toHaveBeenCalledWith(expect.any(String), undefined, {
+      plugins: {},
       name: "foo",
       output: "bar",
       resolutions: { knownIssuesPath: "baz" },
@@ -160,6 +166,7 @@ describe("awesome command", () => {
 
     expect(readConfig).toHaveBeenCalledTimes(1);
     expect(readConfig).toHaveBeenCalledWith(expect.any(String), undefined, {
+      plugins: {},
       output: undefined,
       name: undefined,
       resolutions: { knownIssuesPath: undefined },
@@ -178,13 +185,14 @@ describe("awesome command", () => {
     await run(AwesomeCommand, ["awesome", "--hide-labels", "owner", "--hide-labels", "tag", "./allure-results"]);
 
     expect(readConfig).toHaveBeenCalledWith(expect.any(String), undefined, {
+      plugins: {},
       output: undefined,
       name: undefined,
       resolutions: { knownIssuesPath: undefined },
       historyPath: undefined,
       hideLabels: ["owner", "tag"],
     });
-    const reportConfig = (AllureReport as Mock).mock.calls[0]?.[0];
+    const reportConfig = vi.mocked(AllureReport).mock.calls[0][0];
 
     expect(reportConfig.plugins).toEqual(
       expect.arrayContaining([

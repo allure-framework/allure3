@@ -17,7 +17,7 @@ export type CucumberFeature = {
 export type CucumberFeatureElement = {
   after?: CucumberStep[];
   before?: CucumberStep[];
-  description: string;
+  description?: string | string[];
   id?: string;
   keyword: string;
   line: number;
@@ -37,6 +37,7 @@ export type CucumberStep = {
   output?: string[];
   result: CucumberStepResult;
   rows?: unknown; // CucumberDatatableRow[]
+  table?: { headings: string[]; rows: string[][] }; // Behave
   arguments?: unknown; // CucumberJsStepArgument[]; Cucumber-JS
 };
 
@@ -53,7 +54,7 @@ export type CucumberDatatableRow = {
 
 export type CucumberStepResult = {
   duration?: number;
-  error_message?: string;
+  error_message?: string | string[];
   status: string;
 };
 

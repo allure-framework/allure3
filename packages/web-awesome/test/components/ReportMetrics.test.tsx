@@ -143,13 +143,16 @@ describe("components > ReportMetrics", () => {
     expect(pinned.getByRole("button", { name: "metrics.removeFavorite" })).toHaveFocus();
   });
 
-  it("compares the current mean for repeated measurements while displaying each individual value", async () => {
+  it.each([
+    ["lower", "bad"],
+    ["higher", "good"],
+  ] as const)("labels changes of the mean for repeated %s measurements", async (better, direction) => {
     metricsStore.value = {
       loading: false,
       data: {
         current: [
-          { id: "a", key: "size", value: 2048, unit: "bytes", start: 0, stop: 1 },
-          { id: "b", key: "size", value: 4096, unit: "bytes", start: 1, stop: 2 },
+          { id: "a", key: "size", value: 2048, unit: "bytes", better, start: 0, stop: 1 },
+          { id: "b", key: "size", value: 4096, unit: "bytes", better, start: 1, stop: 2 },
         ],
         history: [{ uuid: "before", name: "Before", timestamp: 1, metrics: { size: 1024 } }],
       },
@@ -158,6 +161,7 @@ describe("components > ReportMetrics", () => {
     fireEvent.click(screen.getByRole("button", { name: "metrics.timelineView" }));
     const timeline = await screen.findByTestId("metrics-timeline");
     const bars = within(timeline).getAllByTestId("metric-interval");
+    expect(bars[0]).toHaveAccessibleName(new RegExp(`Δ metrics.table.avg: .*metrics.${direction}`));
     expect(bars[0]).toHaveTextContent("2 KiB (Δ metrics.table.avg +2 KiB)");
     expect(bars[1]).toHaveTextContent("4 KiB (Δ metrics.table.avg +2 KiB)");
   });
@@ -167,6 +171,22 @@ describe("components > ReportMetrics", () => {
     fireEvent.click(screen.getByRole("button", { name: "metrics.timelineView" }));
     const timeline = await screen.findByTestId("metrics-timeline");
     expect(within(timeline).getByTestId("metric-interval")).toHaveTextContent("2 KiB (+1 KiB)");
+  });
+
+  it("does not label an incompatible measurement as having no history", async () => {
+    metricsStore.value = {
+      loading: false,
+      data: {
+        current: [{ id: "a", key: "time", value: 21, unit: "bytes", unitMismatch: true, start: 0, stop: 21 }],
+        history: [{ uuid: "before", name: "Before", timestamp: 1, metrics: { time: 0.012 } }],
+      },
+    };
+    render(<ReportMetrics />);
+    fireEvent.click(screen.getByRole("button", { name: "metrics.timelineView" }));
+    const interval = await screen.findByTestId("metric-interval");
+
+    expect(interval).toHaveAccessibleName(/21 B/);
+    expect(interval).not.toHaveAccessibleName(/metrics.noHistory|0\.012/);
   });
 
   it("shows an empty timeline without a root or zoom controls when no measurements exist", async () => {
@@ -214,21 +234,21 @@ describe("components > ReportMetrics", () => {
     fireEvent.click(screen.getByRole("button", { name: "metrics.timelineView" }));
     const timeline = await screen.findByTestId("metrics-timeline");
     expect(new URL(window.location.href).searchParams.get("metricsTab")).toBe("timeline");
-    fireEvent.click(within(timeline).getByRole("button", { name: "Run", exact: true }));
+    fireEvent.click(within(timeline).getByRole("button", { name: "Run" }));
     const search = screen.getByRole("textbox", { name: "metrics.search" });
     expect(search).toHaveFocus();
     fireEvent.input(search, { target: { value: "not found" } });
     expect(await screen.findByRole("status")).toHaveTextContent("no-results");
     fireEvent.input(search, { target: { value: "OTHER" } });
     await act(() => screen.getByRole("button", { name: "metrics.clearSearch" }).focus());
-    const option = screen.getByRole("button", { name: "Other root other", exact: true });
-    expect(screen.queryByRole("button", { name: "Run run", exact: true })).not.toBeInTheDocument();
+    const option = screen.getByRole("button", { name: "Other root other" });
+    expect(screen.queryByRole("button", { name: "Run run" })).not.toBeInTheDocument();
     option.focus();
     fireEvent.click(option);
-    const otherPicker = within(timeline).getByRole("button", { name: "Other root", exact: true });
+    const otherPicker = within(timeline).getByRole("button", { name: "Other root" });
     expect(otherPicker).toHaveFocus();
     fireEvent.click(otherPicker);
-    fireEvent.click(screen.getByRole("button", { name: "Run run", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Run run" }));
     expect(within(timeline).queryByText("metrics.noMeasurement")).not.toBeInTheDocument();
     expect(within(timeline).getAllByTestId("metric-interval")).toHaveLength(2);
     fireEvent.click(screen.getByRole("button", { name: "metrics.tableView" }));
@@ -236,7 +256,7 @@ describe("components > ReportMetrics", () => {
     expect(screen.getByRole("region", { name: "metrics.historyTitle Run" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "metrics.timelineView" }));
     expect(
-      within(await screen.findByTestId("metrics-timeline")).getByRole("button", { name: "Run", exact: true }),
+      within(await screen.findByTestId("metrics-timeline")).getByRole("button", { name: "Run" }),
     ).toBeInTheDocument();
   });
 
@@ -263,12 +283,11 @@ describe("components > ReportMetrics", () => {
     const history = screen.getByRole("region", { name: "metrics.historyTitle Attachment size" });
     expect(within(history).getByText("868.93 MiB")).toBeInTheDocument();
     expect(within(history).getByText("886.38 MiB")).toBeInTheDocument();
-    expect(within(history).getByText("878.11 MiB")).toBeInTheDocument();
+    expect(within(history).getAllByText("878.11 MiB")).toHaveLength(2);
     expect(within(history).getByText("-8.27 MiB")).toBeInTheDocument();
-    expect(within(history).getByRole("link", { name: "Previous" })).toHaveAttribute(
-      "href",
-      "https://example.com/previous",
-    );
+    const previousLinks = within(history).getAllByRole("link", { name: "Previous" });
+    expect(previousLinks).toHaveLength(2);
+    for (const link of previousLinks) expect(link).toHaveAttribute("href", "https://example.com/previous");
 
     fireEvent.click(screen.getByText("metrics.currentValues"));
     expect(screen.getAllByText("868.93 MiB")).toHaveLength(6);
@@ -299,6 +318,76 @@ describe("components > ReportMetrics", () => {
       .closest("tr")!;
     expect(within(summary).getAllByText(expected)).toHaveLength(4);
     expect(within(summary).getByText("1")).toBeInTheDocument();
+  });
+
+  it.each(["javascript:alert(1)", "data:text/plain,example", "https://bad\nlink.example", "https://["])(
+    "renders unsafe history URL %s as text in both places",
+    (url) => {
+      showMetrics(2, "ms", [{ uuid: "prior", name: "Prior", timestamp: 1, url, metrics: { size: 0 } }]);
+      fireEvent.click(screen.getAllByRole("button", { name: "Attachment size" })[0]);
+      const history = within(screen.getByRole("region", { name: "metrics.historyTitle Attachment size" }));
+      expect(history.queryByRole("link")).toBeNull();
+      expect(history.getAllByText("Prior")).toHaveLength(2);
+      expect(history.getAllByText("0 ms")).toHaveLength(2);
+    },
+  );
+
+  it("keeps the sample units but suppresses incompatible comparisons", async () => {
+    metricsStore.value = {
+      loading: false,
+      data: {
+        current: [
+          { id: "a", key: "latency", unit: "ms", value: 14, start: 1, stop: 15 },
+          { id: "b", key: "latency", unit: "s", value: 0.014, start: 1, stop: 15 },
+        ],
+        history: [{ uuid: "p", name: "Prior", timestamp: 0, metrics: { latency: 10 } }],
+      },
+    };
+    render(<ReportMetrics />);
+    const summary = within(screen.getByRole("region", { name: "metrics.phaseSummary" }));
+    expect(summary.getByText("metrics.mixedUnits")).toBeVisible();
+    expect(screen.queryByText(/7\.007/)).toBeNull();
+    fireEvent.click(summary.getByRole("button", { name: "latency" }));
+    expect(screen.queryByText("Prior")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "metrics.timelineView" }));
+    const timeline = await screen.findByTestId("metrics-timeline");
+    for (const bar of within(timeline).getAllByTestId("metric-interval")) {
+      expect(bar).toHaveAccessibleName(/metrics.mixedUnits/);
+      expect(bar).not.toHaveAccessibleName(/7\.007/);
+    }
+  });
+
+  it("does not attribute the average to the last sample", async () => {
+    metricsStore.value = {
+      loading: false,
+      data: {
+        current: ["a", "b", "c"].map((source, i) => ({
+          id: source,
+          key: "filter",
+          unit: "ms",
+          value: [7, 4, 1][i],
+          start: 0,
+          stop: 1,
+          source,
+        })),
+        history: [],
+      },
+    };
+    render(<ReportMetrics />);
+    fireEvent.click(screen.getByText("metrics.currentValues"));
+    const row = screen.getByText("metrics.sources").closest("tr")!;
+    expect(within(row).getByText("4 ms")).toBeVisible();
+    fireEvent.click(within(row).getByRole("button", { name: "filter" }));
+    const details = within(screen.getByRole("region", { name: "metrics.historyTitle filter" }));
+    fireEvent.click(details.getByText(/metrics.currentValues/));
+    const last = await details.findByText("c");
+    expect(within(last.closest("tr")!).getByText("1 ms")).toBeVisible();
+  });
+
+  it("preserves a small negative change instead of showing zero", () => {
+    showMetrics(0.9999, "ms", [{ uuid: "p", name: "Previous", timestamp: 1, metrics: { size: 1 } }]);
+    const summary = within(screen.getByRole("region", { name: "metrics.phaseSummary" }));
+    expect(summary.getByText("-0.0001 ms")).toBeVisible();
   });
 
   it("keeps the positive sign when a byte delta crosses the KiB boundary", () => {

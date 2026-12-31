@@ -170,7 +170,7 @@ describe("CI report context", () => {
     const markdown = render(ci);
 
     expect(markdown).toContain(
-      `${reportLine}\n\n**Context:** <a href="${commit}">${sha.slice(0, 8)}</a>, <a href="${run}">${name}</a>`,
+      `${reportLine}\n\n**Context:** *sha* - <a href="${commit}">${sha.slice(0, 8)}</a>, *ci* - <a href="${run}">${name}</a>`,
     );
   });
 
@@ -280,7 +280,9 @@ describe("CI report context", () => {
       jobRunUid: "",
     });
 
-    expect(markdown).toContain(`${reportLine}\n\n**Context:** <a href="http://ci.example.com/run/42">jenkins</a>`);
+    expect(markdown).toContain(
+      `${reportLine}\n\n**Context:** *ci* - <a href="http://ci.example.com/run/42">jenkins</a>`,
+    );
   });
 
   it("uses the GitHub PR head SHA from the event even when merge refs resolve the PR number", () => {
@@ -365,7 +367,7 @@ describe("CI report context", () => {
 
     for (const revision of ["a", "b"]) {
       expect(markdown).toContain(
-        `* ${revision} - <a href="https://reports.example.com/${revision}">Report</a>, <a href="https://gitlab.example.com/org/repo/-/commit/${revision.repeat(40)}">${revision.repeat(8)}</a>, <a href="https://gitlab.example.com/pipelines/${revision}">${revision}</a>`,
+        `* ${revision} - <a href="https://reports.example.com/${revision}">Report</a>, *sha* - <a href="https://gitlab.example.com/org/repo/-/commit/${revision.repeat(40)}">${revision.repeat(8)}</a>, *ci* - <a href="https://gitlab.example.com/pipelines/${revision}">${revision}</a>`,
       );
     }
     expect(markdown).not.toContain("publisher");
@@ -386,7 +388,7 @@ describe("CI report context", () => {
     const markdown = renderReportSummaryMarkdown(createReportContextFromData({ reports }));
 
     expect(markdown).toContain(
-      `**Reports:** <a href="https://reports.example.com/a">a</a>, <a href="https://reports.example.com/b">b</a>\n\n**Context:** <a href="https://github.com/org/repo/commit/${sha}">${sha.slice(0, 8)}</a>, <a href="https://ci.example.com/pipelines/42">Tests</a>`,
+      `**Reports:** <a href="https://reports.example.com/a">a</a>, <a href="https://reports.example.com/b">b</a>\n\n**Context:** *sha* - <a href="https://github.com/org/repo/commit/${sha}">${sha.slice(0, 8)}</a>, *ci* - <a href="https://ci.example.com/pipelines/42">Tests</a>`,
     );
   });
 
@@ -401,10 +403,10 @@ describe("CI report context", () => {
     const markdown = renderReportSummaryMarkdown(createReportContextFromData({ reports: [first, second] }));
 
     expect(markdown).toContain(
-      '**Reports:**\n* a - <a href="https://reports.example.com">Report</a>, <a href="https://ci.example.com/pipelines/42">Tests</a>',
+      '**Reports:**\n* a - <a href="https://reports.example.com">Report</a>, *ci* - <a href="https://ci.example.com/pipelines/42">Tests</a>',
     );
     expect(markdown).toContain(
-      `* b - <a href="https://reports.example.com">Report</a>${second.ciRunHref ? `, <a href="${second.ciRunHref}">${second.ciRunName}</a>` : ""}`,
+      `* b - <a href="https://reports.example.com">Report</a>${second.ciRunHref ? `, *ci* - <a href="${second.ciRunHref}">${second.ciRunName}</a>` : ""}\n`,
     );
   });
 
@@ -415,7 +417,9 @@ describe("CI report context", () => {
 
     const markdown = renderReportSummaryMarkdown(context);
 
-    expect(markdown).toContain(`${reportLine}\n\n**Context:** <a href="https://ci.example.com/run/42">CI run</a>`);
+    expect(markdown).toContain(
+      `${reportLine}\n\n**Context:** *ci* - <a href="https://ci.example.com/run/42">CI run</a>`,
+    );
   });
 
   it("omits unsafe saved context links", () => {
@@ -487,7 +491,7 @@ describe("CI report context", () => {
     const markdown = render(local);
 
     expect(markdown).toContain(
-      `${reportLine}\n\n**Context:** <a href="https://github.com/org/repo/commit/${sha}">${sha.slice(0, 8)}</a>\n`,
+      `${reportLine}\n\n**Context:** *sha* - <a href="https://github.com/org/repo/commit/${sha}">${sha.slice(0, 8)}</a>\n`,
     );
   });
 
@@ -521,7 +525,7 @@ describe("CI report context", () => {
     const markdown = renderReportSummaryMarkdown(context);
 
     expect(markdown).toContain(
-      `${reportLine}\n\n**Context:** <a href="https://gitlab.example.com/pipelines/42">42</a>\n\n**Allure TestOps:**`,
+      `${reportLine}\n\n**Context:** *ci* - <a href="https://gitlab.example.com/pipelines/42">42</a>\n\n**Allure TestOps:**`,
     );
   });
 
@@ -545,7 +549,7 @@ describe("CI report context", () => {
     const named = render({ ...ci, jobRunName: '<tests> & "run"' });
 
     expect(fallback).toContain(
-      `${reportLine}\n\n**Context:** <a href="https://ci.example.com/?a=1&amp;b=&quot;2&quot;">42</a>`,
+      `${reportLine}\n\n**Context:** *ci* - <a href="https://ci.example.com/?a=1&amp;b=&quot;2&quot;">42</a>`,
     );
     expect(named).toContain("&lt;tests&gt; &amp; &quot;run&quot;</a>");
   });

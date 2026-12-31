@@ -78,10 +78,41 @@
         "history": "{{timestamp, timestamp_date}}"
       }
     },
+    "trendDetails": {
+      "comparisonCount_one": "Baserat på {{count, number}} jämförelse",
+      "comparisonCount_other": "Baserat på {{count, number}} jämförelser",
+      "growthRate": {
+        "rising": "Antalet tester ökar med {{value, number(maximumFractionDigits: 1)}} per körning",
+        "falling": "Antalet tester minskar med {{value, number(maximumFractionDigits: 1)}} per körning",
+        "steady": "Antalet tester är stabilt"
+      },
+      "growthShift": {
+        "rising": "Nettoökningen stiger med {{value, number(maximumFractionDigits: 1)}} för varje körning",
+        "falling": "Nettoökningen sjunker med {{value, number(maximumFractionDigits: 1)}} för varje körning",
+        "steady": "Antalet tester förändras i jämn takt"
+      },
+      "statusRate": {
+        "rising": "Trenden pekar mot fler rättningar ({{value, number(maximumFractionDigits: 1)}} per körning)",
+        "falling": "Trenden pekar mot fler regressioner och funktionsfel ({{value, number(maximumFractionDigits: 1)}} per körning)",
+        "steady": "Trenden visar en stabil balans mellan rättningar och försämringar"
+      },
+      "statusShift": {
+        "rising": "Balansen mellan rättningar och försämringar förbättras med {{value, number(maximumFractionDigits: 1)}} för varje körning",
+        "falling": "Balansen mellan rättningar och försämringar försämras med {{value, number(maximumFractionDigits: 1)}} för varje körning",
+        "steady": "Balansen mellan rättningar och försämringar per körning är stabil"
+      },
+      "netChange": "Nettoförändring i den här körningen",
+      "cumulativeChange": "Ackumulerad nettoförändring",
+      "observed": "Observerat",
+      "estimate": "Trenduppskattning",
+      "number": "{{value, number(signDisplay: exceptZero; maximumFractionDigits: 1)}}",
+      "noChanges": "Inga ändringar"
+    },
     "statusTransitions": {
       "title": "Statusövergångar",
       "legend": {
-        "trend": "Korrigeringsgrad"
+        "cumulativeTrend": "Kumulativ trend",
+        "diffTrend": "Trend för förändring per körning"
       },
       "transitions": {
         "new": "$t(transitions:new, capitalize)",
@@ -141,11 +172,16 @@
         "removedunknown": "Borttagen $t(statuses:unknown)"
       },
       "legend": {
-        "trend": "Tillväxttrend"
+        "cumulativeTrend": "Kumulativ trend",
+        "diffTrend": "Trend för förändring per körning"
       },
       "no-history": "$t(empty:no-history-results)",
       "no-results": "$t(empty:no-results)",
       "tooltips": {
+        "newTests": "Nya tester",
+        "removedTests": "Borttagna tester",
+        "number": "{{value, number}}",
+        "statusCount": "{{status}}: {{count}}",
         "current": "Senaste rapport ({{timestamp, timestamp_long_no_seconds}})",
         "history": "Rapport från {{timestamp, timestamp_long_no_seconds}}"
       },

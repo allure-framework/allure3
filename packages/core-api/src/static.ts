@@ -106,6 +106,7 @@ export const stringifyForInlineScript = (value: unknown): string => {
 };
 
 export const reportDataScriptPlaceholder = "<!-- allure-report-data -->";
+export const gzipReportDataPrefix = "gzip:";
 
 const createReportDataScriptChunks = (
   reportFiles: {

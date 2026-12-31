@@ -1,6 +1,6 @@
 {
   "name": "@allurereport/core-api",
-  "version": "3.33.0",
+  "version": "3.34.1",
   "description": "Allure Core API",
   "keywords": [
     "allure"
@@ -36,21 +36,21 @@
   },
   "dependencies": {
     "@marcbachmann/cel-js": "^8.0.0",
-    "d3-shape": "^3.2.0"
+    "d3-shape": "^3.2.1"
   },
   "devDependencies": {
     "@allurereport/common-config": "workspace:*",
-    "@types/d3-shape": "^3.1.8",
-    "@types/node": "^20.19.43",
-    "@vitest/coverage-istanbul": "^5.0.5",
+    "@types/d3-shape": "^3.2.0",
+    "@types/node": "^26.6.11",
+    "@vitest/coverage-istanbul": "^5.1.1",
     "@vitest/runner": "^4.1.12",
-    "@vitest/snapshot": "^5.0.5",
-    "allure-js-commons": "^3.15.0",
-    "allure-vitest": "^3.15.0",
+    "@vitest/snapshot": "^5.1.1",
+    "allure-js-commons": "^3.16.0",
+    "allure-vitest": "^3.16.0",
     "rimraf": "^6.1.3",
     "typescript": "^5.9.3",
-    "vite": "npm:@voidzero-dev/vite-plus-core@^1.3.0",
-    "vite-plus": "^1.3.0",
-    "vitest": "^5.0.5"
+    "vite": "npm:@voidzero-dev/vite-plus-core@^8.4.4001",
+    "vite-plus": "^1.11.1",
+    "vitest": "^5.1.1"
   }
 }

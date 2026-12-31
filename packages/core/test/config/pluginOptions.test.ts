@@ -1,7 +1,8 @@
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
 import type { TestResult } from "@allurereport/core-api";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { getPluginId, resolveConfig } from "../../src/config.js";
 
@@ -15,6 +16,191 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
   vi.useRealTimers();
+});
+
+describe("dump plugin selection", () => {
+  it("runs configured TestOps by default and skips unsupported plugin options", async () => {
+    const config = await resolveConfig(
+      {
+        plugins: {
+          log: {
+            get options(): never {
+              throw new Error("unexpected log options access");
+            },
+          },
+        },
+        testops: {},
+      },
+      { dump: "shard" },
+    );
+
+    expect(config.dump).toBe("shard");
+    expect(config.plugins).toMatchObject([{ id: "testops", enabled: true }]);
+  });
+
+  it("recognizes dump support through the plugin constructor regardless of the configured ID", async () => {
+    const config = await resolveConfig({
+      dump: "shard",
+      plugins: { uploader: { import: "@allurereport/core/testops" } },
+    });
+
+    expect(config.plugins).toMatchObject([{ id: "uploader", enabled: true }]);
+  });
+
+  it("skips disabled TestOps without reading credentials when dumping", async () => {
+    const config = await resolveConfig({
+      dump: "shard",
+      testops: {
+        enabled: false,
+        get accessToken(): never {
+          throw new Error("unexpected TestOps credentials access");
+        },
+      },
+    });
+
+    expect(config.plugins).toEqual([]);
+  });
+});
+
+describe("TestOps configuration", () => {
+  it("preserves custom TestOps plugin IDs and legacy descriptor options", async () => {
+    const { default: TestOpsPlugin } = await import("@allurereport/core/testops");
+
+    const config = await resolveConfig({
+      plugins: {
+        "testops": { enabled: false, options: { launchName: "Primary" } },
+        "@allurereport/plugin-testops": { enabled: false, options: { launchName: "Secondary" } },
+        "custom-testops": {
+          import: "@allurereport/plugin-testops",
+          enabled: false,
+          options: { launchName: "${{ 'Custom launch' }}" },
+        },
+      },
+    });
+
+    const instances = config.plugins?.flatMap(({ id, enabled, options, plugin }) =>
+      plugin instanceof TestOpsPlugin ? [{ id, enabled, launchName: options.launchName }] : [],
+    );
+    expect(instances).toEqual([
+      { id: "testops", enabled: false, launchName: "Primary" },
+      { id: "plugin-testops", enabled: false, launchName: "Secondary" },
+      { id: "custom-testops", enabled: false, launchName: "Custom launch" },
+    ]);
+  });
+
+  it("uses an explicit custom import even when the descriptor is named testops", async () => {
+    const customPath = fileURLToPath(new URL("../fixtures/expression-plugin.mjs", import.meta.url));
+    const plugin = await resolvePlugin("testops", { sections: [{ title: "${{ 'Custom' }}" }] }, customPath);
+
+    expect(plugin.id).toBe("testops");
+    expect(plugin.options.sections[0].title).toBe("Custom");
+  });
+
+  it("preserves inherited plugins when a JavaScript config explicitly selects the agent", async () => {
+    const plugins = Object.create({ upload: { import: "testops", enabled: false } });
+    plugins.agent = {};
+    const config = await resolveConfig({ plugins });
+    expect(config.plugins?.map(({ id }) => id)).toEqual(["agent", "upload"]);
+  });
+
+  it("does not activate inherited plugins when the agent is added by default", async () => {
+    const plugins = Object.create({ upload: { import: "testops" } });
+    const config = await resolveConfig({ plugins });
+    expect(config.plugins?.map(({ id }) => id)).toEqual(["awesome", "agent"]);
+  });
+
+  it("disabling the top-level integration suppresses every legacy alias and keeps the default report", async () => {
+    const ignored = { enabled: true, options: { filter: "${{ invalid. }}" } };
+    const config = await resolveConfig({
+      testops: { enabled: false },
+      plugins: {
+        testops: {
+          get enabled(): never {
+            throw new Error("unexpected legacy activation check");
+          },
+        },
+        second: { ...ignored, import: "@allurereport/plugin-testops" },
+        third: { ...ignored, import: "@allurereport/core/testops" },
+        absolute: { ...ignored, import: createRequire(import.meta.url).resolve("@allurereport/plugin-testops") },
+      },
+    });
+    expect(config.plugins?.map(({ id }) => id)).toEqual(["awesome", "agent"]);
+  });
+
+  it("preserves inherited and non-enumerable JavaScript options alongside CEL expressions", async () => {
+    const filter = (result: TestResult) => result.status === "failed";
+    class UploadOptions {
+      launchName = "${{ 'Nightly' }}";
+      get filter() {
+        return filter;
+      }
+    }
+    const testops = Object.defineProperty(new UploadOptions(), "launchId", { value: 42 });
+    const config = await resolveConfig({ testops });
+    const options = config.plugins?.find(({ id }) => id === "testops")?.options;
+    expect(options).toMatchObject({ launchName: "Nightly", launchId: 42, filter });
+  });
+
+  it("preserves custom plugins whose normalized IDs collide with the built-in adapter", async () => {
+    const config = await resolveConfig({
+      testops: { enabled: true, projectId: "1", accessToken: "fixture", endpoint: "https://example.invalid" },
+      plugins: { "@example/testops": { import: "csv" }, "testops-2": { import: "log" } },
+    });
+    expect(config.plugins?.map(({ id }) => id)).toEqual(["testops", "testops-2", "testops-3", "agent"]);
+    expect(config.plugins?.[2]).toMatchObject({ enabled: true, options: { projectId: "1" } });
+  });
+
+  it("leaves project TestOps settings unread when a command overrides plugins", async () => {
+    const config = {
+      get testops(): never {
+        throw new Error("unexpected TestOps config access");
+      },
+      plugins: { testops: {} },
+    };
+    expect((await resolveConfig(config, { plugins: {} })).plugins).toEqual([]);
+    expect((await resolveConfig(config, { plugins: { agent: {} } })).plugins?.map(({ id }) => id)).toEqual(["agent"]);
+  });
+
+  it("reports native expression errors and warnings at the top-level config path", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await expect(
+      resolveConfig({
+        testops: { accessToken: "${{ env.SECRET }}", launchName: "${{ 'Nightly' }}", filter: "${{ test. }}" },
+      }),
+    ).rejects.toThrow("testops.filter");
+    expect(warn.mock.calls).toEqual([
+      ["Dynamic expressions are not supported at config.testops.accessToken; the value will not be evaluated."],
+    ]);
+  });
+
+  describe("with credentials from the environment", () => {
+    beforeEach(() => {
+      vi.stubEnv("CI", "true");
+      vi.stubEnv("ALLURE_TOKEN", "test-token");
+      vi.stubEnv("ALLURE_ENDPOINT", "https://example.com");
+      vi.stubEnv("ALLURE_PROJECT_ID", "1");
+    });
+
+    it.each(["testops", "@allurereport/plugin-testops", "@allurereport/core/testops"])(
+      "accepts omitted options for %s",
+      async (pluginImport) => {
+        const config = await resolveConfig({ plugins: { upload: { import: pluginImport, enabled: true } } });
+        const instance = config.plugins?.find(({ id }) => id === "upload");
+
+        expect(instance).toMatchObject({ enabled: true, plugin: { options: {} } });
+      },
+    );
+
+    it.each([
+      ["inherited", Object.create({ enabled: false })],
+      ["non-enumerable", Object.defineProperty({}, "enabled", { value: false })],
+    ] as const)("honors the %s disable flag in CI", async (_, descriptor) => {
+      const config = await resolveConfig({ plugins: { testops: descriptor } });
+      const instance = config.plugins?.find(({ id }) => id === "testops");
+
+      expect(instance).toMatchObject({ enabled: false });
+    });
+  });
 });
 
 describe("plugin expression warnings", () => {

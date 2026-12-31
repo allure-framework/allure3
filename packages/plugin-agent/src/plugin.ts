@@ -4012,7 +4012,7 @@ export class AgentPlugin implements Plugin {
             await streamLiveTestUpdates(runtime, trIds);
           });
         },
-        { maxTimeout: 0 },
+        { maxTimeout: 0, waitForCompletionOnDump: true },
       ),
     );
     const onGlobalError = async (error: { message?: string }) => {

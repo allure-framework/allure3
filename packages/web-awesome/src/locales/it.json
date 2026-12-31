@@ -24,6 +24,8 @@
     "globalErrors": "Errori Globali",
     "qualityGates": "Porte di Qualità",
     "categories": "Categorie",
+    "resultFailures": "Errori irrisolti · {{failed}} falliti, {{broken}} interrotti ({{total}} in totale)",
+    "categoryFailures": "{{affected}} su {{total}} con errori irrisolti",
     "resolutionCategories": "Resolutions"
   },
   "search": {
@@ -157,6 +159,8 @@
     "all": "Tutti"
   },
   "ui": {
+    "start": "Inizio",
+    "stop": "Fine",
     "labels": "Etichette",
     "metadata": "Metadati",
     "parameters": "Parametri",
@@ -181,7 +185,9 @@
     "open-link": "Apri il link",
     "copy-link": "Copia il link",
     "attempt": "Tentativo {{attempt}} di {{total}}",
-    "retry": "Ripetizione {{attempt}} di {{total}}",
+    "attempt-number": "Tentativo {{attempt}}",
+    "attempt-final": "finale",
+    "final-result": "Risultato finale",
     "at": "a",
     "generated": "Generato",
     "variables": "Variabili",
@@ -201,6 +207,9 @@
     "newTabAttachment": "Apri in una nuova scheda",
     "nextTR": "Risultato del test successivo",
     "prevTR": "Risultato del test precedente",
+    "nextAttempt": "Tentativo successivo",
+    "openAttempt": "Apri tentativo",
+    "prevAttempt": "Tentativo precedente",
     "downloadAttachment": "Scarica allegato",
     "previewAttachment": "Anteprima",
     "viewCode": "Visualizza codice",
@@ -303,10 +312,42 @@
         "history": "{{timestamp, timestamp_date}}"
       }
     },
+    "trendDetails": {
+      "comparisonCount_one": "Sulla base di {{count, number}} confronto",
+      "comparisonCount_many": "Sulla base di {{count, number}} confronti",
+      "comparisonCount_other": "Sulla base di {{count, number}} confronti",
+      "growthRate": {
+        "rising": "Il numero di test aumenta di {{value, number(maximumFractionDigits: 1)}} per esecuzione",
+        "falling": "Il numero di test diminuisce di {{value, number(maximumFractionDigits: 1)}} per esecuzione",
+        "steady": "Il numero di test è stabile"
+      },
+      "growthShift": {
+        "rising": "La crescita netta aumenta di {{value, number(maximumFractionDigits: 1)}} a ogni esecuzione",
+        "falling": "La crescita netta diminuisce di {{value, number(maximumFractionDigits: 1)}} a ogni esecuzione",
+        "steady": "Il ritmo di variazione del numero di test è stabile"
+      },
+      "statusRate": {
+        "rising": "La tendenza favorisce le correzioni ({{value, number(maximumFractionDigits: 1)}} per esecuzione)",
+        "falling": "La tendenza favorisce le regressioni e i malfunzionamenti ({{value, number(maximumFractionDigits: 1)}} per esecuzione)",
+        "steady": "La tendenza indica un equilibrio stabile tra correzioni e peggioramenti"
+      },
+      "statusShift": {
+        "rising": "Il saldo tra correzioni e peggioramenti migliora di {{value, number(maximumFractionDigits: 1)}} a ogni esecuzione",
+        "falling": "Il saldo tra correzioni e peggioramenti peggiora di {{value, number(maximumFractionDigits: 1)}} a ogni esecuzione",
+        "steady": "Il saldo tra correzioni e peggioramenti per esecuzione è stabile"
+      },
+      "netChange": "Variazione netta in questa esecuzione",
+      "cumulativeChange": "Variazione netta cumulativa",
+      "observed": "Osservato",
+      "estimate": "Stima della tendenza",
+      "number": "{{value, number(signDisplay: exceptZero; maximumFractionDigits: 1)}}",
+      "noChanges": "Nessuna modifica"
+    },
     "statusTransitions": {
       "title": "Transizioni di stato",
       "legend": {
-        "trend": "Tasso di correzione"
+        "cumulativeTrend": "Tendenza cumulativa",
+        "diffTrend": "Tendenza della variazione per esecuzione"
       },
       "transitions": {
         "new": "$t(transitions:new, capitalize)",
@@ -366,11 +407,16 @@
         "removedunknown": "Rimosso $t(statuses:unknown)"
       },
       "legend": {
-        "trend": "Tendenza di crescita"
+        "cumulativeTrend": "Tendenza cumulativa",
+        "diffTrend": "Tendenza della variazione per esecuzione"
       },
       "no-history": "$t(empty:no-history-results)",
       "no-results": "$t(empty:no-results)",
       "tooltips": {
+        "newTests": "Nuovi test",
+        "removedTests": "Test rimossi",
+        "number": "{{value, number}}",
+        "statusCount": "{{status}}: {{count}}",
         "current": "Ultimo report ({{timestamp, timestamp_long_no_seconds}})",
         "history": "Report del {{timestamp, timestamp_long_no_seconds}}"
       },
@@ -464,6 +510,10 @@
       "noFavorites": "Seleziona la stella accanto a una metrica per aggiungerla ai preferiti.",
       "noMatches": "Nessuna metrica corrispondente",
       "currentValues": "Valori attuali",
+      "avgTrend": "Trend medio",
+      "sources": "Fonti: {{count}}",
+      "mixedUnits": "Unità diverse",
+      "mixedDirections": "I campioni non concordano su quale valore sia migliore, maggiore o minore.",
       "historyTitle": "Storico della metrica",
       "noHistory": "Nessuno storico ancora per questa metrica",
       "date": "{{timestamp, timestamp_long_no_seconds}}",

@@ -24,6 +24,8 @@
     "globalErrors": "Global Errors",
     "qualityGates": "Quality Gates",
     "categories": "Categories",
+    "resultFailures": "Unresolved failures · {{failed}} failed, {{broken}} broken ({{total}} total)",
+    "categoryFailures": "{{affected}} of {{total}} with unresolved failures",
     "resolutionCategories": "Resolutions"
   },
   "search": {
@@ -157,6 +159,8 @@
     "all": "All"
   },
   "ui": {
+    "start": "Start",
+    "stop": "Stop",
     "labels": "Labels",
     "metadata": "Metadata",
     "parameters": "Parameters",
@@ -184,7 +188,9 @@
     "retry-hash": "Retry hash",
     "test-case-id": "Test case ID",
     "attempt": "Attempt {{attempt}} of {{total}}",
-    "retry": "Retry {{attempt}} of {{total}}",
+    "attempt-number": "Attempt {{attempt}}",
+    "attempt-final": "final",
+    "final-result": "Final result",
     "at": "at",
     "generated": "Generated",
     "variables": "Variables",
@@ -199,13 +205,7 @@
     "gitCommit": "Commit",
     "openPullRequest": "Open PR",
     "openJobRun": "Open job run",
-    "breadcrumbs-hidden": "Show hidden breadcrumbs",
-    "failureSummary": {
-      "title": "Report failed",
-      "unsuccessfulTests": "Unsuccessful tests",
-      "failedQualityGates": "Failed quality gates",
-      "globalErrors": "Global errors"
-    }
+    "breadcrumbs-hidden": "Show hidden breadcrumbs"
   },
   "shortcuts": {
     "title": "Keyboard shortcuts",
@@ -272,6 +272,9 @@
     "newTabAttachment": "Open attachment in new tab",
     "nextTR": "Next Test result",
     "prevTR": "Previous Test result",
+    "nextAttempt": "Next attempt",
+    "openAttempt": "Open attempt",
+    "prevAttempt": "Previous attempt",
     "downloadAttachment": "Download attachment",
     "previewAttachment": "Preview",
     "viewCode": "View code",
@@ -375,10 +378,41 @@
         "history": "{{timestamp, timestamp_date}}"
       }
     },
+    "trendDetails": {
+      "comparisonCount_one": "Based on {{count, number}} comparison",
+      "comparisonCount_other": "Based on {{count, number}} comparisons",
+      "growthRate": {
+        "rising": "The test base is growing by {{value, number(maximumFractionDigits: 1)}} per run",
+        "falling": "The test base is shrinking by {{value, number(maximumFractionDigits: 1)}} per run",
+        "steady": "The test base size is stable"
+      },
+      "growthShift": {
+        "rising": "Net growth increases by {{value, number(maximumFractionDigits: 1)}} with each run",
+        "falling": "Net growth decreases by {{value, number(maximumFractionDigits: 1)}} with each run",
+        "steady": "The rate of change in test count is steady"
+      },
+      "statusRate": {
+        "rising": "The trend favors fixes ({{value, number(maximumFractionDigits: 1)}} per run)",
+        "falling": "The trend favors regressions and malfunctions ({{value, number(maximumFractionDigits: 1)}} per run)",
+        "steady": "The trend shows a stable balance between fixes and setbacks"
+      },
+      "statusShift": {
+        "rising": "The balance of fixes and setbacks improves by {{value, number(maximumFractionDigits: 1)}} with each run",
+        "falling": "The balance of fixes and setbacks worsens by {{value, number(maximumFractionDigits: 1)}} with each run",
+        "steady": "The balance of fixes and setbacks per run is steady"
+      },
+      "netChange": "Net change this run",
+      "cumulativeChange": "Cumulative net change",
+      "observed": "Observed",
+      "estimate": "Trend estimate",
+      "number": "{{value, number(signDisplay: exceptZero; maximumFractionDigits: 1)}}",
+      "noChanges": "No changes"
+    },
     "statusTransitions": {
       "title": "Status transitions",
       "legend": {
-        "trend": "Fix rate"
+        "cumulativeTrend": "Cumulative trend",
+        "diffTrend": "Per-run change trend"
       },
       "transitions": {
         "new": "$t(transitions:new, capitalize)",
@@ -438,11 +472,16 @@
         "removedunknown": "Removed $t(statuses:unknown)"
       },
       "legend": {
-        "trend": "Growth trend"
+        "cumulativeTrend": "Cumulative trend",
+        "diffTrend": "Per-run change trend"
       },
       "no-history": "$t(empty:no-history-results)",
       "no-results": "$t(empty:no-results)",
       "tooltips": {
+        "newTests": "New tests",
+        "removedTests": "Removed tests",
+        "number": "{{value, number}}",
+        "statusCount": "{{status}}: {{count}}",
         "current": "Latest report ({{timestamp, timestamp_long_no_seconds}})",
         "history": "Report from {{timestamp, timestamp_long_no_seconds}}"
       },
@@ -536,6 +575,10 @@
       "noFavorites": "Use the star next to a metric to add it to favorites.",
       "noMatches": "No matching metrics",
       "currentValues": "Current values",
+      "avgTrend": "Avg trend",
+      "sources": "{{count}} sources",
+      "mixedUnits": "Mixed units",
+      "mixedDirections": "Samples disagree on whether higher or lower is better.",
       "historyTitle": "Metric history",
       "noHistory": "No history for this metric yet",
       "date": "{{timestamp, timestamp_long_no_seconds}}",

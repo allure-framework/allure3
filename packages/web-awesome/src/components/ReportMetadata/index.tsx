@@ -1,20 +1,19 @@
 import type { EnvironmentItem } from "@allurereport/core-api";
-import { getReportOptions } from "@allurereport/web-commons";
 import { Button, Loadable } from "@allurereport/web-components/core";
 import type { FunctionalComponent } from "preact";
 import { useEffect } from "preact/hooks";
-import type { ReportExecutorInfo, ReportOptions } from "types";
+import type { ReportExecutorInfo } from "types";
 
 import { MetadataList } from "@/components/Metadata";
 import { MetadataButton } from "@/components/MetadataButton";
 import { MetadataSummary } from "@/components/ReportMetadata/MetadataSummary";
 import { reportStatsStore, statsByEnvStore, useI18n } from "@/stores";
-import { currentEnvironment, environmentsStore } from "@/stores/env";
+import { currentEnvironment } from "@/stores/env";
 import { envInfoStore } from "@/stores/envInfo";
 import { getReportEnvSectionId } from "@/stores/reportEnvSections";
-import { collapsedTrees, toggleTree, treeStore } from "@/stores/tree";
+import { getReportInfo } from "@/stores/reportInfo";
+import { collapsedTrees, currentResultSummary, toggleTree } from "@/stores/tree";
 import { fetchVariables, variables } from "@/stores/variables";
-import { getUnresolvedStatusCounts } from "@/utils/statuses";
 
 import * as styles from "./styles.scss";
 
@@ -137,17 +136,10 @@ const getExecutorMetadata = (executor?: ReportExecutorInfo): MetadataItem[] => {
 
 export const ReportMetadata = () => {
   const envId = currentEnvironment.value;
-  const { executor } = getReportOptions<ReportOptions>();
+  const { executor } = getReportInfo();
   const executorMetadata = getExecutorMetadata(executor);
   const stats = envId ? statsByEnvStore.value.data[envId] : reportStatsStore.value.data;
-  const statusCounts =
-    stats &&
-    getUnresolvedStatusCounts(
-      stats,
-      treeStore.value.data,
-      envId,
-      environmentsStore.value.data.map(({ id }) => id),
-    );
+  const statusCounts = stats && currentResultSummary.value?.statusCounts;
 
   useEffect(() => {
     fetchVariables(envId);

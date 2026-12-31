@@ -1,3 +1,4 @@
+import { filterUnsuccessful } from "../constants.js";
 import type { TestPlan, TestPlanTest, TestResult } from "../index.js";
 import { findByLabelName } from "./label.js";
 
@@ -22,3 +23,22 @@ export const createTestPlan = (testResults: TestResult[], mutedTestResults: Test
   tests: createTestPlanTests(testResults),
   excludedTests: createTestPlanTests(mutedTestResults),
 });
+
+export interface TestPlanSelectionOptions {
+  mutedOnly?: boolean;
+  filter?: (result: TestResult) => boolean;
+}
+
+export const createFilteredTestPlan = (
+  results: readonly TestResult[],
+  { mutedOnly = false, filter = filterUnsuccessful }: TestPlanSelectionOptions = {},
+): TestPlan | undefined => {
+  const included = mutedOnly ? [] : results.filter(filter);
+  const muted = results.filter((result) => result.muted === true);
+
+  if (!included.length && !muted.length) {
+    return undefined;
+  }
+
+  return createTestPlan(included, muted);
+};

@@ -142,46 +142,32 @@ test.afterAll(async () => {
 });
 
 test.describe("environments", () => {
-  // FIXME: the test works locally, but fails on CI; need to find a better way to test the functionality
-  test.skip("should render all environment tree sections by default and allow to toggle them", async ({
-    page,
-    browserName,
-  }) => {
-    // flaky test, but the feature works as expected
-    if (browserName !== "chromium") {
-      test.skip();
+  test("should render all environment tree sections by default and allow to toggle them", async () => {
+    const expectExpandedTree = async () => {
+      await expect(treePage.envSectionContentLocator).toHaveCount(4);
+      for (const section of await treePage.envSectionContentLocator.all()) {
+        await expect(section).toBeVisible();
+      }
+      await expect(treePage.leafLocator).toHaveCount(5);
+    };
+
+    await expect(commonPage.envPickerButtonLocator).toHaveText("All");
+    await expect(treePage.envSectionButtonLocator).toHaveCount(4);
+    await expectExpandedTree();
+
+    const buttons = await treePage.envSectionButtonLocator.all();
+    for (const button of buttons) {
+      await button.click();
     }
 
-    const envPicker = page.getByTestId("environment-picker-button");
-    const envButtons = page.getByTestId("tree-section-env-button");
-    const envButtonsLocators = await envButtons.all();
-    const envSections = page.getByTestId("tree-section-env-content");
-    const envSectionsLocators = await envSections.all();
-    const treeLeaves = page.getByTestId("tree-leaf");
+    await expect(treePage.envSectionContentLocator).toHaveCount(0);
+    await expect(treePage.leafLocator).toHaveCount(0);
 
-    await expect(envPicker).toHaveText("All");
-    await expect(envButtons).toHaveCount(3);
-    await expect(envSections).toHaveCount(3);
-
-    for (const envSectionLocator of envSectionsLocators) {
-      await expect(envSectionLocator).toBeVisible();
+    for (const button of buttons) {
+      await button.click();
     }
 
-    for (const envButtonLocator of envButtonsLocators) {
-      await envButtonLocator.click();
-    }
-
-    await expect(envSections).not.toBeVisible();
-
-    for (const envButtonLocator of envButtonsLocators) {
-      await envButtonLocator.click();
-    }
-
-    for (const envSectionLocator of envSectionsLocators) {
-      await expect(envSectionLocator).toBeVisible();
-    }
-
-    await expect(treeLeaves).toHaveCount(4);
+    await expectExpandedTree();
   });
 
   test("should allow to switch environments using the picker in the header", async () => {
@@ -257,6 +243,21 @@ test.describe("environments", () => {
     expect(newTab.url()).not.toBe(pageUrl);
   });
 
+  test("keeps the open result visible when another environment cannot be loaded", async ({ page }) => {
+    await commonPage.selectEnv("bar");
+    await treePage.openTestResultByNthLeaf(0);
+
+    const tab = page.getByText("Environments");
+
+    await expect(tab).toContainText("2");
+    await page.route("**/data/test-results/*", (route) => route.fulfill({ status: 404 }));
+    await tab.click();
+
+    await expect(page.getByTestId("test-result-env-item")).toContainText("bar");
+    await expect(page.getByRole("alert")).toContainText("foo");
+    await expect(page.getByRole("alert")).toContainText("404");
+  });
+
   test("should use different navigations between all environments and a specific one", async ({ page }) => {
     const treeLeaves = page.getByTestId("tree-leaf");
     const navCounter = page.getByTestId("test-result-nav-current");
@@ -280,6 +281,62 @@ test.describe("environments", () => {
     await expect(reportVariablesItems).toHaveCount(1);
     await expect(reportVariablesItems.nth(0).getByTestId("metadata-item-key")).toHaveText("env_variable");
     await expect(reportVariablesItems.nth(0).getByTestId("metadata-item-value")).toHaveText("unknown");
+  });
+
+  test("toggles Variables with the keyboard while the tree is active", async ({ page }) => {
+    const button = page.getByTestId("report-variables-button");
+    const item = page.getByTestId("report-variables").getByTestId("metadata-item");
+
+    await expect(item).toBeVisible();
+    await button.focus();
+    await page.keyboard.press("Escape");
+    await expect(button).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(item).toBeHidden();
+    await expect(button).toHaveAttribute("aria-expanded", "false");
+    await expect(button).toBeFocused();
+
+    await page.keyboard.press("Space");
+    await expect(item).toBeVisible();
+    await expect(button).toHaveAttribute("aria-expanded", "true");
+    await expect(button).toBeFocused();
+  });
+
+  test("returns keyboard control to the tree after focusing Variables", async ({ page }) => {
+    // Enter only opens a focused row inside the tree scrollport.
+    await page.setViewportSize({ width: 1280, height: 1080 });
+    await commonPage.selectEnv("foo");
+    await expect(treePage.leafLocator).toHaveCount(2);
+    const button = page.getByTestId("report-variables-button");
+
+    await button.focus();
+    await page.keyboard.press("[");
+    await expect(button).not.toBeFocused();
+
+    await button.focus();
+    await page.keyboard.press("Home");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("test-result-info-title")).toHaveText("2 sample passed test");
+  });
+
+  test("opens the selected tree row after Escape from Labels in split layout", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 1080 });
+    await commonPage.selectEnv("foo");
+    await commonPage.toggleLayout();
+    await expect(commonPage.splitLayoutLocator).toBeVisible();
+    await treePage.openTestResultByTitle("1 sample passed test");
+
+    await page.keyboard.press("[");
+    await page.keyboard.press("End");
+    await page.keyboard.press("]");
+    const labels = page.getByRole("button", { name: /^Labels/ });
+    await labels.focus();
+    await expect(labels).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(labels).not.toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("test-result-info-title")).toHaveText("2 sample passed test");
   });
 
   test("should render environment variables for a chosen environment", async ({ page }) => {

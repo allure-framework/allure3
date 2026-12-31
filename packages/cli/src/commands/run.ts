@@ -3,15 +3,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 
-import { applyAllureCiEnv } from "@allurereport/ci";
+import { applyAllureCiEnv, readAllureCiEnv } from "@allurereport/ci";
 import { Logger } from "@allurereport/cli-commons";
-import { AllureReport, isFileNotFoundError, readConfig } from "@allurereport/core";
+import { AllureReport, readConfig } from "@allurereport/core";
 import { formatDuration, type TestPlan } from "@allurereport/core-api";
 import Awesome from "@allurereport/plugin-awesome";
 import { AllureTestOpsClient } from "@allurereport/service";
 import { serve } from "@allurereport/static-server";
 import { Command, Option, UsageError } from "clipanion";
 
+import { cleanOutputDirectory } from "../utils/cleanOutput.js";
 import {
   environmentNameOption,
   environmentOption,
@@ -70,11 +71,11 @@ export class RunCommand extends Command {
   });
 
   output = Option.String("--output,-o", {
-    description: "The output file name, allure.csv by default. Accepts absolute paths (default: ./allure-report)",
+    description: "Directory in which to generate Allure reports (default: ./allure-report)",
   });
 
   open = Option.Boolean("--open", {
-    description: "Open the report in the default browser after generation (default: false)",
+    description: "Open the report in the default browser after generation. Ignored in dump mode (default: false)",
   });
 
   port = Option.String("--port", {
@@ -180,7 +181,7 @@ export class RunCommand extends Command {
     };
 
     const skipEnabled =
-      this.skipMutedTests || (this.skipMutedTests === undefined && env.ALLURE_SKIP_MUTED_TESTS === "true");
+      this.skipMutedTests ?? (readAllureCiEnv().ALLURE_SKIP_MUTED_TESTS ?? env.ALLURE_SKIP_MUTED_TESTS) === "true";
 
     if (skipEnabled && env.ALLURE_TESTPLAN_PATH === undefined) {
       try {
@@ -191,6 +192,7 @@ export class RunCommand extends Command {
         // rerun check in case test plan is set via allure ci env file
         const testPlanNotSet = env.ALLURE_TESTPLAN_PATH === undefined;
         if (testPlanNotSet && accessToken) {
+          runLogger.info("Fetching muted test list from TestOps instance");
           const client = new AllureTestOpsClient({ accessToken, projectId, url }, runLogger);
           const mutedTests = await client.getMutedTests();
           const testPlan: TestPlan = { version: "1.0", tests: [], excludedTests: mutedTests };
@@ -200,6 +202,9 @@ export class RunCommand extends Command {
             const path = join(mutedPlanDirectory, "testplan.json");
             await writeFile(path, JSON.stringify(testPlan), "utf-8");
             testPlanPath = path;
+            runLogger.info("Successfully created test plan with excluded test list");
+          } else {
+            runLogger.info("No muted tests to skip found!");
           }
         } else if (testPlanNotSet) {
           runLogger.warn(
@@ -252,6 +257,7 @@ export class RunCommand extends Command {
     const maxRerun = this.rerun ? parseInt(this.rerun, 10) : 0;
     const config = await readConfig(cwd, this.config, {
       output: this.output,
+      dump: this.dump,
       name: this.reportName,
       open: this.open,
       port: this.port,
@@ -266,22 +272,23 @@ export class RunCommand extends Command {
     const resolvedEnvironment = resolveCommandEnvironment(config, environmentOptions);
     const withQualityGate = !!config.qualityGate && config.qualityGate.enabled !== false;
 
-    try {
-      await rm(config.output, { recursive: true });
-    } catch (e) {
-      if (!isFileNotFoundError(e)) {
-        runLogger.error(`Could not clean output directory: ${e instanceof Error ? e.message : String(e)}`);
+    if (!config.dump) {
+      try {
+        await cleanOutputDirectory({ cwd, output: config.output });
+      } catch (error) {
+        runLogger.error(error instanceof Error ? error.message : String(error));
+        return 1;
       }
     }
+
     const allureReport = new AllureReport({
       ...config,
       environment: resolvedEnvironment?.id,
       qualityGate: withQualityGate ? config.qualityGate : undefined,
-      dump: this.dump ?? config.dump,
       realTime: false,
       plugins: [
-        ...(config.plugins?.length
-          ? config.plugins
+        ...(config.dump || config.plugins?.length
+          ? (config.plugins ?? [])
           : [
               {
                 id: "awesome",
@@ -302,7 +309,7 @@ export class RunCommand extends Command {
 
     let finalExitCode: number;
     try {
-      const { globalExitCode } = await executeAllureRun({
+      const { globalExitCode, generationFailed } = await executeAllureRun({
         allureReport,
         cwd,
         command,
@@ -310,6 +317,7 @@ export class RunCommand extends Command {
         environmentVariables,
         environment: resolvedEnvironment?.id,
         withQualityGate,
+        writingDump: !!config.dump,
         logs: this.logs,
         silent: this.silentOutput,
         ignoreLogs: this.ignoreLogs,
@@ -317,13 +325,16 @@ export class RunCommand extends Command {
         resultsPatterns,
       });
       finalExitCode = globalExitCode.actual ?? globalExitCode.original;
+      if (generationFailed) {
+        return finalExitCode || 1;
+      }
     } finally {
       await cleanupMutedPlan();
     }
 
     runLogger.info(`Completed with exit code ${finalExitCode} after ${formatDuration(Date.now() - before)}`);
 
-    if (config.open) {
+    if (config.open && !config.dump) {
       await serve({
         ...serverOptionsFromConfig(config),
         servePath: config.output,

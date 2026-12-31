@@ -149,18 +149,28 @@ export class GitlabGenerateCommand extends Command {
       config,
       dump: this.dump,
       resultsDir: this.resultsDir,
-      collectSummary: true,
+      collectSummary: !config.dump,
     });
 
-    if (!result) {
-      return;
+    if (
+      config.dump ||
+      !result?.servePath ||
+      result.generationFailed ||
+      !existsSync(join(result.servePath, "index.html"))
+    ) {
+      return result?.exitCode;
     }
 
     const reportUrl = `${config.historyBaseUrl}/index.html`;
-    // eslint-disable-next-line no-console
-    console.log(`GitLab report URL: ${reportUrl}`);
+    const reportPath = relative(config.output, result.servePath);
+    const entryUrl = reportPath
+      ? new URL(`${reportPath.split(sep).map(encodeURIComponent).join("/")}/index.html`, reportUrl).href
+      : reportUrl;
 
-    if (this.summaryComment && result.summary && existsSync(join(config.output, "index.html"))) {
+    // eslint-disable-next-line no-console
+    console.log(`GitLab report URL: ${entryUrl}`);
+
+    if (this.summaryComment && result.summary) {
       // eslint-disable-next-line no-console
       console.log("Posting report summary comment");
       if (!token) {

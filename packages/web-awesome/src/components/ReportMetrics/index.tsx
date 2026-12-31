@@ -1,3 +1,4 @@
+import { sanitizeExternalUrl } from "@allurereport/core-api";
 import { getParamValue, readLocalStorage, setParams, writeLocalStorage } from "@allurereport/web-commons";
 import {
   ArrowButton,
@@ -18,9 +19,11 @@ import { NavTabs, NavTabsList, NavTab } from "@/components/NavTabs";
 import { useI18n } from "@/stores";
 import {
   metricHistoryRows,
+  metricSource,
   metricSummaryRows,
   metricRows,
   type MetricSummaryRow,
+  type MetricHistoryRow,
   metricsStore,
   type MetricRow,
   type MetricsWidgetData,
@@ -96,14 +99,50 @@ const formatGroupLabel = (group: string) =>
     .replace(/([a-z])([A-Z])/g, "$1 $2")
     .replace(/^./, (char) => char.toUpperCase());
 
-const MetricHistoryDetails = ({
-  row,
-  historyRows,
-}: {
-  row: MetricRow;
-  historyRows: ReturnType<typeof metricHistoryRows>;
-}) => {
+const ReportLink = ({ point }: { point: MetricHistoryRow }) => {
+  const url = point.url && !/\p{Cc}/u.test(point.url) ? sanitizeExternalUrl(point.url) : undefined;
+  return url && /^https?:/.test(url) ? (
+    <a href={url} target="_blank" rel="noreferrer">
+      {point.name}
+    </a>
+  ) : (
+    <>{point.name}</>
+  );
+};
+
+const SampleDetails = ({ row }: { row: MetricRow }) => {
   const { t } = useI18n("charts");
+  const [open, setOpen] = useState(false);
+  return (
+    <details className={styles.samples} onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>
+        {t("metrics.currentValues")} ({row.count})
+      </summary>
+      {open && (
+        <table className={styles.table}>
+          <thead>
+            <tr>
+              <th>{t("metrics.table.source")}</th>
+              <th className={styles.numericCell}>{t("metrics.table.value")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {row.samples.map((sample, index) => (
+              <tr key={index}>
+                <td>{metricSource(sample.source) ?? "—"}</td>
+                <td className={styles.numericCell}>{formatValue(sample.value, sample.unit)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </details>
+  );
+};
+
+const MetricHistoryDetails = ({ row, historyRows }: { row: MetricRow; historyRows: MetricHistoryRow[] }) => {
+  const { t } = useI18n("charts");
+  const previous = historyRows.at(-1);
 
   return (
     <section className={styles.historyDetails} aria-label={`${t("metrics.historyTitle")} ${row.title ?? row.key}`}>
@@ -111,14 +150,41 @@ const MetricHistoryDetails = ({
         <span className={styles.sectionTitle}>{t("metrics.historyTitle")}</span>
         <span className={styles.detailsMetric}>{row.title ?? row.key}</span>
       </div>
-      <div className={styles.detailsValue}>
-        <span className={styles.metricValue}>{formatValue(row.value, row.unit)}</span>
-        {formatDelta(row)}
-        <Sparkline values={row.trend} />
-      </div>
-      {historyRows.length === 0 ? (
-        <div className={styles.emptyInline}>{t("metrics.noHistory")}</div>
+      {row.mixedUnits ? (
+        <div>{t("metrics.mixedUnits")}</div>
       ) : (
+        <div className={styles.comparison}>
+          <div>
+            <div className={styles.caption}>{t(row.count > 1 ? "metrics.table.avg" : "metrics.table.value")}</div>
+            <div className={styles.detailsValue}>
+              <span className={styles.metricValue}>{formatValue(row.value, row.unit)}</span>
+              {formatDelta(row)}
+              <Sparkline values={row.trend} />
+            </div>
+            {row.count > 1 && (
+              <div className={styles.caption}>
+                {t("metrics.table.count")} {row.count} · {t("metrics.table.min")} {formatValue(row.min, row.unit)} ·{" "}
+                {t("metrics.table.max")} {formatValue(row.max, row.unit)}
+              </div>
+            )}
+          </div>
+          {previous ? (
+            <div>
+              <div className={styles.caption}>{t("metrics.previousValue")}</div>
+              <div className={styles.detailsValue}>
+                <span className={styles.metricValue}>{formatValue(previous.value, row.unit)}</span>
+                <ReportLink point={previous} />
+              </div>
+              <div className={styles.caption}>{t("metrics.date", { timestamp: previous.timestamp })}</div>
+            </div>
+          ) : (
+            <div className={styles.emptyInline}>{t("metrics.noHistory")}</div>
+          )}
+        </div>
+      )}
+      {row.mixedDirections && !row.mixedUnits && <div>{t("metrics.mixedDirections")}</div>}
+      {(row.count > 1 || row.mixedUnits) && <SampleDetails row={row} />}
+      {previous && (
         <div className={styles.tableWrap}>
           <table className={`${styles.table} ${styles.historyTable}`}>
             <colgroup>
@@ -131,21 +197,16 @@ const MetricHistoryDetails = ({
               <tr>
                 <th>{t("metrics.table.report")}</th>
                 <th>{t("metrics.table.date")}</th>
-                <th className={styles.numericCell}>{t("metrics.table.value")}</th>
-                <th className={styles.numericCell}>{t("metrics.table.delta")}</th>
+                <th className={styles.numericCell}>{t("metrics.table.avg")}</th>
+                <th className={styles.numericCell}>Δ {t("metrics.table.avg")}</th>
               </tr>
             </thead>
             <tbody>
               {historyRows.map((historyRow) => (
                 <tr key={historyRow.uuid}>
                   <td>
-                    {historyRow.url ? (
-                      <a href={historyRow.url} target="_blank" rel="noreferrer">
-                        {historyRow.name}
-                      </a>
-                    ) : (
-                      historyRow.name
-                    )}
+                    <ReportLink point={historyRow} />
+                    {historyRow === previous && <span className={styles.baseline}>{t("metrics.previousValue")}</span>}
                   </td>
                   <td>{t("metrics.date", { timestamp: historyRow.timestamp })}</td>
                   <td className={styles.numericCell}>{formatValue(historyRow.value, row.unit)}</td>
@@ -260,6 +321,7 @@ const ReportMetricsTable = ({ data, rows }: { data: MetricsWidgetData; rows: Met
         <IconButton
           aria-label={label}
           aria-pressed={isFavorite}
+          data-native-activation=""
           data-metric-favorite={id}
           icon={isFavorite ? allureIcons.solidStar : allureIcons.lineStar}
           size="s"
@@ -304,7 +366,7 @@ const ReportMetricsTable = ({ data, rows }: { data: MetricsWidgetData; rows: Met
       >
         <td colSpan={colSpan}>
           <div className={styles.expandedContent}>
-            <MetricHistoryDetails row={row} historyRows={metricHistoryRows(data, row.key)} />
+            <MetricHistoryDetails row={row} historyRows={row.mixedUnits ? [] : metricHistoryRows(data, row.key)} />
           </div>
         </td>
       </tr>
@@ -332,8 +394,8 @@ const ReportMetricsTable = ({ data, rows }: { data: MetricsWidgetData; rows: Met
             <th className={styles.numericCell}>{t("metrics.table.avg")}</th>
             <th className={styles.numericCell}>{t("metrics.table.min")}</th>
             <th className={styles.numericCell}>{t("metrics.table.max")}</th>
-            <th className={styles.numericCell}>{t("metrics.table.delta")}</th>
-            <th>{t("metrics.table.trend")}</th>
+            <th className={styles.numericCell}>Δ {t("metrics.table.avg")}</th>
+            <th>{t("metrics.avgTrend")}</th>
           </tr>
         </thead>
         <tbody>
@@ -350,6 +412,7 @@ const ReportMetricsTable = ({ data, rows }: { data: MetricsWidgetData; rows: Met
                     <div className={styles.metricCell}>
                       {renderStar("summary", row)}
                       <button
+                        data-native-activation=""
                         aria-controls={detailsId}
                         aria-expanded={isExpanded}
                         className={styles.metricButton}
@@ -361,17 +424,19 @@ const ReportMetricsTable = ({ data, rows }: { data: MetricsWidgetData; rows: Met
                     </div>
                   </td>
                   <td className={styles.numericCell}>{typeof row.count === "number" ? formatValue(row.count) : ""}</td>
-                  {(["totalMs", "avgMs", "minMs", "maxMs"] as SummaryValueField[]).map((field) => (
-                    <td className={styles.numericCell} key={field}>
-                      {typeof row[field] === "number" ? formatValue(row[field], row.unit) : ""}
-                    </td>
-                  ))}
+                  {metricRow?.mixedUnits ? (
+                    <td colSpan={4}>{t("metrics.mixedUnits")}</td>
+                  ) : (
+                    (["totalMs", "avgMs", "minMs", "maxMs"] as SummaryValueField[]).map((field) => (
+                      <td className={styles.numericCell} key={field}>
+                        {typeof row[field] === "number" ? formatValue(row[field], row.unit) : ""}
+                      </td>
+                    ))
+                  )}
                   <td className={styles.numericCell}>
                     {formatDelta({ delta: row.delta, unit: row.unit, better: row.better })}
                   </td>
-                  <td>
-                    <Sparkline values={row.trend} />
-                  </td>
+                  <td>{row.trend.length > 0 && <Sparkline values={row.trend} />}</td>
                 </tr>
                 {isExpanded && metricRow && renderHistoryRow(metricRow, 8, detailsId)}
               </Fragment>
@@ -394,8 +459,8 @@ const ReportMetricsTable = ({ data, rows }: { data: MetricsWidgetData; rows: Met
         <thead>
           <tr>
             <th>{t("metrics.table.metric")}</th>
-            <th className={styles.numericCell}>{t("metrics.table.value")}</th>
-            <th className={styles.numericCell}>{t("metrics.table.delta")}</th>
+            <th className={styles.numericCell}>{t("metrics.table.avg")}</th>
+            <th className={styles.numericCell}>Δ {t("metrics.table.avg")}</th>
             <th>{t("metrics.table.source")}</th>
           </tr>
         </thead>
@@ -412,6 +477,7 @@ const ReportMetricsTable = ({ data, rows }: { data: MetricsWidgetData; rows: Met
                     <div className={styles.metricCell}>
                       {renderStar("current", row)}
                       <button
+                        data-native-activation=""
                         aria-controls={detailsId}
                         aria-expanded={isExpanded}
                         className={styles.metricButton}
@@ -425,9 +491,9 @@ const ReportMetricsTable = ({ data, rows }: { data: MetricsWidgetData; rows: Met
                       </button>
                     </div>
                   </td>
-                  <td className={styles.numericCell}>{formatValue(row.value, row.unit)}</td>
+                  <td className={styles.numericCell}>{row.mixedUnits ? "—" : formatValue(row.value, row.unit)}</td>
                   <td className={styles.numericCell}>{formatDelta(row)}</td>
-                  <td>{row.source ?? ""}</td>
+                  <td>{row.source ?? (row.sourceCount ? t("metrics.sources", { count: row.sourceCount }) : "—")}</td>
                 </tr>
                 {isExpanded && renderHistoryRow(row, 4, detailsId)}
               </Fragment>

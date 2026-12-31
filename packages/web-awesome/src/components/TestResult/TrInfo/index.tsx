@@ -1,10 +1,10 @@
-import { type TestEnvGroup, getRealEnvsCount } from "@allurereport/core-api";
-import { formatDuration } from "@allurereport/core-api";
-import { Counter, Heading, Loadable, Text, TooltipWrapper } from "@allurereport/web-components/core";
+import { formatDuration, getRealEnvsCount } from "@allurereport/core-api";
+import { Counter, Heading, Text, TooltipWrapper } from "@allurereport/web-components/core";
 import clsx from "clsx";
 import type { FunctionalComponent } from "preact";
 import type { ReportTestResult } from "types";
 
+import { TrAttemptBar } from "@/components/TestResult/TrAttemptBar";
 import { TrFlaky } from "@/components/TestResult/TrInfo/TrFlaky";
 import { TrRetriesStatusChange } from "@/components/TestResult/TrInfo/TrRetriesStatusChange";
 import { TrNavigation } from "@/components/TestResult/TrNavigation";
@@ -12,10 +12,10 @@ import { TrPrevStatuses } from "@/components/TestResult/TrPrevStatuses";
 import { TrSeverity } from "@/components/TestResult/TrSeverity";
 import { TrStatus } from "@/components/TestResult/TrStatus";
 import { TrTab, TrTabsList } from "@/components/TestResult/TrTabs";
-import { testEnvGroupId, testEnvGroupsStore } from "@/stores/env";
+import { testEnvGroupId, testEnvGroupStore } from "@/stores/env";
 import { isSplitMode } from "@/stores/layout";
 import { useI18n } from "@/stores/locale";
-import { timestampToDate } from "@/utils/time";
+import { formatTimeRange } from "@/utils/time";
 
 import * as styles from "./styles.scss";
 
@@ -27,6 +27,7 @@ export const TrInfo: FunctionalComponent<TrInfoProps> = ({ testResult }) => {
   const {
     name,
     status,
+    isRetry,
     flaky,
     retriesStatusChange,
     resolution,
@@ -35,16 +36,18 @@ export const TrInfo: FunctionalComponent<TrInfoProps> = ({ testResult }) => {
     history,
     retries,
     attachments,
+    start,
     stop,
     categories,
   } = testResult ?? {};
+  const envsCount = getRealEnvsCount(testEnvGroupStore(testEnvGroupId(testResult)).value.data);
   const formattedDuration = formatDuration(duration as number);
-  const fullDate = stop ? timestampToDate(stop) : undefined;
+  const timeRange = formatTimeRange(start, stop);
   const severity = labels?.find((label) => label.name === "severity")?.value ?? "normal";
   const categoryName = categories?.[0]?.name;
   const { t } = useI18n("ui");
 
-  const Content = () => {
+  const renderContent = () => {
     return (
       <>
         {name && (
@@ -55,7 +58,7 @@ export const TrInfo: FunctionalComponent<TrInfoProps> = ({ testResult }) => {
         <div className={styles["test-result-info-data"]}>
           {!!status && <TrStatus status={status} />}
           {!!history?.length && <TrPrevStatuses history={history} />}
-          {retriesStatusChange && <TrRetriesStatusChange />}
+          {retriesStatusChange && !isRetry && <TrRetriesStatusChange />}
           <TrSeverity severity={severity} />
           {flaky && <TrFlaky />}
           {categoryName && (
@@ -63,12 +66,13 @@ export const TrInfo: FunctionalComponent<TrInfoProps> = ({ testResult }) => {
               {t("category")}: {categoryName}
             </Text>
           )}
-          <TooltipWrapper tooltipText={fullDate}>
+          <TooltipWrapper tooltipText={timeRange} isTriggerActive={Boolean(timeRange)}>
             <Text tag={"div"} size={"s"} bold className={styles["test-result-duration"]}>
               {formattedDuration}
             </Text>
           </TooltipWrapper>
         </div>
+        <TrAttemptBar testResult={testResult} />
         <div className={styles["test-result-tabs"]}>
           <TrTabsList>
             <TrTab id="overview">{t("overview")}</TrTab>
@@ -98,26 +102,12 @@ export const TrInfo: FunctionalComponent<TrInfoProps> = ({ testResult }) => {
                 {!!attachments?.length && <Counter size={"s"} count={attachments?.length} />}
               </div>
             </TrTab>
-            <Loadable<Record<string, TestEnvGroup | undefined>, TestEnvGroup | undefined>
-              source={testEnvGroupsStore}
-              transformData={(groups) => {
-                const groupId = testEnvGroupId(testResult);
-
-                return groupId ? groups?.[groupId] : undefined;
-              }}
-              renderData={(group) => {
-                const envsCount = getRealEnvsCount(group);
-
-                return (
-                  <TrTab id="environments">
-                    <div className={styles["test-result-tab"]}>
-                      {t("environments")}
-                      {!!envsCount && <Counter size={"s"} count={envsCount} />}
-                    </div>
-                  </TrTab>
-                );
-              }}
-            />
+            <TrTab id="environments">
+              <div className={styles["test-result-tab"]}>
+                {t("environments")}
+                {!!envsCount && <Counter size={"s"} count={envsCount} />}
+              </div>
+            </TrTab>
           </TrTabsList>
         </div>
       </>
@@ -127,7 +117,7 @@ export const TrInfo: FunctionalComponent<TrInfoProps> = ({ testResult }) => {
   return (
     <div className={clsx(styles["test-result-info"], isSplitMode.value && styles.sticky)}>
       <TrNavigation testResult={testResult} />
-      {testResult && <Content />}
+      {testResult && renderContent()}
     </div>
   );
 };

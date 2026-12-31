@@ -24,6 +24,8 @@
     "globalErrors": "全域錯誤",
     "qualityGates": "品質卡點",
     "categories": "分類",
+    "resultFailures": "未解決的問題 · {{failed}} 個失敗，{{broken}} 個異常（共 {{total}} 個）",
+    "categoryFailures": "{{total}} 個分類中有 {{affected}} 個包含未解決的問題",
     "resolutionCategories": "Resolutions"
   },
   "search": {
@@ -157,6 +159,8 @@
     "all": "全部"
   },
   "ui": {
+    "start": "開始",
+    "stop": "結束",
     "labels": "標籤",
     "metadata": "中繼資料",
     "parameters": "參數",
@@ -181,7 +185,9 @@
     "open-link": "開啟連結",
     "copy-link": "複製連結",
     "attempt": "第 {{attempt}} 次嘗試，共 {{total}} 次",
-    "retry": "第 {{attempt}} 次重試，共 {{total}} 次",
+    "attempt-number": "第 {{attempt}} 次嘗試",
+    "attempt-final": "最終",
+    "final-result": "最終結果",
     "at": "於",
     "generated": "已產生",
     "variables": "變數",
@@ -201,6 +207,9 @@
     "newTabAttachment": "在新分頁中開啟附件",
     "nextTR": "下一個測試結果",
     "prevTR": "上一個測試結果",
+    "nextAttempt": "下一次嘗試",
+    "openAttempt": "開啟此次嘗試",
+    "prevAttempt": "上一次嘗試",
     "downloadAttachment": "下載附件",
     "previewAttachment": "預覽",
     "viewCode": "查看程式碼",
@@ -303,10 +312,40 @@
         "history": "{{timestamp, timestamp_date}}"
       }
     },
+    "trendDetails": {
+      "comparisonCount": "根據 {{count, number}} 次比較",
+      "growthRate": {
+        "rising": "每次執行的測試數增加 {{value, number(maximumFractionDigits: 1)}} 個",
+        "falling": "每次執行的測試數減少 {{value, number(maximumFractionDigits: 1)}} 個",
+        "steady": "測試數量穩定"
+      },
+      "growthShift": {
+        "rising": "每次執行的測試淨成長量增加 {{value, number(maximumFractionDigits: 1)}} 個",
+        "falling": "每次執行的測試淨成長量減少 {{value, number(maximumFractionDigits: 1)}} 個",
+        "steady": "測試數量的變化率穩定"
+      },
+      "statusRate": {
+        "rising": "趨勢偏向修復（每次執行 {{value, number(maximumFractionDigits: 1)}} 個）",
+        "falling": "趨勢偏向迴歸與故障（每次執行 {{value, number(maximumFractionDigits: 1)}} 個）",
+        "steady": "趨勢顯示修復與惡化之間的平衡維持穩定"
+      },
+      "statusShift": {
+        "rising": "修復與惡化的淨差額每次執行改善 {{value, number(maximumFractionDigits: 1)}} 個",
+        "falling": "修復與惡化的淨差額每次執行惡化 {{value, number(maximumFractionDigits: 1)}} 個",
+        "steady": "每次執行的修復與惡化淨差額穩定"
+      },
+      "netChange": "本次執行的淨變化",
+      "cumulativeChange": "累計淨變化",
+      "observed": "實際值",
+      "estimate": "趨勢估計",
+      "number": "{{value, number(signDisplay: exceptZero; maximumFractionDigits: 1)}}",
+      "noChanges": "沒有變更"
+    },
     "statusTransitions": {
       "title": "狀態轉變",
       "legend": {
-        "trend": "修復率"
+        "cumulativeTrend": "累積趨勢",
+        "diffTrend": "每次執行的變化趨勢"
       },
       "transitions": {
         "new": "$t(transitions:new, capitalize)",
@@ -366,11 +405,16 @@
         "removedunknown": "移除 $t(statuses:unknown)"
       },
       "legend": {
-        "trend": "增長趨勢"
+        "cumulativeTrend": "累積趨勢",
+        "diffTrend": "每次執行的變化趨勢"
       },
       "no-history": "$t(empty:no-history-results)",
       "no-results": "$t(empty:no-results)",
       "tooltips": {
+        "newTests": "新增測試",
+        "removedTests": "移除的測試",
+        "number": "{{value, number}}",
+        "statusCount": "{{status}}: {{count}}",
         "current": "最新報告 ({{timestamp, timestamp_long_no_seconds}})",
         "history": "報告來自 {{timestamp, timestamp_long_no_seconds}}"
       },
@@ -464,6 +508,10 @@
       "noFavorites": "選取指標旁的星號，將指標加入我的最愛。",
       "noMatches": "找不到符合的指標",
       "currentValues": "目前值",
+      "avgTrend": "平均值趨勢",
+      "sources": "來源：{{count}}",
+      "mixedUnits": "單位不同",
+      "mixedDirections": "各次測量對數值越高或越低越好的設定不一致。",
       "historyTitle": "指標歷史",
       "noHistory": "此指標尚無歷史記錄",
       "date": "{{timestamp, timestamp_long_no_seconds}}",

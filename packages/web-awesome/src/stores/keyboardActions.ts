@@ -1,6 +1,5 @@
 import type { HotkeyScope, MoveDirection } from "@allurereport/web-commons";
 import {
-  applySubtreeToggleState,
   collectExpandableSubtreeNodes,
   getExpandableDescendants,
   hasExpandableTreeChildren,
@@ -33,8 +32,15 @@ import {
 import { isSplitMode } from "@/stores/layout";
 import { isModalOpen } from "@/stores/modal";
 import { getReportEnvSectionId, type ReportEnvSection } from "@/stores/reportEnvSections";
-import { navigateToReportRootTab, REPORT_ROOT_TAB } from "@/stores/reportRootTabs";
-import { navigateToRoot, navigateToTestResult, rootTabRoute, testResultRoute } from "@/stores/router";
+import { navigateToReportRootTab } from "@/stores/reportRootTabs";
+import {
+  navigateToRootTabRoot,
+  navigateToTestResult,
+  REPORT_ROOT_TAB,
+  type ReportRootTabId,
+  rootTabRoute,
+  testResultRoute,
+} from "@/stores/router";
 import { currentSection } from "@/stores/sections";
 import { currentTrId, trCurrentTab } from "@/stores/testResult";
 import {
@@ -42,9 +48,9 @@ import {
   isTestResultOverviewNavigationContext,
   moveTestResultFocus,
 } from "@/stores/testResultOverviewNav";
-import { testResultNavStore } from "@/stores/testResults";
+import { currentFinalTrId, testResultNavStore } from "@/stores/testResults";
 import { getTestResultTabForTestResultId, navigateToTestResultTabById, TEST_RESULT_TAB } from "@/stores/testResultTabs";
-import { filteredTree, isTreeOpened, setTreeOpened, toggleTree } from "@/stores/tree";
+import { filteredTree, isTreeOpened, setSubtreeState, setTreeOpened, toggleTree } from "@/stores/tree";
 
 const isTestResultRoute = computed(
   () => testResultRoute.value.matches || Boolean(rootTabRoute.value.params.testResultId),
@@ -176,32 +182,21 @@ export const applyTreeNavigation = (direction: MoveDirection | "g" | "gg" | "z" 
   applyTreeMoveResult(moveTreeFocus(direction), { scrollPaneToTop: direction === "home" });
 };
 
-const setFocusedNodeExpanded = (expanded: boolean) => {
-  const node = getFlatTreeNode(treeFocusId.value);
+const expandFocusedNode = (focusId: string) => {
+  const node = getFlatTreeNode(focusId);
 
   if (!node?.nodeId) {
     return;
   }
 
-  if (node.kind === "env") {
-    const isOpened = !collapsedEnvironments.value.includes(node.nodeId);
-
-    if (isOpened === expanded) {
-      return;
-    }
-
-    collapsedEnvironments.value = expanded
-      ? collapsedEnvironments.value.filter((envId) => envId !== node.nodeId)
-      : collapsedEnvironments.value.concat(node.nodeId);
-    return;
-  }
-
-  if (node.kind === "group") {
-    setTreeOpened(node.id, expanded, resolveTreeOpenedByDefault(node));
+  if (node.kind === "env" && collapsedEnvironments.value.includes(node.nodeId)) {
+    collapsedEnvironments.value = collapsedEnvironments.value.filter((envId) => envId !== node.nodeId);
+  } else if (node.kind === "group") {
+    setTreeOpened(node.id, true, resolveTreeOpenedByDefault(node));
   }
 };
 
-export const collapseAllChildrenFromFocus = () => {
+const setFocusedChildrenExpanded = (expanded: boolean) => {
   if (!isTreeNavigationContext()) {
     return;
   }
@@ -212,60 +207,20 @@ export const collapseAllChildrenFromFocus = () => {
     return;
   }
 
-  for (const node of getExpandableDescendants(flatTree.value, focusId)) {
-    if (!node.nodeId) {
-      continue;
-    }
-
-    if (node.kind === "env") {
-      if (!collapsedEnvironments.value.includes(node.nodeId)) {
-        collapsedEnvironments.value = collapsedEnvironments.value.concat(node.nodeId);
-      }
-      continue;
-    }
-
-    if (node.kind === "group") {
-      const openedByDefault = node.openedByDefault ?? true;
-
-      if (isTreeOpened(node.id, openedByDefault)) {
-        setTreeOpened(node.id, false, openedByDefault);
-      }
-    }
+  if (expanded) {
+    expandFocusedNode(focusId);
   }
+
+  const groups = getExpandableDescendants(flatTree.value, focusId)
+    .filter((node) => node.kind === "group" && node.nodeId)
+    .map((node) => ({ id: node.id, isRoot: false, openedByDefault: resolveTreeOpenedByDefault(node) }));
+
+  setSubtreeState(groups, expanded ? "all" : "none", (id) => id);
 };
 
-export const expandAllChildrenFromFocus = () => {
-  if (!isTreeNavigationContext()) {
-    return;
-  }
+export const collapseAllChildrenFromFocus = () => setFocusedChildrenExpanded(false);
 
-  const focusId = treeFocusId.value;
-
-  if (!focusId) {
-    return;
-  }
-
-  setFocusedNodeExpanded(true);
-
-  for (const node of getExpandableDescendants(flatTree.value, focusId)) {
-    if (!node.nodeId) {
-      continue;
-    }
-
-    if (node.kind === "env") {
-      collapsedEnvironments.value = collapsedEnvironments.value.filter((envId) => envId !== node.nodeId);
-      continue;
-    }
-
-    if (node.kind === "group") {
-      const openedByDefault = node.openedByDefault ?? true;
-
-      if (!isTreeOpened(node.id, openedByDefault)) {
-        setTreeOpened(node.id, true, openedByDefault);
-      }
-    }
-  }
-};
+export const expandAllChildrenFromFocus = () => setFocusedChildrenExpanded(true);
 
 const findGroupInTree = (tree: RecursiveTree, targetNodeId: string): RecursiveTree | null => {
   if (tree.nodeId === targetNodeId) {
@@ -352,11 +307,7 @@ export const setFocusedSubtreeToggleState = (state: SubtreeToggleState) => {
   const toScopedId = (nodeId: string) => (focusIdPrefix ? `${focusIdPrefix}${nodeId}` : nodeId);
   const expandableSubtreeNodes = collectExpandableSubtreeNodes(groupTree);
 
-  applySubtreeToggleState(expandableSubtreeNodes, state, {
-    toScopedId,
-    isOpened: (scopedId, openedByDefault) => isTreeOpened(scopedId, openedByDefault),
-    setOpened: (scopedId, shouldOpen, openedByDefault) => setTreeOpened(scopedId, shouldOpen, openedByDefault),
-  });
+  setSubtreeState(expandableSubtreeNodes, state, toScopedId);
 };
 
 export const collapseFocusedSubtree = () => setFocusedSubtreeToggleState("none");
@@ -420,11 +371,7 @@ export const cycleFocusedSubtreeToggle = () => {
     getRememberedSubtreeToggle(focusId),
   );
 
-  applySubtreeToggleState(expandableSubtreeNodes, nextState, {
-    toScopedId,
-    isOpened: (scopedId, openedByDefault) => isTreeOpened(scopedId, openedByDefault),
-    setOpened: (scopedId, shouldOpen, openedByDefault) => setTreeOpened(scopedId, shouldOpen, openedByDefault),
-  });
+  setSubtreeState(expandableSubtreeNodes, nextState, toScopedId);
   rememberSubtreeToggle(focusId, nextLastToggle);
 };
 
@@ -549,7 +496,7 @@ export const goToPrevTestResult = () => {
     return;
   }
 
-  const currentId = currentTrId.value;
+  const currentId = currentFinalTrId.value;
 
   if (!currentId) {
     return;
@@ -577,7 +524,7 @@ export const goToNextTestResult = () => {
     return;
   }
 
-  const currentId = currentTrId.value;
+  const currentId = currentFinalTrId.value;
 
   if (!currentId) {
     return;
@@ -612,8 +559,8 @@ export const goToTestResultTab = (tab: string) => {
   navigateToTestResultTabById(tab as (typeof TEST_RESULT_TAB)[keyof typeof TEST_RESULT_TAB]);
 };
 
-export const goToReportRootTab = (tab: (typeof REPORT_ROOT_TAB)[keyof typeof REPORT_ROOT_TAB]) => {
-  if (!isReportRootTabsContext()) {
+export const goToReportRootTab = (tab: ReportRootTabId | undefined) => {
+  if (!tab || !isReportRootTabsContext()) {
     return;
   }
 
@@ -653,10 +600,18 @@ export const applyTestResultOverviewNavigation = (direction: MoveDirection) => {
 
 export const handleTestResultEscape = () => {
   if (isSplitMode.value) {
+    const active = document.activeElement;
+
+    if (active instanceof HTMLElement && active.closest('[data-pane="testResult"]')) {
+      active.blur();
+    }
+
     focusTreePane();
     return;
   }
 
-  navigateToRoot();
+  navigateToRootTabRoot({
+    rootTab: rootTabRoute.value.matches ? rootTabRoute.value.params.rootTab : REPORT_ROOT_TAB.Results,
+  });
   focusTreePane();
 };

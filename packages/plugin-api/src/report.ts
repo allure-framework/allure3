@@ -17,6 +17,17 @@ import type {
 
 export type Layout = "base" | "split";
 
+export const REPORT_ROOT_TAB = {
+  QualityGate: "qualityGate",
+  Results: "results",
+  Categories: "categories",
+  ResolutionCategories: "resolutionCategories",
+  GlobalAttachments: "globalAttachments",
+  GlobalErrors: "globalErrors",
+} as const;
+
+export type ReportRootTabId = (typeof REPORT_ROOT_TAB)[keyof typeof REPORT_ROOT_TAB];
+
 export type StepTreeExpansion = "collapsed" | "expand_failed_only" | "expanded";
 
 export type ReportRunSummary = {
@@ -53,6 +64,7 @@ export type ReportOptions = {
   reportUuid: string;
   layout?: Layout;
   defaultSection?: string;
+  defaultTab?: ReportRootTabId;
   sections?: string[];
   cacheKey?: string;
   ci?: CiDescriptor;
@@ -60,6 +72,8 @@ export type ReportOptions = {
   executor?: ReportExecutorInfo;
   runSummary?: ReportRunSummary;
   runSummaryByEnv?: Record<string, ReportRunSummary>;
+  /** Only an explicit false lets the viewer skip environment group requests. */
+  hasEnvGroups?: boolean;
   stepTreeExpansion?: StepTreeExpansion;
   defaultSortBy?: string;
   overviewHref?: string;
@@ -92,17 +106,32 @@ export interface ReportCategory {
   flaky?: boolean;
 }
 
+/** Full details are available by id when the attempt is included in the report. */
+export type ReportRetry = Pick<TestResult, "id" | "status" | "stop" | "duration" | "error"> & {
+  /** The attempt was filtered out, so the report has no test result with this id. */
+  excluded?: true;
+};
+
 export type ReportTestResult = Omit<
   TestResult,
-  "runSelector" | "sourceMetadata" | "expectedResult" | "precondition" | "steps" | "categories" | "environment"
+  | "runSelector"
+  | "sourceMetadata"
+  | "expectedResult"
+  | "precondition"
+  | "steps"
+  | "categories"
+  | "environment"
+  | "retries"
 > & {
   isRetry: boolean;
   setup: ReportFixtureResult[];
   teardown: ReportFixtureResult[];
   steps: ReportTestStepResult[];
   history: HistoryTestResult[];
-  retries?: TestResult[];
+  retries?: ReportRetry[];
   retriesCount?: number;
+  /** Position among all attempts of a retried test, starting from 1. The final attempt has the highest one. */
+  attempt?: number;
   retriesStatusChange?: boolean;
   groupedLabels: Record<string, string[]>;
   attachments?: AttachmentTestStepResult[];
@@ -124,6 +153,7 @@ export type ReportTreeLeaf = Pick<
   | "duration"
   | "name"
   | "start"
+  | "stop"
   | "status"
   | "groupOrder"
   | "flaky"

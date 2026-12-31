@@ -2,7 +2,7 @@ import { type ResolutionCategory, type TestStatusTransition, formatDuration } fr
 import type { FunctionComponent } from "preact";
 
 import { SvgIcon, allureIcons } from "@/components/SvgIcon";
-import { TooltipWrapper } from "@/components/Tooltip";
+import { Tooltip, TooltipWrapper } from "@/components/Tooltip";
 import { Text } from "@/components/Typography";
 
 import { TreeItemRetries } from "../TreeItemRetries";
@@ -19,6 +19,8 @@ export interface TreeItemInfoProps {
   transition?: TestStatusTransition;
   transitionTooltip?: string;
   tooltips?: Partial<Record<string, string>>;
+  /** Formats the duration tooltip on demand, only while the tooltip is visible. */
+  getDurationTooltip?: () => string | undefined;
   /** Render no duration instead of the "unknown" text when the duration is missing */
   hideUnknownDuration?: boolean;
 }
@@ -29,6 +31,19 @@ const resolutionToIcon: Record<ResolutionCategory, string> = {
   accepted: allureIcons.lineGeneralCheckCircle,
 };
 
+/**
+ * Rendered by the tooltip only while it is visible, so the timestamps are formatted on hover rather
+ * than for every leaf while the tree is built.
+ */
+const LazyTextTooltip: FunctionComponent<{
+  "getText": () => string | undefined;
+  "data-testid"?: string;
+}> = ({ getText, "data-testid": dataTestId }) => {
+  const text = getText();
+
+  return text ? <Tooltip data-testid={dataTestId}>{text}</Tooltip> : null;
+};
+
 export const TreeItemInfo: FunctionComponent<TreeItemInfoProps> = ({
   duration,
   retriesCount,
@@ -37,9 +52,16 @@ export const TreeItemInfo: FunctionComponent<TreeItemInfoProps> = ({
   resolution,
   transition,
   tooltips,
+  getDurationTooltip,
   hideUnknownDuration = false,
 }) => {
   const formattedDuration = typeof duration !== "number" && hideUnknownDuration ? undefined : formatDuration(duration);
+  // Rendered only when the report carries the timestamps the duration was calculated from.
+  const durationText = (
+    <Text data-testid="tree-leaf-duration" type="ui" size={"m"} className={styles["item-info-time"]}>
+      {formattedDuration}
+    </Text>
+  );
 
   return (
     <div className={styles["item-info"]}>
@@ -75,11 +97,18 @@ export const TreeItemInfo: FunctionComponent<TreeItemInfoProps> = ({
           />
         </TooltipWrapper>
       )}
-      {formattedDuration !== undefined && (
-        <Text data-testid="tree-leaf-duration" type="ui" size={"m"} className={styles["item-info-time"]}>
-          {formattedDuration}
-        </Text>
-      )}
+      {formattedDuration !== undefined &&
+        (getDurationTooltip ? (
+          <TooltipWrapper
+            className={styles["item-info-time-wrapper"]}
+            triggerClassName={styles["item-info-time-trigger"]}
+            tooltipComponent={<LazyTextTooltip getText={getDurationTooltip} data-testid="tree-leaf-duration-tooltip" />}
+          >
+            {durationText}
+          </TooltipWrapper>
+        ) : (
+          durationText
+        ))}
     </div>
   );
 };

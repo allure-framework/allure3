@@ -127,6 +127,7 @@ export type TestResult = {
 };
 
 export type TreeNode = {
+  fixture?: import("@allurereport/core-api").TimelineFixture["fixture"];
   name?: string;
   uid?: string;
   parentUid?: string;

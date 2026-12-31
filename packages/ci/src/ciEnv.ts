@@ -1,24 +1,21 @@
 import { env } from "node:process";
 
-export const applyAllureCiEnv = (): void => {
-  const encodedAllureCiEnv = env.ALLURE_CI_ENV;
+export const readAllureCiEnv = (): Record<string, string> => {
+  const encoded = env.ALLURE_CI_ENV;
 
-  if (!encodedAllureCiEnv) {
-    return;
+  if (!encoded) {
+    return {};
   }
 
   try {
-    const decodedAllureCiEnv = JSON.parse(Buffer.from(encodedAllureCiEnv, "base64").toString("utf8")) as Record<
-      string,
-      string
-    >;
+    const decoded = JSON.parse(Buffer.from(encoded, "base64").toString("utf8")) as Record<string, string>;
 
-    for (const [variableName, variableValue] of Object.entries(decodedAllureCiEnv)) {
-      if (variableName.startsWith("ALLURE_")) {
-        env[variableName] = variableValue;
-      }
-    }
+    return Object.fromEntries(Object.entries(decoded).filter(([name]) => name.startsWith("ALLURE_")));
   } catch {
-    return;
+    return {};
   }
+};
+
+export const applyAllureCiEnv = (): void => {
+  Object.assign(env, readAllureCiEnv());
 };

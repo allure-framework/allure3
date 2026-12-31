@@ -8,6 +8,7 @@ import {
   hasExpandableTreeChildren,
   isSubtreeExpandedAll,
   isSubtreeFirstLevelOnlyOpened,
+  type SubtreeNodeState,
   type SubtreeToggleAction,
   type SubtreeToggleState,
 } from "@allurereport/web-commons";
@@ -34,6 +35,7 @@ interface TreeProps {
   statusFilter?: Status;
   collapsedTrees: Set<string>;
   toggleTree: (id: string, openedByDefault?: boolean) => void;
+  onSubtreeToggle?: (nodes: SubtreeNodeState[], state: SubtreeToggleState, toScopedId: (id: string) => string) => void;
   navigateTo: (id: string) => void;
   routeId?: string;
   focusedId?: string;
@@ -91,6 +93,7 @@ export const Tree: FunctionalComponent<TreeProps> = ({
   reportStatistic,
   collapsedTrees,
   toggleTree,
+  onSubtreeToggle,
   routeId,
   focusedId,
   focusIdPrefix,
@@ -133,7 +136,7 @@ export const Tree: FunctionalComponent<TreeProps> = ({
   const hasRenderableChildren = tree.trees.length > 0 || tree.leaves.length > 0;
   const contentClassName = cx({
     [styles["tree-content"]]: true,
-    [styles.root]: root,
+    [styles.root]: root && !canRenderHeader,
   });
   const treeClassName = cx(styles.tree, root && styles["tree-root"]);
 
@@ -143,6 +146,11 @@ export const Tree: FunctionalComponent<TreeProps> = ({
   };
 
   const setSubtreeState = (state: SubtreeToggleState) => {
+    if (onSubtreeToggle) {
+      onSubtreeToggle(expandableSubtreeNodes, state, toScopedId);
+      return;
+    }
+
     applySubtreeToggleState(expandableSubtreeNodes, state, {
       toScopedId,
       isOpened: (scopedId, openedByDefault) => resolveIsOpened(scopedId, openedByDefault),
@@ -201,6 +209,7 @@ export const Tree: FunctionalComponent<TreeProps> = ({
       statusFilter={statusFilter}
       collapsedTrees={collapsedTrees}
       toggleTree={toggleTree}
+      onSubtreeToggle={onSubtreeToggle}
       routeId={routeId}
       focusedId={focusedId}
       focusIdPrefix={focusIdPrefix}
@@ -226,6 +235,7 @@ export const Tree: FunctionalComponent<TreeProps> = ({
       transition={leaf.transition}
       transitionTooltip={leaf.transitionTooltip}
       tooltips={leaf.tooltips}
+      getDurationTooltip={leaf.getDurationTooltip}
       parameters={leaf.parameters}
       flaky={leaf.flaky}
       marked={leaf.nodeId === routeId}

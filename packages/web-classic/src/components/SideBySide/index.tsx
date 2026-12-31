@@ -1,3 +1,4 @@
+import { loadFromLocalStorage, writeLocalStorage } from "@allurereport/web-commons";
 import { SvgIcon, Text, allureIcons } from "@allurereport/web-components";
 import clsx from "clsx";
 import type { ComponentChild, FunctionalComponent } from "preact";
@@ -22,7 +23,7 @@ const SideBySide: FunctionalComponent<SideBySideProps> = ({ left, right }) => {
   const isSelected = Boolean(params.testResultId);
 
   useEffect(() => {
-    const sizes = JSON.parse(localStorage.getItem("sideBySidePosition") || "[50, 50]");
+    const sizes = loadFromLocalStorage("sideBySidePosition", [50, 50]);
 
     const splitter = Split([`.${styles["side-left"]}`, `.${styles["side-right"]}`], {
       sizes,
@@ -34,17 +35,17 @@ const SideBySide: FunctionalComponent<SideBySideProps> = ({ left, right }) => {
           const currentSizes = splitter.getSizes();
           if (JSON.stringify(currentSizes) === "[50,50]") {
             splitter.setSizes([30, 70]);
-            localStorage.setItem("sideBySidePosition", JSON.stringify([30, 70]));
+            writeLocalStorage("sideBySidePosition", JSON.stringify([30, 70]));
             return;
           }
           splitter.setSizes([50, 50]);
-          localStorage.setItem("sideBySidePosition", JSON.stringify([50, 50]));
+          writeLocalStorage("sideBySidePosition", JSON.stringify([50, 50]));
         });
         return gutter;
       },
       onDragEnd: () => {
         const newSizes = splitter.getSizes();
-        localStorage.setItem("sideBySidePosition", JSON.stringify(newSizes));
+        writeLocalStorage("sideBySidePosition", JSON.stringify(newSizes));
       },
     });
 

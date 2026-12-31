@@ -6,6 +6,7 @@ import {
   loadFromLocalStorage,
   migrateStoredEnvironmentSelection,
   normalizeEnvironmentsWidget,
+  writeLocalStorage,
 } from "@allurereport/web-commons";
 import { effect, signal } from "@preact/signals";
 
@@ -53,5 +54,5 @@ export const fetchEnvironments = async () => {
 };
 
 effect(() => {
-  localStorage.setItem(getReportStorageKey("currentEnvironment"), JSON.stringify(currentEnvironment.value));
+  writeLocalStorage(getReportStorageKey("currentEnvironment"), JSON.stringify(currentEnvironment.value));
 });

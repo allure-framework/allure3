@@ -1,11 +1,15 @@
+import { createDictionary } from "@allurereport/core-api";
 import {
+  applySubtreeToggleState,
   buildFilterPredicate,
   collectExpandableSubtreeNodes,
   errorMessageFromUnknown,
   fetchReportJsonData,
   getReportStorageKey,
   loadFromLocalStorage,
+  readLocalStorage,
   type SubtreeNodeState,
+  type SubtreeToggleState,
   writeLocalStorage,
 } from "@allurereport/web-commons";
 import { batch, computed, effect, signal } from "@preact/signals";
@@ -13,11 +17,13 @@ import type { ReportRecursiveTree as RecursiveTree } from "types";
 import type { ReportTree, ReportTreeGroup } from "types";
 
 import type { StoreSignalState } from "@/stores/types";
+import { getResolutionStatus, summarizeTestResults } from "@/utils/statuses";
 import { compactTreeGroups } from "@/utils/tree";
 import { createRecursiveTree, isRecursiveTreeEmpty } from "@/utils/treeFilters";
 
 import { collapsedEnvironments, currentEnvironment, environmentsStore } from "./env";
-import { fetchEnvSearchIndexes, searchIndexesStore, searchNodeIds } from "./search";
+import { fetchEnvSearchIndexes, resetSearchIndexes, searchIndexesStore, searchNodeIds } from "./search";
+import { reportStatsStore, statsByEnvStore } from "./stats";
 import { treeNonQueryFilters, treeQueryFilterValue } from "./treeFilters/store";
 import { sortBy } from "./treeSort";
 
@@ -25,6 +31,22 @@ export const treeStore = signal<StoreSignalState<Record<string, ReportTree>>>({
   loading: true,
   error: undefined,
   data: undefined,
+});
+
+export const currentResultSummary = computed(() => {
+  const env = currentEnvironment.value;
+  const stats = env ? statsByEnvStore.value.data[env] : reportStatsStore.value.data;
+
+  if (!stats) {
+    return undefined;
+  }
+
+  return summarizeTestResults(
+    stats,
+    treeStore.value.data,
+    env,
+    environmentsStore.value.data.map(({ id }) => id),
+  );
 });
 
 export const noTests = computed(() => {
@@ -38,12 +60,22 @@ export const collapsedTrees = signal(
 );
 export const expandedTrees = signal(new Set(loadFromLocalStorage<string[]>(getReportStorageKey("expandedTrees"), [])));
 
+const savedSubtreeSets = new WeakSet<Set<string>>();
+const saveTreeIds = (key: "expandedTrees" | "collapsedTrees", ids: Iterable<string>) =>
+  writeLocalStorage(getReportStorageKey(key), JSON.stringify([...ids]));
+
 effect(() => {
-  writeLocalStorage(getReportStorageKey("collapsedTrees"), JSON.stringify([...collapsedTrees.value]));
+  const ids = collapsedTrees.value;
+  if (!savedSubtreeSets.delete(ids)) {
+    saveTreeIds("collapsedTrees", ids);
+  }
 });
 
 effect(() => {
-  writeLocalStorage(getReportStorageKey("expandedTrees"), JSON.stringify([...expandedTrees.value]));
+  const ids = expandedTrees.value;
+  if (!savedSubtreeSets.delete(ids)) {
+    saveTreeIds("expandedTrees", ids);
+  }
 });
 
 export const isTreeOpened = (id: string, openedByDefault = true): boolean => {
@@ -83,40 +115,138 @@ export const setTreeOpened = (id: string, shouldBeOpened: boolean, openedByDefau
   setTreeStoredState(id, shouldBeOpened, openedByDefault);
 };
 
-export const fetchEnvTreesData = async (envs: string[], options?: { force?: boolean }) => {
-  const envsToFetch = options?.force ? envs : envs.filter((env) => !treeStore.peek().data?.[env]);
+export const setSubtreeState = (
+  nodes: SubtreeNodeState[],
+  state: SubtreeToggleState,
+  toScopedId: (id: string) => string,
+) => {
+  // In first-level mode the root opens before its descendants close. That first write can change the space left.
+  const root = nodes[0];
+  if (state === "first" && root?.isRoot) {
+    const id = toScopedId(root.id);
+    if (!isTreeOpened(id, root.openedByDefault)) {
+      setTreeOpened(id, true, root.openedByDefault);
+    }
+  }
 
-  // all envs have already been fetched
+  let collapsed: Set<string> | undefined;
+  let expanded: Set<string> | undefined;
+  let firstRemoval: { id: string; prefixSize: number } | undefined;
+
+  applySubtreeToggleState(nodes, state, {
+    toScopedId,
+    isOpened: (id, openedByDefault) =>
+      openedByDefault ? !(collapsed ?? collapsedTrees.peek()).has(id) : (expanded ?? expandedTrees.peek()).has(id),
+    setOpened: (id, shouldOpen, openedByDefault) => {
+      const overrides = openedByDefault
+        ? (collapsed ??= new Set(collapsedTrees.peek()))
+        : (expanded ??= new Set(expandedTrees.peek()));
+
+      if (shouldOpen === openedByDefault) {
+        firstRemoval ??= { id, prefixSize: (openedByDefault ? expanded : collapsed)?.size ?? 0 };
+        overrides.delete(id);
+      } else {
+        overrides.add(id);
+      }
+    },
+  });
+
+  const growing = state === "all" ? expanded : collapsed;
+  if (growing) {
+    const growingKey = state === "all" ? "expandedTrees" : "collapsedTrees";
+    const shrinkingKey = state === "all" ? "collapsedTrees" : "expandedTrees";
+    const previous = state === "all" ? collapsedTrees.peek() : expandedTrees.peek();
+
+    // After a failed save or a change in another tab, the first removal can take more space
+    // than the stored set. Save through that removal in order. Every later removal frees space.
+    let saved = true;
+    if (firstRemoval && readLocalStorage(getReportStorageKey(shrinkingKey)) !== JSON.stringify([...previous])) {
+      const { id, prefixSize } = firstRemoval;
+      saved =
+        (!prefixSize || saveTreeIds(growingKey, [...growing].slice(0, prefixSize))) &&
+        saveTreeIds(
+          shrinkingKey,
+          [...previous].filter((item) => item !== id),
+        );
+    }
+
+    if (!saved || !saveTreeIds(growingKey, growing)) {
+      applySubtreeToggleState(nodes, state, { toScopedId, isOpened: isTreeOpened, setOpened: setTreeOpened });
+      return;
+    }
+    savedSubtreeSets.add(growing);
+  }
+
+  batch(() => {
+    if (collapsed) {
+      collapsedTrees.value = collapsed;
+    }
+    if (expanded) {
+      expandedTrees.value = expanded;
+    }
+  });
+};
+
+let latestTreeRequest = 0;
+
+export const fetchEnvTreesData = async (envs: string[], options?: { force?: boolean }) => {
+  const requestId = ++latestTreeRequest;
+  const previous = treeStore.peek();
+  const cached = options?.force ? undefined : previous.data;
+  const envsToFetch = envs.filter((env) => !cached?.[env]);
+
+  if (options?.force) {
+    // Inactive environments will load their new trees and indexes on selection.
+    resetSearchIndexes();
+  }
+
   if (envsToFetch.length === 0) {
+    if (previous.loading || previous.error || options?.force) {
+      treeStore.value = { data: cached, loading: false };
+    }
     return;
   }
 
-  treeStore.value = {
-    ...treeStore.peek(),
-    loading: true,
-    error: undefined,
-  };
+  treeStore.value = { data: cached, loading: true };
 
   try {
     const data = await Promise.all(
-      envsToFetch.map((env) => fetchReportJsonData<ReportTree>(`widgets/${env}/tree.json`, { bustCache: true })),
+      envsToFetch.map(async (env) => {
+        const tree = await fetchReportJsonData<ReportTree>(`widgets/${env}/tree.json`, { bustCache: true });
+
+        // Older reports have no resolutionStatus field for the Results filters.
+        for (const leaf of Object.values(tree.leavesById ?? {})) {
+          const resolutionStatus = getResolutionStatus(leaf);
+
+          if (resolutionStatus !== leaf.resolutionStatus) {
+            leaf.resolutionStatus = resolutionStatus;
+          }
+        }
+
+        return tree;
+      }),
     );
 
-    const previous = treeStore.peek().data;
+    if (requestId !== latestTreeRequest) {
+      return;
+    }
+
+    const byEnv = Object.assign(createDictionary<ReportTree>(), cached);
+
+    envsToFetch.forEach((env, index) => {
+      byEnv[env] = data[index];
+    });
+
     treeStore.value = {
-      data: envsToFetch.reduce(
-        (acc, env, index) => {
-          return {
-            ...acc,
-            [env]: data[index],
-          };
-        },
-        { ...previous },
-      ),
+      data: byEnv,
       loading: false,
       error: undefined,
     };
   } catch (e) {
+    if (requestId !== latestTreeRequest) {
+      return;
+    }
+
     treeStore.value = {
       ...treeStore.peek(),
       error: errorMessageFromUnknown(e),
@@ -187,29 +317,25 @@ const searchFilterPredicate = (env: string) => {
 };
 
 export const filteredTree = computed(() => {
-  return treeEntries.value.reduce(
-    (acc, [key, value]) => {
-      if (!value) {
-        return acc;
-      }
+  return treeEntries.value.reduce((acc, [key, value]) => {
+    if (!value) {
+      return acc;
+    }
 
-      const { root, leavesById, groupsById } = value;
-      const envSearchFilterPredicate = searchFilterPredicate(key);
+    const { root, leavesById, groupsById } = value;
+    const envSearchFilterPredicate = searchFilterPredicate(key);
 
-      const tree = createRecursiveTree({
-        group: root as ReportTreeGroup,
-        leavesById,
-        groupsById,
-        filterPredicate: (leaf) => filterPredicate.value(leaf) && envSearchFilterPredicate(leaf),
-        sortBy: sortBy.value,
-      });
+    const tree = createRecursiveTree({
+      group: root as ReportTreeGroup,
+      leavesById,
+      groupsById,
+      filterPredicate: (leaf) => filterPredicate.value(leaf) && envSearchFilterPredicate(leaf),
+      sortBy: sortBy.value,
+    });
 
-      return Object.assign(acc, {
-        [key]: compactTreeGroups(tree, groupsById),
-      });
-    },
-    {} as Record<string, RecursiveTree>,
-  );
+    acc[key] = compactTreeGroups(tree, groupsById);
+    return acc;
+  }, createDictionary<RecursiveTree>());
 });
 
 export const noTestsFound = computed(

@@ -4,11 +4,11 @@ import {
   type TestError,
   type TestResult,
 } from "@allurereport/core-api";
-import type { QualityGateConfig, QualityGateMetricHistoryPoint } from "@allurereport/plugin-api";
+import type { InputFailure, QualityGateConfig, QualityGateMetricHistoryPoint } from "@allurereport/plugin-api";
 import { bold, gray, red } from "yoctocolors";
 
 import { isIgnoredFailure } from "../resolutions.js";
-import { qualityGateDefaultRules } from "./rules.js";
+import { qualityGateDefaultRules, ruleInput } from "./rules.js";
 
 /**
  * Validation results contain every evaluated rule, no matter whether it has been passed or not.
@@ -104,6 +104,7 @@ export class QualityGate {
     state?: QualityGateState;
     trs: TestResult[];
     metrics?: MetricSample[];
+    inputFailures?: InputFailure[];
     previousHistory?: QualityGateMetricHistoryPoint[];
     environment?: string;
   }): Promise<{ fastFailed: boolean; results: AllureQualityGateResult[] }> {
@@ -137,6 +138,8 @@ export class QualityGate {
       };
     }
 
+    const missing = payload.inputFailures;
+    const needed = new Set<InputFailure["kind"]>();
     for (const ruleset of rules) {
       if (fastFailed) {
         break;
@@ -158,6 +161,12 @@ export class QualityGate {
           throw new Error(
             `Rule ${key} is not provided. Make sure you have provided it in the "use" field of the quality gate config!`,
           );
+        }
+
+        if (missing?.length) {
+          const input = ruleInput(rule.validate);
+          if (input !== "metric") needed.add("result");
+          if (input !== "result") needed.add("metric");
         }
 
         const ruleId = ruleset.id ? [ruleset.id, rule.rule].join("/") : rule.rule;
@@ -203,6 +212,28 @@ export class QualityGate {
       }
     }
 
+    const files = missing
+      ?.filter(({ kind }) => needed.has(kind))
+      .map(({ name }) => name)
+      .sort();
+    if (files?.length) {
+      const names = files
+        .slice(0, 3)
+        .map((name) => JSON.stringify(name))
+        .join(", ");
+      const remaining = files.length > 3 ? ` and ${files.length - 3} more` : "";
+      results.push({
+        key: "incompleteResults",
+        status: "failed",
+        source: { type: "rule" },
+        ...(environment ? { environment } : {}),
+        details: {
+          message: `Incomplete results. Could not read ${names}${remaining}`,
+          actual: files.length,
+          expected: 0,
+        },
+      });
+    }
     state?.markTestResultsProcessed(trsToValidate);
 
     return {

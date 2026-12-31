@@ -71,7 +71,10 @@ const getAvailableTestResultTabs = (testResultId = currentTrId.value): TestResul
     return testResult.resolution ? TEST_RESULT_TAB_ORDER : TEST_RESULT_TABS_WITHOUT_RESOLUTION;
   }
 
-  if (getTreeLeafByTestResultId(testResultId)?.resolution) {
+  const leaf = getTreeLeafByTestResultId(testResultId);
+
+  // Live navigation can reach a new result before its tree. Keep the tab until its card arrives.
+  if (leaf?.resolution || (!leaf && testResultId && testResultId !== currentTrId.value)) {
     return TEST_RESULT_TAB_ORDER;
   }
 

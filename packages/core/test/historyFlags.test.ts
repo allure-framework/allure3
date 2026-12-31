@@ -20,7 +20,7 @@ const testId = "test";
 const retryHash = calculateRetryHash({ testCaseHash: md5Utf8(testId), parametersHash: md5Utf8("") })!;
 const legacyId = "legacy-test";
 const context = { readerId: "test" };
-const point = (timestamp: number, key: string, status: "passed" | "failed"): HistoryDataPoint => ({
+const point = (timestamp: number, key: string, status: TestResult["status"]): HistoryDataPoint => ({
   uuid: `run-${timestamp}`,
   name: `Run ${timestamp}`,
   timestamp,
@@ -44,6 +44,86 @@ beforeEach(async () => {
 });
 
 describe("history flags", () => {
+  it.each([
+    { previous: "skipped", status: "passed" },
+    { previous: "unknown", status: "passed" },
+    { previous: "skipped", status: "failed" },
+    { previous: "unknown", status: "broken" },
+  ] as const)(
+    "does not classify $previous then absent then $status as a status change",
+    async ({ previous, status }) => {
+      const store = storeWithHistory([
+        point(1, legacyId, previous),
+        { ...point(2, retryHash, "passed"), testResults: {} },
+      ]);
+      await store.readHistory();
+      await store.visitTestResult({ ...rawResult, status }, context);
+      const [result] = await store.allTestResults();
+
+      expect(result.transition).toBeUndefined();
+    },
+  );
+
+  it("keeps a first result new when no history exists", async () => {
+    const store = storeWithHistory([]);
+    await store.readHistory();
+    await store.visitTestResult({ ...rawResult, status: "passed" }, context);
+    const [result] = await store.allTestResults();
+    expect(result.transition).toBe("new");
+  });
+
+  it("still classifies a real fix across a skipped result", async () => {
+    const store = storeWithHistory([point(1, legacyId, "failed"), point(2, retryHash, "skipped")]);
+    await store.readHistory();
+    await store.visitTestResult({ ...rawResult, status: "passed" }, context);
+    const [result] = await store.allTestResults();
+    expect(result.transition).toBe("fixed");
+  });
+
+  it("uses the nearest significant legacy status even when the adapter reports flakiness", async () => {
+    const store = storeWithHistory([
+      point(1, retryHash, "failed"),
+      point(2, legacyId, "passed"),
+      point(3, retryHash, "unknown"),
+      { ...point(4, retryHash, "passed"), testResults: {} },
+      point(5, legacyId, "skipped"),
+    ]);
+    await store.readHistory();
+    await store.visitTestResult({ ...rawResult, flaky: true }, context);
+    const [result] = await store.allTestResults();
+
+    expect(result).toMatchObject({ flaky: true, transition: "regressed" });
+    store.updateHistoryFlags();
+    expect(result).toMatchObject({ flaky: true, transition: "regressed" });
+    expect(mocks.getTestFlakiness).not.toHaveBeenCalled();
+  });
+
+  it("keeps retries and gaps when a passing attempt needs flakiness detection", async () => {
+    const points = [
+      point(1, legacyId, "passed"),
+      { ...point(2, retryHash, "passed"), testResults: {} },
+      point(3, retryHash, "failed"),
+    ];
+    const store = new DefaultAllureStore({
+      history: { readHistory: async () => points, appendHistory: async () => {} },
+      flakyDetection: { includePassedTests: true },
+    });
+    await store.readHistory();
+    await store.visitTestResult({ ...rawResult, uuid: "first", start: 1 }, context);
+    await store.visitTestResult({ ...rawResult, status: "passed", start: 2 }, context);
+    const [result] = await store.allTestResults();
+    mocks.getTestFlakiness.mockClear();
+
+    store.updateHistoryFlags();
+
+    expect(result).toMatchObject({ status: "passed", flaky: true, transition: "fixed" });
+    expect(mocks.getTestFlakiness).toHaveBeenCalledWith(
+      expect.objectContaining({ id: result.id, retries: [expect.objectContaining({ status: "failed" })] }),
+      [expect.objectContaining({ id: "result-3" }), undefined, expect.objectContaining({ id: "result-1" })],
+      expect.anything(),
+    );
+  });
+
   it.each([
     { name: "mixed canonical and legacy", points: mixedHistory },
     { name: "legacy-only", points: legacyHistory },

@@ -60,7 +60,9 @@
   gap: 6px;
   align-items: center;
   div {
-    overflow: hidden;
+    // unlike `hidden`, `clip` can't be scrolled, so the text of a long value can't get shifted and stay like that
+    overflow: clip;
+    min-width: 0;
     text-overflow: ellipsis;
   }
 }
@@ -80,7 +82,7 @@
   background: var(--color-border-default);
   border-radius: 4px;
   text-overflow: ellipsis;
-  overflow: hidden;
+  overflow: clip;
   padding: 2px 4px;
   line-height: 16px;
 }
@@ -112,7 +114,7 @@
 .report-metadata-keyvalue-value {
   width: max-content;
   height: max-content;
-  overflow: hidden;
+  overflow: clip;
   white-space: nowrap;
   text-overflow: ellipsis;
   cursor: pointer;

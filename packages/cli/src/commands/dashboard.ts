@@ -7,6 +7,7 @@ import DashboardPlugin, { type DashboardPluginOptions } from "@allurereport/plug
 import { Command, Option } from "clipanion";
 import { red } from "yoctocolors";
 
+import { logGenerationResult } from "../utils/logs.js";
 import { resolveAndFindResultsDirs } from "../utils/resultsPatterns.js";
 
 export class DashboardCommand extends Command {
@@ -71,7 +72,7 @@ export class DashboardCommand extends Command {
 
   async execute() {
     const cwd = await realpath(this.cwd ?? process.cwd());
-    const before = new Date().getTime();
+    const startedAt = Date.now();
     const defaultDashboardOptions = {
       singleFile: this.singleFile ?? false,
       logo: this.logo,
@@ -79,6 +80,7 @@ export class DashboardCommand extends Command {
       reportLanguage: this.reportLanguage ?? "en",
     } as DashboardPluginOptions;
     const config = await readConfig(cwd, this.config, {
+      plugins: {},
       output: this.output,
       name: this.reportName,
     });
@@ -107,10 +109,11 @@ export class DashboardCommand extends Command {
       await allureReport.readDirectory(directory);
     }
 
-    await allureReport.done();
+    const { failed } = await allureReport.done();
+    if (failed) {
+      return 1;
+    }
 
-    const after = new Date().getTime();
-
-    console.log(`the report successfully generated (${after - before}ms)`);
+    logGenerationResult(config.dump, startedAt);
   }
 }

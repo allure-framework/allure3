@@ -1,4 +1,10 @@
-import { getReportOptions, themeStore, toggleUserTheme } from "@allurereport/web-commons";
+import {
+  getReportOptions,
+  readLocalStorage,
+  themeStore,
+  toggleUserTheme,
+  writeLocalStorage,
+} from "@allurereport/web-commons";
 import { SvgIcon, Tag, Text, allureIcons } from "@allurereport/web-components";
 import { ThemeButton } from "@allurereport/web-components/core";
 import clsx from "clsx";
@@ -37,10 +43,10 @@ const SideNav = () => {
   const { t: controls } = useI18n("controls");
   const { t: nav } = useI18n("nav");
   const { overviewHref } = getReportOptions<ReportOptions>() ?? {};
-  const [isCollapsed, setCollapsed] = useState(localStorage.getItem("sidebarCollapsed") === "true");
+  const [isCollapsed, setCollapsed] = useState(readLocalStorage("sidebarCollapsed") === "true");
 
   const toggleCollapsed = () => {
-    localStorage.setItem("sidebarCollapsed", String(!isCollapsed));
+    writeLocalStorage("sidebarCollapsed", String(!isCollapsed));
     setCollapsed(!isCollapsed);
   };
 

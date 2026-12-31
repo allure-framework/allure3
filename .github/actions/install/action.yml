@@ -14,13 +14,17 @@ runs:
   steps:
     - uses: actions/setup-node@v7
       with:
-        # disable cache, .yarn/cache is already checked in git
-        cache: ""
+        cache: yarn
         package-manager-cache: false
+        cache-dependency-path: yarn.lock
         node-version-file: .tool-versions
         registry-url: ${{ inputs.registry-url }}
+    - name: Install released Allure CLI
+      if: ${{ env.ALLURE_CHECK_JOB != '' }}
+      shell: bash
+      run: npm install --global --no-audit --no-fund --ignore-scripts allure@latest
     - name: Install dependencies
       shell: bash
       env:
         YARN_ENABLE_HARDENED_MODE: ${{ inputs.yarn-hardened-mode }}
-      run: yarn install --immutable --immutable-cache ${{ inputs.yarn-hardened-mode == '1' && '--check-cache' || '' }}
+      run: yarn install --immutable

@@ -1,5 +1,7 @@
 import { formatHotkey, type HotkeyBinding } from "@allurereport/web-commons";
 
+import { getAvailableReportRootTabs } from "@/stores/reportRootTabs";
+
 export type ShortcutGroupId = "global" | "tree" | "testResult";
 
 export type ShortcutItem = {
@@ -13,7 +15,7 @@ export type ShortcutGroup = {
   items: ShortcutItem[];
 };
 
-export const shortcutGroups: ShortcutGroup[] = [
+export const getShortcutGroups = (): ShortcutGroup[] => [
   {
     id: "global",
     titleKey: "groups.global",
@@ -25,12 +27,10 @@ export const shortcutGroups: ShortcutGroup[] = [
       { binding: { key: "]", code: "BracketRight" }, labelKey: "items.focusTestResult" },
       { binding: { key: "l", code: "KeyL", modifiers: { shift: true } }, labelKey: "items.toggleLayout" },
       { binding: { key: "\\", code: "Backslash", modifiers: { ctrlOrMeta: true } }, labelKey: "items.toggleLayoutAlt" },
-      { binding: { key: "1" }, labelKey: "items.reportTabResults" },
-      { binding: { key: "2" }, labelKey: "items.reportTabCategories" },
-      { binding: { key: "3" }, labelKey: "items.reportTabResolutionCategories" },
-      { binding: { key: "4" }, labelKey: "items.reportTabQualityGate" },
-      { binding: { key: "5" }, labelKey: "items.reportTabGlobalAttachments" },
-      { binding: { key: "6" }, labelKey: "items.reportTabGlobalErrors" },
+      ...getAvailableReportRootTabs().map((tab, index) => ({
+        binding: { key: String(index + 1) },
+        labelKey: `items.reportTab${tab[0].toUpperCase()}${tab.slice(1)}`,
+      })),
     ],
   },
   {

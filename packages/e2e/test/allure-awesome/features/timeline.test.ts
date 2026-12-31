@@ -32,16 +32,17 @@ test.describe("timeline", () => {
             start,
             stop: start + 2_000,
           }),
-          makeTestResult({
-            uuid: "timeline-other-test",
-            name: "other timeline test",
-            fullName: "other timeline test",
-            status: Status.PASSED,
-            stage: Stage.FINISHED,
-            labels: timelineLabels,
-            start: start + 2_500,
-            stop: start + 3_500,
-          }),
+          ...["other timeline test", "coincident test"].map((name) =>
+            makeTestResult({
+              name,
+              fullName: name,
+              status: Status.PASSED,
+              stage: Stage.FINISHED,
+              labels: timelineLabels,
+              start: start + 2_500,
+              stop: start + 3_500,
+            }),
+          ),
         ],
       },
       { sections: ["timeline"], defaultSection: "timeline" },
@@ -61,6 +62,17 @@ test.describe("timeline", () => {
 
   test.afterAll(async () => {
     await bootstrap?.shutdown?.();
+  });
+
+  test("counts both attempts and shows both names on a shared interval", async ({ page }) => {
+    await expect(page.getByTestId("timeline-segment")).toHaveCount(2);
+    await expect(page.getByText(/Selected 3 tests \(100\.00%\)/)).toBeVisible();
+
+    const shared = page.getByRole("link", { name: /^(other timeline test|coincident test)$/ });
+    await shared.focus();
+    const tooltip = page.getByRole("tooltip");
+    await expect(tooltip).toContainText("other timeline test");
+    await expect(tooltip).toContainText("coincident test");
   });
 
   test("opens the selected test result from a timeline segment", async ({ page }) => {

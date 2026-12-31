@@ -7,7 +7,7 @@ import {
   type MoveFocusResult,
   type SubtreeToggleState,
 } from "@allurereport/web-commons";
-import { batch, computed, effect, signal } from "@preact/signals";
+import { batch, computed, effect, signal, untracked } from "@preact/signals";
 import type { ReportRecursiveTree as RecursiveTree } from "types";
 
 import { statsByEnvStore } from "@/stores";
@@ -16,6 +16,7 @@ import { isSplitMode } from "@/stores/layout";
 import { rootTabRoute, testResultRoute } from "@/stores/router";
 import { currentSection } from "@/stores/sections";
 import { currentTrId } from "@/stores/testResult";
+import { currentFinalTrId } from "@/stores/testResults";
 import {
   collapsedTrees,
   expandedTrees,
@@ -79,7 +80,7 @@ export const isReportRootTabsContext = (): boolean => {
     return true;
   }
 
-  if (testResultRoute.value.matches) {
+  if (currentTrId.value) {
     return false;
   }
 
@@ -92,7 +93,7 @@ export const isReportResultsTreeVisible = (): boolean => {
     return false;
   }
 
-  if (testResultRoute.value.matches && !isSplitMode.value) {
+  if (currentTrId.value && !isSplitMode.value) {
     return false;
   }
 
@@ -137,11 +138,12 @@ export const syncKeyboardStateFromRoute = () => {
     return;
   }
 
-  ensureTreeFocusId();
+  // The flat tree has its own effect. Expanding a section must not trigger route focus cleanup.
+  untracked(ensureTreeFocusId);
 
   const hasTest = Boolean(currentTrId.value);
   const split = isSplitMode.value;
-  const fullPageTest = testResultRoute.value.matches && !split;
+  const fullPageTest = hasTest && !split;
 
   if (fullPageTest) {
     focusTestResultPane();
@@ -159,12 +161,12 @@ export const syncKeyboardStateFromRoute = () => {
 };
 
 export const isHotkeyScopeActive = (scope: "global" | "tree" | "testResult"): boolean => {
-  if (isSplitMode.value) {
-    return scope === "global" || scope === activePane.value;
+  if (scope === "tree") {
+    return isTreeNavigationContext();
   }
 
-  if (scope === "tree") {
-    return isReportRootTabsContext() && (isSplitMode.value ? activePane.value === "tree" : true);
+  if (isSplitMode.value) {
+    return scope === "global" || scope === activePane.value;
   }
 
   if (scope === "testResult") {
@@ -274,7 +276,7 @@ export const ensureTreeFocusId = () => {
     return;
   }
 
-  const routeId = currentTrId.value;
+  const routeId = currentFinalTrId.value;
   const routeNode = routeId ? flat.find((node) => node.testResultId === routeId || node.id === routeId) : undefined;
 
   const firstLeaf = flat.find((node) => node.kind === "leaf");
@@ -367,7 +369,7 @@ export const revealTreeNode = (nodeId: string, environmentId?: string) => {
 };
 
 const expandAndFocusCurrentTest = (openedTestResultId?: string) => {
-  const testResultId = openedTestResultId ?? currentTrId.peek?.();
+  const testResultId = openedTestResultId ?? currentFinalTrId.peek?.();
 
   if (!testResultId) {
     return;
@@ -387,7 +389,7 @@ const expandAndFocusCurrentTest = (openedTestResultId?: string) => {
 let revealedTestResultId: string | undefined;
 
 effect(() => {
-  const testResultId = currentTrId.value;
+  const testResultId = currentFinalTrId.value;
   const flat = flatTree.value;
 
   if (!testResultId) {

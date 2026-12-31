@@ -211,6 +211,14 @@ describe("generate command", () => {
     expect(serve).not.toHaveBeenCalled();
   });
 
+  it("does not open a failed report", async () => {
+    (readConfig as Mock).mockResolvedValue({ open: true });
+    (generate as Mock).mockResolvedValue({ exitCode: 1, generationFailed: true });
+
+    expect(await run(GenerateCommand, ["generate", "--open", "foo"])).toBe(1);
+    expect(serve).not.toHaveBeenCalled();
+  });
+
   it("should return the quality gate exit code from generate", async () => {
     (readConfig as Mock).mockResolvedValue({ open: false });
     (generate as Mock).mockResolvedValue({ exitCode: 1 });
@@ -221,9 +229,19 @@ describe("generate command", () => {
     expect(serve).not.toHaveBeenCalled();
   });
 
+  it.each([0, 1])("does not open the previous report when writing a dump (exit code %i)", async (exitCode) => {
+    (readConfig as Mock).mockResolvedValue({ output: "report", dump: "archive", open: true });
+    (generate as Mock).mockResolvedValue({ exitCode });
+
+    const code = await run(GenerateCommand, ["generate", "--open", "results"]);
+
+    expect(serve).not.toHaveBeenCalled();
+    expect(code).toBe(exitCode);
+  });
+
   it("should call serve when open flag is true", async () => {
     (readConfig as Mock).mockResolvedValue({ output: "foo", open: true });
-    (generate as Mock).mockResolvedValue({ exitCode: 0 });
+    (generate as Mock).mockResolvedValue({ exitCode: 0, servePath: "foo" });
     (serve as Mock).mockResolvedValue(undefined);
 
     await run(GenerateCommand, ["generate", "--open", "bar"]);
@@ -254,7 +272,7 @@ describe("generate command", () => {
 
   it("should start the server before returning a failed quality gate status", async () => {
     (readConfig as Mock).mockResolvedValue({ output: "foo", open: true });
-    (generate as Mock).mockResolvedValue({ exitCode: 1 });
+    (generate as Mock).mockResolvedValue({ exitCode: 1, servePath: "foo" });
     (serve as Mock).mockResolvedValue(undefined);
 
     const code = await run(GenerateCommand, ["generate", "--open", "bar"]);
@@ -269,7 +287,7 @@ describe("generate command", () => {
       open: true,
       host: "127.0.0.1",
     });
-    (generate as Mock).mockResolvedValue({ exitCode: 0 });
+    (generate as Mock).mockResolvedValue({ exitCode: 0, servePath: "foo" });
     (serve as Mock).mockResolvedValue(undefined);
 
     await run(GenerateCommand, ["generate", "--open", "--host", "127.0.0.1", "bar"]);
@@ -294,7 +312,7 @@ describe("generate command", () => {
       open: true,
       port: 10202,
     });
-    (generate as Mock).mockResolvedValue({ exitCode: 0 });
+    (generate as Mock).mockResolvedValue({ exitCode: 0, servePath: "foo" });
     (serve as Mock).mockResolvedValue(undefined);
 
     await run(GenerateCommand, ["generate", "--open", "--port", "10201", "bar"]);
@@ -336,7 +354,7 @@ describe("generate command", () => {
   it("should handle errors from serve function when open is true", async () => {
     const error = new Error("Serve failed");
     (readConfig as Mock).mockResolvedValue({ open: true });
-    (generate as Mock).mockResolvedValue({ exitCode: 0 });
+    (generate as Mock).mockResolvedValue({ exitCode: 0, servePath: "foo" });
     (serve as Mock).mockRejectedValue(error);
 
     const code = await run(GenerateCommand, ["generate", "--open", "foo"]);

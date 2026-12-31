@@ -7,6 +7,7 @@ import type {
   TestStepResult,
 } from "@allurereport/core-api";
 import { hasRetriesStatusChange, isStep, redactParameters } from "@allurereport/core-api";
+import { getTimelineLocation } from "@allurereport/plugin-api";
 
 import { matchCategories } from "./categories.js";
 import type {
@@ -210,6 +211,7 @@ const isFlakyFromHistory = (currentStatus: Allure2Status, historyItems: Allure2H
 };
 
 export const convertTestResult = (context: ConvertContext, test: TestResult): Allure2TestResult => {
+  const { host, thread } = getTimelineLocation(test);
   const testStage = test.steps.length > 0 ? convertStageResult(context, test) : null;
 
   const beforeStages = context.fixtures
@@ -311,8 +313,8 @@ export const convertTestResult = (context: ConvertContext, test: TestResult): Al
     retry: test.isRetry,
     retriesStatusChange,
     retriesCount: retries.length,
-    hostId: test.hostId,
-    threadId: test.threadId,
+    hostId: host,
+    threadId: thread,
     extra: {
       owner,
       severity,

@@ -1,6 +1,6 @@
 import type { ChartOptions } from "@allurereport/charts-api";
 import type { CiDescriptor, EnvironmentsConfig, TestResult } from "@allurereport/core-api";
-import type { IdeaLinksOptions, StepTreeExpansion } from "@allurereport/plugin-api";
+import type { IdeaLinksOptions, ReportRootTabId, StepTreeExpansion } from "@allurereport/plugin-api";
 
 export type { IdeaLinksOptions };
 
@@ -21,6 +21,7 @@ export type AwesomeOptions = {
   };
   sections?: string[];
   defaultSection?: string;
+  defaultTab?: ReportRootTabId;
   publish?: boolean;
   appendTitlePath?: boolean;
   stepTreeExpansion?: StepTreeExpansion;

@@ -1,0 +1,16 @@
+name: Upload Allure dump
+description: Upload one Allure dump ZIP using its filename as the artifact name
+inputs:
+  dump:
+    description: Dump basename passed to Allure
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/upload-artifact@v7
+      with:
+        name: ${{ inputs.dump }}.zip
+        path: ${{ inputs.dump }}.zip
+        archive: false
+        overwrite: true
+        if-no-files-found: error

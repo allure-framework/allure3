@@ -24,6 +24,8 @@
     "globalErrors": "Глобальные Ошибки",
     "qualityGates": "Ворота Качества",
     "categories": "Категории",
+    "resultFailures": "Неустранённые сбои · {{failed}} неудачных, {{broken}} сломанных (всего {{total}})",
+    "categoryFailures": "{{affected}} из {{total}} с неустранёнными сбоями",
     "resolutionCategories": "Resolutions"
   },
   "search": {
@@ -157,6 +159,8 @@
     "all": "Все"
   },
   "ui": {
+    "start": "Начало",
+    "stop": "Окончание",
     "labels": "Лейблы",
     "metadata": "Метаданные",
     "parameters": "Параметры",
@@ -181,7 +185,9 @@
     "open-link": "Открыть ссылку",
     "copy-link": "Скопировать ссылку",
     "attempt": "Попытка {{attempt}} из {{total}}",
-    "retry": "Повтор {{attempt}} из {{total}}",
+    "attempt-number": "Попытка {{attempt}}",
+    "attempt-final": "финальная",
+    "final-result": "Финальный результат",
     "at": "в",
     "generated": "Сгенерировано",
     "variables": "Переменные",
@@ -263,6 +269,9 @@
     "newTabAttachment": "Открыть в новой вкладке",
     "nextTR": "Следующий тест",
     "prevTR": "Предыдущий тест",
+    "nextAttempt": "Следующая попытка",
+    "openAttempt": "Открыть попытку",
+    "prevAttempt": "Предыдущая попытка",
     "downloadAttachment": "Загрузить вложение",
     "previewAttachment": "Превью",
     "viewCode": "Показать код",
@@ -374,10 +383,43 @@
         "history": "{{timestamp, timestamp_date}}"
       }
     },
+    "trendDetails": {
+      "comparisonCount_one": "На основе {{count, number}} сравнения",
+      "comparisonCount_few": "На основе {{count, number}} сравнений",
+      "comparisonCount_many": "На основе {{count, number}} сравнений",
+      "comparisonCount_other": "На основе {{count, number}} сравнения",
+      "growthRate": {
+        "rising": "Число тестов растёт на {{value, number(maximumFractionDigits: 1)}} за запуск",
+        "falling": "Число тестов сокращается на {{value, number(maximumFractionDigits: 1)}} за запуск",
+        "steady": "Число тестов стабильно"
+      },
+      "growthShift": {
+        "rising": "Чистый прирост тестов увеличивается на {{value, number(maximumFractionDigits: 1)}} с каждым запуском",
+        "falling": "Чистый прирост тестов уменьшается на {{value, number(maximumFractionDigits: 1)}} с каждым запуском",
+        "steady": "Темп изменения числа тестов стабилен"
+      },
+      "statusRate": {
+        "rising": "Тренд в пользу исправлений ({{value, number(maximumFractionDigits: 1)}} за запуск)",
+        "falling": "Тренд в пользу регрессий и поломок ({{value, number(maximumFractionDigits: 1)}} за запуск)",
+        "steady": "По тренду баланс исправлений и ухудшений стабилен"
+      },
+      "statusShift": {
+        "rising": "Баланс исправлений и ухудшений улучшается на {{value, number(maximumFractionDigits: 1)}} с каждым запуском",
+        "falling": "Баланс исправлений и ухудшений ухудшается на {{value, number(maximumFractionDigits: 1)}} с каждым запуском",
+        "steady": "Баланс исправлений и ухудшений за запуск стабилен"
+      },
+      "netChange": "Чистое изменение за запуск",
+      "cumulativeChange": "Накопленное чистое изменение",
+      "observed": "Факт",
+      "estimate": "Оценка тренда",
+      "number": "{{value, number(signDisplay: exceptZero; maximumFractionDigits: 1)}}",
+      "noChanges": "Нет изменений"
+    },
     "statusTransitions": {
       "title": "Переходы статусов",
       "legend": {
-        "trend": "Коэффициент исправлений"
+        "cumulativeTrend": "Накопительный тренд",
+        "diffTrend": "Тренд изменений по запускам"
       },
       "transitions": {
         "new": "$t(transitions:new, capitalize)",
@@ -437,11 +479,16 @@
         "removedunknown": "Удалённый $t(statuses:unknown)"
       },
       "legend": {
-        "trend": "Тренд роста"
+        "cumulativeTrend": "Накопительный тренд",
+        "diffTrend": "Тренд изменений по запускам"
       },
       "no-history": "$t(empty:no-history-results)",
       "no-results": "$t(empty:no-results)",
       "tooltips": {
+        "newTests": "Новые тесты",
+        "removedTests": "Удалённые тесты",
+        "number": "{{value, number}}",
+        "statusCount": "{{status}}: {{count}}",
         "current": "Последний отчёт ({{timestamp, timestamp_long_no_seconds}})",
         "history": "Отчёт от {{timestamp, timestamp_long_no_seconds}}"
       },
@@ -535,6 +582,10 @@
       "noFavorites": "Нажмите на звёздочку рядом с метрикой, чтобы добавить её в избранное.",
       "noMatches": "Подходящие метрики не найдены",
       "currentValues": "Текущие значения",
+      "avgTrend": "Тренд среднего",
+      "sources": "Источники: {{count}}",
+      "mixedUnits": "Разные единицы",
+      "mixedDirections": "Для одних измерений лучше большее значение, для других — меньшее.",
       "historyTitle": "История метрики",
       "noHistory": "Для этой метрики пока нет истории",
       "date": "{{timestamp, timestamp_long_no_seconds}}",

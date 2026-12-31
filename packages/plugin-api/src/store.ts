@@ -83,14 +83,21 @@ export interface AllureStore {
   allEnvironmentIdentities: () => Promise<EnvironmentIdentity[]>;
   testResultsByEnvironment: (env: string, options?: { includeRetries?: boolean }) => Promise<TestResult[]>;
   testResultsByEnvironmentId: (envId: string, options?: { includeRetries?: boolean }) => Promise<TestResult[]>;
-  allTestEnvGroups: () => Promise<TestEnvGroup[]>;
+  /** Groups the supplied attempts by test case and parameters. Defaults to all stored attempts. */
+  allTestEnvGroups: (testResults?: Iterable<TestResult>) => Promise<TestEnvGroup[]>;
   // variables
   allVariables: () => Promise<Record<string, any>>;
   envVariables: (env: string) => Promise<Record<string, any>>;
   envVariablesByEnvironmentId: (envId: string) => Promise<Record<string, any>>;
 }
 
+export type InputFailure = {
+  kind: "result" | "metric";
+  name: string;
+};
+
 export interface AllureStoreDump {
+  inputFailures?: InputFailure[];
   testResults: Record<string, TestResult>;
   attachments: Record<string, AttachmentLink>;
   globalAttachmentIds: string[];
@@ -136,4 +143,5 @@ export enum AllureStoreDumpFiles {
   QualityGateResults = "quality-gate-results.json",
   TestResultIngestOrder = "test-result-ingest-order.json",
   Metrics = "metrics.json",
+  InputFailures = "input-failures.json",
 }

@@ -107,6 +107,29 @@ const resetAll = () => {
   environmentsStore.value = { loading: false, error: undefined, data: [] };
 };
 
+describe("focus during live updates", () => {
+  beforeEach(resetAll);
+  afterEach(resetAll);
+
+  it("updates tree focus without blurring the current tab until the route changes", () => {
+    setupTree(["tr-1"]);
+    setHash("testresult/tr-1/environments");
+    const tab = document.createElement("button");
+    document.body.append(tab);
+    try {
+      tab.focus();
+      setupTree(["tr-2"]);
+      expect(treeFocusId.value).toBe("tr-2");
+      expect(document.activeElement).toBe(tab);
+
+      setHash("testresult/tr-2");
+      expect(document.activeElement).not.toBe(tab);
+    } finally {
+      tab.remove();
+    }
+  });
+});
+
 // ---------------------------------------------------------------------------
 // goToNextTestResult
 // ---------------------------------------------------------------------------
@@ -155,6 +178,14 @@ describe("goToNextTestResult", () => {
     expect(window.location.hash).toBe("#tr-2/history");
   });
 
+  it("[base] moves from the final result when an earlier attempt is open", () => {
+    setHash("retry");
+    setNav(["tr-1", "tr-2", "tr-3"]);
+    setTestResults({ retry: { isRetry: true, retries: [{ id: "tr-2", status: "passed" }] } });
+    goToNextTestResult();
+    expect(window.location.hash).toBe("#tr-3");
+  });
+
   it("[base] resets resolution categories tab when the next result has no resolution", () => {
     setHash("tr-1/resolutionCategories");
     setNav(["tr-1", "tr-2"]);
@@ -169,6 +200,16 @@ describe("goToNextTestResult", () => {
     setHash("tr-1/resolutionCategories");
     setNav(["tr-1", "tr-2"]);
     setTestResults({ "tr-1": { resolution: "issue" }, "tr-2": { resolution: "accepted" } });
+
+    goToNextTestResult();
+
+    expect(window.location.hash).toBe("#tr-2/resolutionCategories");
+  });
+
+  it("[base] keeps the resolution tab for a new result until its card or tree is available", () => {
+    setHash("tr-1/resolutionCategories");
+    setNav(["tr-1", "tr-2"]);
+    setTestResults({ "tr-1": { resolution: "issue" } });
 
     goToNextTestResult();
 

@@ -1,24 +1,49 @@
-import { type TestEnvGroup, getRealEnvsCount } from "@allurereport/core-api";
+import { type TestEnvGroupData, getRealEnvsCount } from "@allurereport/core-api";
 import { Loadable } from "@allurereport/web-components/core";
 import type { FunctionalComponent } from "preact";
-import { useEffect } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import type { ReportTestResult } from "types";
 
 import { TrEnvironmentItem } from "@/components/TestResult/TrEnvironmentItem";
 import { useI18n } from "@/stores";
-import { environmentNameById, testEnvGroupId, testEnvGroupsStore } from "@/stores/env";
-import { fetchTestResult, testResultStore } from "@/stores/testResults";
+import { environmentNameById, environmentsStore, testEnvGroupId, testEnvGroupStore } from "@/stores/env";
+import { type TestResultLoadError, fetchTestResult, testResultStore } from "@/stores/testResults";
 
 import * as styles from "./styles.scss";
 
 export const TrEnvironmentSection: FunctionalComponent<{
   env: string;
+  group: TestEnvGroupData;
   activeTestResultId: string;
   testResultId: string;
-}> = ({ env, activeTestResultId, testResultId }) => {
+}> = ({ env, group, activeTestResultId, testResultId }) => {
+  const { t } = useI18n("ui");
+  const [error, setError] = useState<TestResultLoadError>();
+
   useEffect(() => {
-    fetchTestResult(testResultId);
-  }, [testResultId]);
+    // Retry when the group changes if the result file was missing on the first request.
+    if (testResultStore.peek().data?.[testResultId]) {
+      return;
+    }
+
+    let active = true;
+    void fetchTestResult(testResultId).then((result) => {
+      if (active) {
+        setError(result);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [testResultId, group]);
+
+  if (error && !testResultStore.value.data?.[testResultId]) {
+    return (
+      <div role="alert" className={styles["test-result-environment-error"]}>
+        <strong>{env}</strong> {error.status ? `${t("error")} ${error.status}` : error.message}
+      </div>
+    );
+  }
 
   return (
     <Loadable<Record<string, ReportTestResult>, ReportTestResult | undefined>
@@ -38,14 +63,17 @@ export const TrEnvironmentsView: FunctionalComponent<{
 
   return (
     <div className={styles["test-result-environments"]}>
-      <Loadable<Record<string, TestEnvGroup | undefined>, TestEnvGroup | undefined>
-        source={testEnvGroupsStore}
+      <Loadable
+        source={testEnvGroupStore(testEnvGroupId(testResult))}
         renderData={(group) => {
           if (!group || !getRealEnvsCount(group)) {
             return <div className={styles["test-result-empty"]}>{t("no-environments-results")}</div>;
           }
 
-          const envs = Object.entries(group.testResultsByEnv).sort(([a], [b]) => b.localeCompare(a));
+          // Follow the report's environment order, the same as the results tree.
+          const envOrder = new Map(environmentsStore.value.data.map(({ id }, index) => [id, index]));
+          const envPosition = (id: string) => envOrder.get(id) ?? envOrder.size;
+          const envs = Object.entries(group.testResultsByEnv).sort(([a], [b]) => envPosition(a) - envPosition(b));
 
           return (
             <ul>
@@ -54,6 +82,7 @@ export const TrEnvironmentsView: FunctionalComponent<{
                   <li key={`${env}-${trId}`}>
                     <TrEnvironmentSection
                       env={environmentNameById(env)}
+                      group={group}
                       testResultId={trId}
                       activeTestResultId={testResult.id}
                     />
@@ -62,11 +91,6 @@ export const TrEnvironmentsView: FunctionalComponent<{
               })}
             </ul>
           );
-        }}
-        transformData={(groups) => {
-          const groupId = testEnvGroupId(testResult);
-
-          return groupId ? groups[groupId] : undefined;
         }}
       />
     </div>

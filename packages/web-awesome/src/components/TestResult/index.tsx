@@ -16,7 +16,9 @@ import { TrTabs } from "@/components/TestResult/TrTabs";
 import { fetchTestEnvGroup, testEnvGroupId } from "@/stores/env";
 import { focusTestResultPane } from "@/stores/keyboard";
 import { isSplitMode } from "@/stores/layout";
-import { getCurrentTestResultTab } from "@/stores/testResultTabs";
+import { navigateToTestResultTab } from "@/stores/router";
+import { currentTrId, trCurrentTab } from "@/stores/testResult";
+import { getCurrentTestResultTab, TEST_RESULT_TAB } from "@/stores/testResultTabs";
 
 import * as styles from "./styles.scss";
 
@@ -61,6 +63,17 @@ const TrContent: FunctionalComponent<TrContentProps> = ({ testResult }) => {
 
 const TestResult: FunctionComponent<TrProps> = ({ testResult }) => {
   const split = isSplitMode.value;
+
+  useEffect(() => {
+    if (
+      testResult &&
+      !testResult.resolution &&
+      testResult.id === currentTrId.peek() &&
+      trCurrentTab.peek() === TEST_RESULT_TAB.ResolutionCategories
+    ) {
+      navigateToTestResultTab({ testResultId: testResult.id, tab: "" });
+    }
+  }, [testResult]);
 
   useEffect(() => {
     const groupId = testEnvGroupId(testResult);

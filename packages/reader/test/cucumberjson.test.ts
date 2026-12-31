@@ -1,9 +1,10 @@
 /* eslint @typescript-eslint/unbound-method: 0, max-lines: 0 */
+import { BufferResultFile } from "@allurereport/reader-api";
 import { epic, feature, label, story } from "allure-js-commons";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
 import { cucumberjson } from "../src/index.js";
-import { readResourceAsResultFile, readResults } from "./utils.js";
+import { mockVisitor, readResourceAsResultFile, readResults } from "./utils.js";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -21,9 +22,95 @@ describe("cucumberjson reader", () => {
     expect(cucumberjson.matches!(resultFile)).toBe(false);
   });
 
+  describe("examples", () => {
+    const readNames = async (elements: Record<string, unknown>[]) => {
+      const visitor = mockVisitor();
+      const content = JSON.stringify([{ keyword: "Feature", uri: "orders.feature", elements }]);
+      const accepted = await cucumberjson.read(visitor, new BufferResultFile(Buffer.from(content), "cucumber.json"));
+      expect(accepted).toBe(true);
+      expect(visitor.visitTestResult.mock.calls).toHaveLength(elements.length);
+      return visitor.visitTestResult.mock.calls.map(([result]) => result.fullName);
+    };
+
+    const exampleSteps = [{ line: 3, arguments: [], name: "pay" }, { keyword: "After" }];
+    it.each([
+      { keyword: "Scenario Outline", steps: [] },
+      { keyword: "Scenario Template", steps: [] },
+      { keyword: "Scenario", steps: exampleSteps },
+      { keyword: "Example", steps: exampleSteps },
+    ])("keeps $keyword examples distinct even in separate files", async ({ keyword, steps }) => {
+      const row = { name: "payment", id: "orders;payment", keyword, type: "scenario", steps };
+      const first = { ...row, line: 6 };
+      const second = { ...row, line: 7 };
+      const names = await readNames([first, second]);
+
+      expect(new Set(names).size).toBe(2);
+      expect(await readNames([second])).toEqual([names[1]]);
+      expect(await readNames([second, first])).toEqual([names[1], names[0]]);
+    });
+
+    it("keeps Cucumber-JVM Scenario examples distinct without step arguments", async () => {
+      const row = (line: number) => ({
+        keyword: "Scenario",
+        type: "scenario",
+        name: "payment",
+        id: `orders;payment;;${line - 6}`,
+        line,
+        steps: [{ line: 5, name: "pay" }],
+      });
+      const names = await readNames([row(8), row(9), row(10)]);
+
+      expect(new Set(names).size).toBe(3);
+      expect(await readNames([row(9)])).toEqual([names[1]]);
+    });
+
+    it("does not mistake a background step for an example", async () => {
+      const steps = [
+        { line: 3, arguments: [] },
+        { line: 5, arguments: [] },
+      ];
+      const scenario = { name: "payment", keyword: "Scenario", type: "scenario", line: 4, steps };
+
+      expect(await readNames([scenario])).toEqual(["orders.feature#payment"]);
+    });
+
+    it("uses the example identifier when the formatter omits the source line", async () => {
+      const row = { name: "payment", keyword: "Scenario Outline", type: "scenario" };
+      const names = await readNames([
+        { ...row, id: "orders;payment;cash;2" },
+        { ...row, id: "orders;payment;card;2" },
+        { ...row, id: "orders;payment;cash;3" },
+      ]);
+
+      expect(new Set(names).size).toBe(3);
+      expect(await readNames([{ ...row, id: "orders;payment;cash;2" }])).toEqual([names[0]]);
+    });
+
+    it.each([
+      { keyword: "Scenario", line: 6 },
+      { keyword: "Scenario", line: 6, steps: [{ line: 7 }] },
+      { keyword: "Scenario Outline" },
+      { keyword: "Scenario Outline", line: 0 },
+    ])("preserves the original full name without a reliable example key: %j", async (input) => {
+      const row = { name: "payment", id: "orders;payment", type: "scenario", ...input };
+      expect(await readNames([row])).toEqual(["orders.feature#payment"]);
+    });
+  });
+
   // As implemented in https://github.com/cucumber/cucumber-ruby or https://github.com/cucumber/json-formatter (which
   // uses cucumber-ruby as the reference for its tests).
   describe("reference", () => {
+    it("should read scenarios from every feature in the file", async () => {
+      const visitor = await readResults(cucumberjson, {
+        "cucumberjsondata/reference/multipleFeatures.json": "cucumber.json",
+      });
+
+      expect(visitor.visitTestResult.mock.calls.map(([result]) => result.fullName)).toEqual([
+        "features/login.feature#Sign in",
+        "features/cart.feature#Add an item",
+      ]);
+    });
+
     describe("names", () => {
       it("should parse names", async () => {
         const visitor = await readResults(cucumberjson, {
@@ -1341,6 +1428,20 @@ describe("cucumberjson reader", () => {
   });
 
   describe("behave", () => {
+    it("should preserve multiline scenario descriptions and failure traces", async () => {
+      const visitor = await readResults(cucumberjson, {
+        "cucumberjsondata/behave/multilineText.json": "cucumber.json",
+      });
+
+      const trace = "ASSERT FAILED: Stock mismatch\n\n  Expected 3 items";
+      expect(visitor.visitTestResult.mock.calls[0][0]).toMatchObject({
+        description: "Check the stock.\nKeep the original count.",
+        status: "failed",
+        trace,
+        steps: [{ status: "failed", trace }],
+      });
+    });
+
     describe("stepNames", () => {
       it("should join the keyword and the name with a whitespace", async () => {
         const visitor = await readResults(cucumberjson, {
@@ -1351,6 +1452,30 @@ describe("cucumberjson reader", () => {
           steps: [{ name: "Then pass" }],
         });
       });
+    });
+
+    it("should attach the table headings and rows to the step as CSV", async () => {
+      const visitor = await readResults(cucumberjson, {
+        "cucumberjsondata/behave/dataTable.json": "cucumber.json",
+      });
+
+      expect(visitor.visitAttachmentFile.mock.calls).toHaveLength(1);
+      const attachment = visitor.visitAttachmentFile.mock.calls[0][0];
+      expect(await attachment.asUtf8String()).toBe('"item","count"\r\n"apple, green","2"\r\n"pear ""Anjou""","3"');
+      expect(visitor.visitTestResult.mock.calls[0][0].steps).toMatchObject([
+        {
+          name: "Given the stock contains",
+          steps: [
+            {
+              type: "attachment",
+              name: "Data",
+              contentType: "text/csv",
+              originalFileName: attachment.getOriginalFileName(),
+            },
+          ],
+        },
+        { name: "When the stock has been processed", steps: [] },
+      ]);
     });
   });
 

@@ -18,11 +18,16 @@ import {
   resolveUrlPathnameUnderServeRoot,
 } from "./utils.js";
 
+type ReportUpdate = { reportUuid: string };
+
 export type AllureStaticServer = {
   url: string;
   port: number;
   stop: () => Promise<void>;
-  reload: () => Promise<void>;
+  reload: {
+    (update: ReportUpdate): Promise<void>;
+    (): Promise<void>;
+  };
   open: (url: string) => Promise<void>;
 };
 
@@ -101,13 +106,12 @@ export const serve = async (options?: {
   const { port, live = false, servePath, open = false } = options ?? {};
   const host = normalizeHost(options?.host);
   const pathToServe = servePath ? resolve(cwd(), servePath) : cwd();
-  const clients = new Set<ServerResponse>();
-  // Lets the pages that were not connected to the server for a while (hidden tabs, restarted server) detect the reloads
-  // they have missed: the page gets the current reload id with the html and compares it with the one the server reports
-  // on connect. The id contains an identifier of the server instance, because the counter restarts with the server
-  const instanceId = randomUUID();
+  const clients = new Map<ServerResponse, string>();
+  // A hidden tab must catch up even if another page or an attachment changed in the meantime.
+  const watchedPages = new Map<string, string>();
+  let documentKey = `${randomUUID()}:`;
   let reloadsCount = 0;
-  const currentReloadId = () => `${instanceId}:${reloadsCount}`;
+  const currentReloadId = (file: string) => `${watchedPages.get(file) ?? documentKey}:${reloadsCount}`;
   const server = createServer(async (req, res) => {
     const hostHeaderIdx = req.rawHeaders.findIndex((header) => header === "Host") + 1;
     const host = req.rawHeaders[hostHeaderIdx];
@@ -122,13 +126,14 @@ export const serve = async (options?: {
         "Connection": "keep-alive",
       });
 
-      clients.add(res);
+      const file = resolveUrlPathnameUnderServeRoot(pathToServe, query.get("page") ?? "/index.html") ?? "";
+      clients.set(res, file);
 
       req.on("close", () => {
         clients.delete(res);
       });
 
-      res.write(`event: sync\ndata: ${currentReloadId()}\n\n`);
+      res.write(`event: sync\ndata: ${currentReloadId(file)}\n\n`);
       return;
     }
 
@@ -141,67 +146,78 @@ export const serve = async (options?: {
 
     let fsPath = resolvedPublic;
     let stats: Stats;
+    let contentType: string;
 
     try {
       stats = await stat(fsPath);
-    } catch (err) {
-      // @ts-ignore
-      if (err.code === "ENOENT") {
-        res.writeHead(404);
-      } else {
-        res.writeHead(500);
+
+      // redirect to directory with trailing slash to avoid invalid assets paths issue
+      if (stats.isDirectory() && !pathname.endsWith("/")) {
+        res.writeHead(301, {
+          Location: `${pathname}/`,
+        });
+        return res.end();
       }
 
-      return res.end();
-    }
+      if (stats.isDirectory()) {
+        const files = await readdir(fsPath);
 
-    // redirect to directory with trailing slash to avoid invalid assets paths issue
-    if (stats.isDirectory() && !pathname.endsWith("/")) {
-      res.writeHead(301, {
-        Location: `${pathname}/`,
-      });
-      return res.end();
-    }
+        if (files.includes("index.html")) {
+          fsPath = join(fsPath, "index.html");
+          stats = await stat(fsPath);
+        } else {
+          const html = await renderDirectory(
+            files.map((file) => resolve(fsPath, file)),
+            pathname !== "/",
+          );
+          const htmlContent = injectLiveReloadScript(html, currentReloadId(join(fsPath, "index.html")));
+          const byteLength = Buffer.byteLength(htmlContent);
 
-    if (stats.isDirectory()) {
-      const files = await readdir(fsPath);
+          res.writeHead(200, {
+            "Content-Type": "text/html",
+            "Content-Length": byteLength,
+          });
 
-      if (files.includes("index.html")) {
-        fsPath = join(fsPath, "index.html");
-        stats = await stat(fsPath);
-      } else {
-        const html = await renderDirectory(
-          files.map((file) => resolve(fsPath, file)),
-          pathname !== "/",
-        );
-        const htmlContent = injectLiveReloadScript(html, currentReloadId());
+          res.write(htmlContent);
+          return res.end();
+        }
+      }
+
+      const fileExtension = extname(fsPath);
+      contentType = TYPES_BY_EXTENSION[fileExtension] ?? "application/octet-stream";
+
+      // temp fix to prevent live reload script injection to html attachments
+      if (contentType === "text/html" && !query.has("attachment")) {
+        if (live && !watchedPages.has(fsPath)) {
+          watchedPages.set(fsPath, documentKey);
+        }
+        let snapshotId = currentReloadId(fsPath);
+        let html = await readFile(fsPath, "utf-8");
+
+        // Avoid starting a stale viewer. Retry once, then let the first sync catch any further changes.
+        if (snapshotId !== currentReloadId(fsPath)) {
+          snapshotId = currentReloadId(fsPath);
+          html = await readFile(fsPath, "utf-8");
+        }
+
+        const htmlContent = injectLiveReloadScript(html, snapshotId);
+        // A directory listing or a partially written report cannot replace an open viewer.
+        if (req.method === "HEAD" && htmlContent !== html) {
+          res.setHeader("X-Allure-Reload-Id", snapshotId);
+        }
         const byteLength = Buffer.byteLength(htmlContent);
 
         res.writeHead(200, {
-          "Content-Type": "text/html",
+          "Content-Type": contentType,
           "Content-Length": byteLength,
         });
-
         res.write(htmlContent);
+
         return res.end();
       }
-    }
-
-    const fileExtension = extname(fsPath);
-    const contentType = TYPES_BY_EXTENSION[fileExtension] ?? "application/octet-stream";
-
-    // temp fix to prevent live reload script injection to html attachments
-    if (contentType === "text/html" && !query.has("attachment")) {
-      const html = await readFile(fsPath, "utf-8");
-      const htmlContent = injectLiveReloadScript(html, currentReloadId());
-      const byteLength = Buffer.byteLength(htmlContent);
-
-      res.writeHead(200, {
-        "Content-Type": contentType,
-        "Content-Length": byteLength,
-      });
-      res.write(htmlContent);
-
+    } catch (error) {
+      const missing = error instanceof Error && "code" in error && error.code === "ENOENT";
+      res.writeHead(missing ? 404 : 500);
       return res.end();
     }
 
@@ -214,13 +230,10 @@ export const serve = async (options?: {
       .pipe(res)
       .on("close", () => res.end());
   });
-  const triggerReload = () => {
+  const notifyClients = () => {
     reloadsCount += 1;
-
-    const message = `id: ${currentReloadId()}\ndata: reload\n\n`;
-
-    clients.forEach((client) => {
-      client.write(message);
+    clients.forEach((file, client) => {
+      client.write(`id: ${currentReloadId(file)}\ndata: reload\n\n`);
     });
   };
   const serverPort = await new Promise<number>((res, rej) => {
@@ -237,9 +250,16 @@ export const serve = async (options?: {
   });
 
   const unwatch = live
-    ? watchDirectory(pathToServe, triggerReload, {
-        ignoreInitial: true,
-      })
+    ? watchDirectory(
+        pathToServe,
+        (_, file) => {
+          if (watchedPages.has(file)) {
+            watchedPages.set(file, `${randomUUID()}:`);
+          }
+          notifyClients();
+        },
+        { ignoreInitial: true },
+      )
     : identity;
 
   const serverUrl = resolveServerUrl(host, serverPort);
@@ -256,8 +276,12 @@ export const serve = async (options?: {
     url: serverUrl,
     port: serverPort,
     // eslint-disable-next-line @typescript-eslint/require-await
-    reload: async () => {
-      triggerReload();
+    reload: async (update?: ReportUpdate) => {
+      documentKey = `${randomUUID()}:${encodeURIComponent(update?.reportUuid ?? "")}`;
+      for (const file of watchedPages.keys()) {
+        watchedPages.set(file, documentKey);
+      }
+      notifyClients();
     },
     open: async (url) => {
       if (url.startsWith("/")) {

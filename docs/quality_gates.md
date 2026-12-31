@@ -39,6 +39,29 @@ the validation policy: quality gates are still evaluated when either command wri
 Allure finishes writing the report or dump before returning exit code `1` for a failed quality gate. Passed and failed
 rule results are stored in the artifact, while the terminal prints only failures.
 
+### Incomplete inputs
+
+If Allure cannot read an Allure 2 result (`*-result.json`) or metrics file (`*-metric.json`, `*-perf.json`, or
+`performance.json`), it still generates the report from the available data. The final quality gate adds a failed
+`incompleteResults` check when an evaluated rule relies on that kind of input. For example, `maxFailures` needs test
+results and `metricMax` needs metrics. Custom validators receive both kinds, so either loss fails their gate.
+No rules means no check. This cannot detect files that were never produced or validate every field in a JSON document.
+
+An empty Cucumber JSON report (`[]`) contributes no tests. A test can also link a JSON array such as
+`[{"ok":true}]` as an attachment named `api-result.json`. Neither case adds an `incompleteResults` failure.
+
+After the child process exits, `allure run` retries files once if reading or parsing JSON failed. It does not
+replay a parsed document with the wrong shape or a failed write to the store. A full restart after fast failure
+discards the previous attempt's input errors. A focused rerun retains them even if a different test reuses the path.
+Input errors alone do not trigger fast failure.
+
+Use built-in names such as `use: ["maxFailures"]` when the config and CLI use separate Allure installations.
+Validators imported from another installation are treated as custom validators.
+
+Dumps record unresolved input errors even when the producer runs without a quality gate. A later aggregate gate
+checks these errors when it evaluates the combined data. Restoring without a gate does not rerun checks.
+Older dumps without this information remain readable, but their missing inputs cannot be detected retrospectively.
+
 The `dump` configuration field and the `allure generate --dump` option serve opposite sides of the workflow:
 
 - `dump` in the configuration writes the invocation's state to a new archive.
@@ -71,6 +94,44 @@ allure generate \
 In this form, final generation preserves and renders the quality-gate results stored by each environment without running
 an additional aggregate validation. Adding `qualityGate` to the final generation configuration intentionally evaluates
 the combined dataset and appends that invocation's validation results.
+
+## Metric units
+
+Set `metrics.metrics[key].unit` to choose a time unit for a metric. For example, with `unit: "ms"`, Allure reads
+`14 ms` and `0.014 s` as two measurements of `14 ms`. The average is `14 ms`, a 40% increase over `10 ms`.
+This works for raw results and correctly labelled dumps. Allure converts `h`, `min`, `s`, `ms`, `µs` (also `μs` and `us`) and `ns`.
+Labels are case-sensitive. Without a configured unit, all measurements for a key must use the same label.
+
+Allure treats unlabelled raw numbers as values in the configured unit. Older dumps without a unit retain their
+original values. Allure still averages them together for compatibility. Check that their scale matches your
+thresholds and history before comparing them. Combining them with labelled samples for the same key is ambiguous.
+An omitted unit and an empty unit are equivalent.
+
+Allure trusts the unit stored in a dump. Older versions could replace a measurement's unit with the configured
+unit without converting the value. If a dump recorded `0.014 s` as `0.014 ms`, rebuild it from the original
+result files. The dump alone cannot tell us which unit the producer used.
+
+Set absolute thresholds and `metricMaxDelta` in the configured unit. The optional `unit` on a rule is a display
+label. `metricMaxDeltaPercent` always takes a percentage. History stores numbers without units. If you change
+the unit of an existing series, use a new key to keep the old numbers separate.
+
+Allure uses integer arithmetic for time measurements when it can represent them exactly, including fractions
+of a nanosecond. Older averages can contain rounding errors from repeated addition. If the current average
+can be represented exactly in these units but the stored average cannot, Allure uses the nearest whole
+nanosecond for the stored average only if the two agree to 15 significant digits. This affects both delta
+calculations and leaves history unchanged. Larger rounding errors can still affect comparisons.
+
+When a time delta requires floating-point arithmetic, Allure accounts for rounding when checking inclusive
+delta limits. This does not change the limits for `metricMax` or `metricMin`.
+
+If units disagree with each other or the configuration and conversion is impossible, the built-in `metricMax`,
+`metricMin`, `metricMaxDelta` and `metricMaxDeltaPercent` rules for that key fail even without a previous value.
+Allure keeps the samples but omits the key from the current history point and metric exports. The next delta
+check can still use the last available value.
+
+For mixed units, custom failure messages receive the shared title or the metric key in `actual.title`, an empty
+`actual.unit` and `NaN` in `actual.value` (`null` in JSON). In CEL, check `has(actual.mixedUnits)` before converting
+the value. Calling `int(actual.value)` on `NaN` raises an expression error and stops report generation.
 
 ## Compatibility with rerun
 

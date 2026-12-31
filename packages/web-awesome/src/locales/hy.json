@@ -24,6 +24,8 @@
     "globalErrors": "Գլոբալ սխալներ",
     "qualityGates": "Որակի դարպասներ",
     "categories": "Կատեգորիաներ",
+    "resultFailures": "Չլուծված խնդիրներ · {{failed}} ձախողված, {{broken}} խափանված (ընդամենը՝ {{total}})",
+    "categoryFailures": "{{total}} խմբերից {{affected}}-ում կան չլուծված խնդիրներ",
     "resolutionCategories": "Resolutions"
   },
   "search": {
@@ -157,6 +159,8 @@
     "all": "Բոլոր համակարգչային միջավայրները"
   },
   "ui": {
+    "start": "Սկիզբ",
+    "stop": "Ավարտ",
     "labels": "Պիտակներ",
     "metadata": "Մետատվյալներ",
     "parameters": "Պարամետրեր",
@@ -181,7 +185,9 @@
     "open-link": "Բացել հղումը",
     "copy-link": "Պատճենել հղումը",
     "attempt": "Փորձ {{attempt}}-ից {{total}}-ը",
-    "retry": "Կրկնական փորձ {{attempt}} {{total}}-ից",
+    "attempt-number": "Փորձ {{attempt}}",
+    "attempt-final": "վերջնական",
+    "final-result": "Վերջնական արդյունք",
     "at": "է",
     "generated": "Ստեղծվել է",
     "variables": "Փոփոխականներ",
@@ -201,6 +207,9 @@
     "newTabAttachment": "Բացել նոր ներդիրում",
     "nextTR": "Հաջորդ թեստի արդյունքը",
     "prevTR": "Նախորդ թեստի արդյունքը",
+    "nextAttempt": "Հաջորդ փորձը",
+    "openAttempt": "Բացել փորձը",
+    "prevAttempt": "Նախորդ փորձը",
     "downloadAttachment": "Ներբեռնել կցորդը",
     "previewAttachment": "Նախադիտում",
     "viewCode": "Ցուցադրել կոդ",
@@ -303,10 +312,40 @@
         "history": "{{timestamp, timestamp_date}}"
       }
     },
+    "trendDetails": {
+      "comparisonCount": "{{count, number}} համեմատության հիման վրա",
+      "growthRate": {
+        "rising": "Թեստերի քանակն ամեն գործարկման ընթացքում աճում է {{value, number(maximumFractionDigits: 1)}}-ով",
+        "falling": "Թեստերի քանակն ամեն գործարկման ընթացքում նվազում է {{value, number(maximumFractionDigits: 1)}}-ով",
+        "steady": "Թեստերի քանակը կայուն է"
+      },
+      "growthShift": {
+        "rising": "Զուտ աճն ամեն գործարկման հետ ավելանում է {{value, number(maximumFractionDigits: 1)}}-ով",
+        "falling": "Զուտ աճն ամեն գործարկման հետ նվազում է {{value, number(maximumFractionDigits: 1)}}-ով",
+        "steady": "Թեստերի քանակի փոփոխման տեմպը կայուն է"
+      },
+      "statusRate": {
+        "rising": "Միտումը հօգուտ շտկումների է ({{value, number(maximumFractionDigits: 1)}} մեկ գործարկման հաշվով)",
+        "falling": "Միտումը հօգուտ հետընթացների և խափանումների է ({{value, number(maximumFractionDigits: 1)}} մեկ գործարկման հաշվով)",
+        "steady": "Միտումը ցույց է տալիս կայուն հավասարակշռություն շտկումների և վատթարացումների միջև"
+      },
+      "statusShift": {
+        "rising": "Շտկումների և վատթարացումների հաշվեկշիռն ամեն գործարկման հետ բարելավվում է {{value, number(maximumFractionDigits: 1)}}-ով",
+        "falling": "Շտկումների և վատթարացումների հաշվեկշիռն ամեն գործարկման հետ վատթարանում է {{value, number(maximumFractionDigits: 1)}}-ով",
+        "steady": "Մեկ գործարկման հաշվով շտկումների և վատթարացումների հաշվեկշիռը կայուն է"
+      },
+      "netChange": "Զուտ փոփոխությունն այս գործարկման ընթացքում",
+      "cumulativeChange": "Կուտակային զուտ փոփոխություն",
+      "observed": "Դիտարկված արժեք",
+      "estimate": "Միտման գնահատական",
+      "number": "{{value, number(signDisplay: exceptZero; maximumFractionDigits: 1)}}",
+      "noChanges": "Փոփոխություններ չկան"
+    },
     "statusTransitions": {
       "title": "Վիճակի անցումներ",
       "legend": {
-        "trend": "Ուղղման գործակից"
+        "cumulativeTrend": "Կուտակային միտում",
+        "diffTrend": "Փոփոխության միտում ըստ գործարկումների"
       },
       "transitions": {
         "new": "$t(transitions:new, capitalize)",
@@ -366,11 +405,16 @@
         "removedunknown": "Հdelaysdelays $t(statuses:unknown)"
       },
       "legend": {
-        "trend": "Աճի միտում"
+        "cumulativeTrend": "Կուտակային միտում",
+        "diffTrend": "Փոփոխության միտում ըստ գործարկումների"
       },
       "no-history": "$t(empty:no-history-results)",
       "no-results": "$t(empty:no-results)",
       "tooltips": {
+        "newTests": "Նոր թեստեր",
+        "removedTests": "Հեռացված թեստեր",
+        "number": "{{value, number}}",
+        "statusCount": "{{status}}: {{count}}",
         "current": "Վdelays delaysdelays ({{timestamp, timestamp_long_no_seconds}})",
         "history": "Հdelaysdelays {{timestamp, timestamp_long_no_seconds}}"
       },
@@ -464,6 +508,10 @@
       "noFavorites": "Չափանիշն ընտրյալներին ավելացնելու համար սեղմեք դրա կողքի աստղը։",
       "noMatches": "Համապատասխան չափանիշներ չկան",
       "currentValues": "Ընթացիկ արժեքներ",
+      "avgTrend": "Միջինի միտում",
+      "sources": "Աղբյուրներ: {{count}}",
+      "mixedUnits": "Տարբեր միավորներ",
+      "mixedDirections": "Չափումները տարբերվում են ըստ նախընտրելի փոփոխության ուղղության։",
       "historyTitle": "Մետրիկայի պատմություն",
       "noHistory": "Այս մետրիկայի համար պատմություն դեռ չկա",
       "date": "{{timestamp, timestamp_long_no_seconds}}",

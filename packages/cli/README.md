@@ -20,6 +20,8 @@ One of the standout features is **real-time reporting**, which lets you view liv
 
 ## Installation
 
+Allure requires Node.js 22.18.0 or later. For the `JSON.parse()` security fix, Node.js 26 users need at least 26.15.1 and Node.js 27 alpha users need at least 27.0.0-alpha.0.4.0. [Node.js security advisory](https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability)
+
 To install Allure 3 globally, you can use [`npm`](https://docs.npmjs.com/downloading-and-installing-packages-globally). Simply run:
 
 ```bash
@@ -247,6 +249,8 @@ Allure 3 uses an `allurerc.ts`, `allurerc.mts`, `allurerc.cts`, `allurerc.mjs`, 
 
 ### Example Configuration File
 
+Node resolves `import { defineConfig } from "allure"` relative to the configuration file. If you run a global CLI and see duplicate history entries or file conflicts, update the project’s `allure` dependency. Older versions can start a second CLI when imported.
+
 ```js
 import { defineConfig } from "allure";
 
@@ -309,9 +313,9 @@ For example, setting `"reportLanguage": "fr"` will render the report interface i
 
 You can also use `allurerc.json`, `allurerc.yaml`, or `allurerc.yml` files as a declarative way to configure Allure 3.
 
-> [!WARNING]
-> Declarative formats don't support advanced features such as tests filtering or environments.
-> If you need these features, please consider using the `allurerc.ts`, `allurerc.mts`, `allurerc.cts`, `allurerc.mjs`, or `allurerc.js` files.
+> [!TIP]
+> Some configuration options accept CEL expressions. See the [CEL expressions documentation](https://allurereport.org/docs/v3/configure-expressions/) for supported options.
+> For features that require code, such as category matchers written as functions, use `allurerc.ts`, `allurerc.mts`, `allurerc.cts`, `allurerc.mjs`, or `allurerc.js`.
 
 ## Troubleshooting
 

@@ -13,7 +13,10 @@ import { resolveAndFindResultsDirs, resolveResultsPatterns } from "../../utils/r
 
 export type GenerateResult = {
   summary?: ReportContext;
+  servePath?: string;
   exitCode: 0 | 1;
+  /** A failed quality gate also returns exit code 1, even when the report is ready. */
+  generationFailed?: boolean;
 };
 
 export const generate = async (params: {
@@ -40,7 +43,12 @@ export const generate = async (params: {
     return;
   }
 
-  if (params.clean) {
+  if (params.config.dump) {
+    if (params.clean) {
+      // eslint-disable-next-line no-console
+      console.warn(yellow("Ignoring --clean because this run writes a dump archive instead of a report."));
+    }
+  } else if (params.clean) {
     try {
       // the report reads these files later, so they must be resolved before the output is removed,
       // with the same base and glob options as the core, so only files the report really reads are protected
@@ -67,11 +75,7 @@ export const generate = async (params: {
       exit(1);
       return;
     }
-  }
-
-  if (!params.clean && params.config.output && (await isOutputDirectoryNotEmpty(params.cwd, params.config.output))) {
-    // a previous report left in the output changes how the new one is laid out (e.g. it ends up in a nested
-    // directory next to the stale root index), so the history of the new report looks missing
+  } else if (params.config.output && (await isOutputDirectoryNotEmpty(params.cwd, params.config.output))) {
     // eslint-disable-next-line no-console
     console.warn(
       yellow(
@@ -110,16 +114,19 @@ export const generate = async (params: {
       exitCode = filterFailedQualityGateResults(results).length > 0 ? 1 : 0;
     }
 
-    await allureReport.done();
-
-    if (!params.collectSummary) {
-      return { exitCode };
+    const { failed } = await allureReport.done();
+    if (failed) {
+      return { exitCode: 1, generationFailed: true };
     }
 
-    const result: GenerateResult = { exitCode };
+    const result: GenerateResult = { exitCode, servePath: allureReport.reportDirectory };
+    if (!params.collectSummary) {
+      return result;
+    }
 
     try {
       const summary = await createReportContext(params.config.output, {
+        summaryFiles: allureReport.summaryFiles,
         // eslint-disable-next-line no-console
         onError: (message) => console.warn(message),
       });

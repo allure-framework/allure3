@@ -11,8 +11,11 @@ import { StatusTransitionsChartWidget } from "./StatusTransitionsChartWidget";
 import { TestBaseGrowthDynamicsChartWidget } from "./TestBaseGrowthDynamicsChartWidget";
 import { TrSeveritiesChartWidget } from "./TrSeveritiesChartWidget";
 
-export const ChartRenderer = ({ chartData, t }: ChartWidgetProps) => {
-  const createdAt = getReportOptions<{ createdAt?: number }>()?.createdAt;
+export const ChartRenderer = ({
+  chartData,
+  t,
+  createdAt = getReportOptions<{ createdAt?: number }>()?.createdAt,
+}: ChartWidgetProps) => {
   const withReportTimestamp = <T extends { id: string; timestamp: number }>(data: T[]): T[] =>
     createdAt === undefined
       ? data
@@ -39,7 +42,7 @@ export const ChartRenderer = ({ chartData, t }: ChartWidgetProps) => {
         <StatusTransitionsChartWidget
           title={title}
           data={withReportTimestamp(chartData.data)}
-          i18n={(key, props = {}) => t(`statusTransitions.${key}`, props)}
+          i18n={(key, props = {}) => t(key.startsWith("trendDetails.") ? key : `statusTransitions.${key}`, props)}
         />
       );
     }
@@ -81,7 +84,12 @@ export const ChartRenderer = ({ chartData, t }: ChartWidgetProps) => {
           title={title}
           data={withReportTimestamp(chartData.data)}
           statuses={chartData.statuses}
-          i18n={(key, props = {}) => t(`testBaseGrowthDynamics.${key}`, props)}
+          i18n={(key, props = {}) =>
+            t(
+              key.startsWith("trendDetails.") || key.startsWith("statuses:") ? key : `testBaseGrowthDynamics.${key}`,
+              props,
+            )
+          }
         />
       );
     }

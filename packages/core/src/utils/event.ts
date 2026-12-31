@@ -49,24 +49,6 @@ interface BatchHandler {
   closed: boolean;
 }
 
-const runListener = <T extends unknown[]>(listener: RealtimeListener<T>, ...args: T): Promise<void> => {
-  try {
-    return Promise.resolve(listener(...args)).catch((err) => {
-      console.error("can't execute listener", err);
-    });
-  } catch (err) {
-    console.error("can't execute listener", err);
-
-    return Promise.resolve();
-  }
-};
-
-const createListenerHandler =
-  <T extends unknown[]>(listener: RealtimeListener<T>) =>
-  (...args: T) => {
-    void runListener(listener, ...args);
-  };
-
 /**
  * Publishes store changes to realtime subscribers.
  */
@@ -126,11 +108,20 @@ export class RealtimeEventsDispatcher implements RealtimeEventsDispatcherType {
 export class RealtimeSubscriber implements RealtimeSubscriberType {
   readonly #emitter: EventEmitter<AllureStoreEvents>;
   readonly #beforeTestResults?: () => void;
+  readonly #startListener?: (waitForDump: boolean) => () => void;
+  readonly #isClosed?: () => boolean;
   #handlers: BatchHandler[] = [];
 
-  constructor(emitter: EventEmitter<AllureStoreEvents>, beforeTestResults?: () => void) {
+  constructor(
+    emitter: EventEmitter<AllureStoreEvents>,
+    beforeTestResults?: () => void,
+    startListener?: (waitForDump: boolean) => () => void,
+    isClosed?: () => boolean,
+  ) {
     this.#emitter = emitter;
     this.#beforeTestResults = beforeTestResults;
+    this.#startListener = startListener;
+    this.#isClosed = isClosed;
   }
 
   onGlobalAttachment(
@@ -202,8 +193,24 @@ export class RealtimeSubscriber implements RealtimeSubscriberType {
     return this.#onBatchedEvent(RealtimeEvents.AttachmentFile, listener, options);
   }
 
+  async #runListener<T extends unknown[]>(listener: RealtimeListener<T>, args: T, waitForDump = false): Promise<void> {
+    const finish = this.#startListener?.(waitForDump);
+    try {
+      await listener(...args);
+    } catch (err) {
+      console.error("can't execute listener", err);
+    } finally {
+      finish?.();
+    }
+  }
+
   #onEvent(event: keyof AllureStoreEvents, listener: (...args: any[]) => RealtimeListenerResult) {
-    const handler = createListenerHandler(listener);
+    if (this.#isClosed?.()) {
+      return () => {};
+    }
+    const handler = (...args: any[]) => {
+      void this.#runListener(listener, args);
+    };
 
     this.#emitter.on(event, handler);
 
@@ -215,10 +222,12 @@ export class RealtimeSubscriber implements RealtimeSubscriberType {
   #onBatchedEvent(
     event: RealtimeEvents.TestResult | RealtimeEvents.TestFixtureResult | RealtimeEvents.AttachmentFile,
     listener: BatchedRealtimeListener,
-    options: BatchOptions,
+    { maxTimeout, waitForCompletionOnDump }: BatchOptions,
   ) {
-    const { maxTimeout = 100 } = options;
-    const { dispose, eventHandler } = this.#createBatchHandler(maxTimeout, listener);
+    if (this.#isClosed?.()) {
+      return () => {};
+    }
+    const { dispose, eventHandler } = this.#createBatchHandler({ maxTimeout, waitForCompletionOnDump }, listener);
 
     this.#emitter.on(event, eventHandler);
 
@@ -228,7 +237,7 @@ export class RealtimeSubscriber implements RealtimeSubscriberType {
     };
   }
 
-  offAll() {
+  offAll(): void {
     this.#emitter.removeAllListeners();
 
     for (const handler of this.#handlers) {
@@ -244,7 +253,7 @@ export class RealtimeSubscriber implements RealtimeSubscriberType {
    * The listener may be sync or async. Either way, the next batch waits until the
    * current listener call settles, so slow subscribers do not overlap with themselves.
    */
-  #createBatchHandler(maxTimeout: number, listener: BatchedRealtimeListener) {
+  #createBatchHandler(options: BatchOptions, listener: BatchedRealtimeListener) {
     const handler: BatchHandler = {
       buffer: [],
       closed: false,
@@ -264,7 +273,7 @@ export class RealtimeSubscriber implements RealtimeSubscriberType {
         return;
       }
 
-      handler.cycle = this.#runBatchHandler(handler, maxTimeout, listener);
+      handler.cycle = this.#runBatchHandler(handler, options, listener);
     };
 
     return {
@@ -273,18 +282,26 @@ export class RealtimeSubscriber implements RealtimeSubscriberType {
     };
   }
 
-  async #runBatchHandler(handler: BatchHandler, maxTimeout: number, listener: BatchedRealtimeListener) {
+  async #runBatchHandler(
+    handler: BatchHandler,
+    { maxTimeout = 100, waitForCompletionOnDump }: BatchOptions,
+    listener: BatchedRealtimeListener,
+  ) {
     try {
       while (!handler.closed && handler.buffer.length > 0) {
         handler.abortController = new AbortController();
         await setTimeout<void>(maxTimeout, undefined, { signal: handler.abortController.signal });
         handler.abortController = undefined;
 
+        if (handler.closed) {
+          return;
+        }
+
         const bufferCopy = [...handler.buffer];
 
         handler.buffer = [];
 
-        await runListener(listener, bufferCopy);
+        await this.#runListener(listener, [bufferCopy], waitForCompletionOnDump);
       }
     } catch (err) {
       if ((err as Error).name === "AbortError") {

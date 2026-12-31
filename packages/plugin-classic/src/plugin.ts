@@ -6,7 +6,6 @@ import {
   type PluginContext,
   type PluginSummary,
   createPluginSummary,
-  generateTimeline,
 } from "@allurereport/plugin-api";
 import { generateAttachmentsFiles, generateHistoryDataPoints } from "@allurereport/plugin-api/internal/report";
 
@@ -54,6 +53,7 @@ export class ClassicPlugin implements Plugin {
     const convertedTrs = await generateTestResults(this.#writer!, store, {
       filter,
       categories,
+      timeline: this.options.timeline,
       pluginId: context.id,
       ideaLinks: this.options.ideaLinks,
       resolveHistoryUrl: context.history?.resolveTestResultUrl,
@@ -71,10 +71,6 @@ export class ClassicPlugin implements Plugin {
     await generateTree(this.#writer!, "packages", packagesLabels, convertedTrs);
     await generateTreeCsvFiles(this.#writer!, convertedTrs);
     await generateHistoryDataPoints(this.#writer!, store);
-    await generateTimeline(this.#writer!, await store.allTestResults({ includeRetries: true, filter }), {
-      minDuration: this.options.timeline?.minDuration,
-    });
-
     await generateEnvironmentJson(this.#writer!, environmentItems ?? []);
 
     if (attachments?.length) {

@@ -24,6 +24,8 @@
     "globalErrors": "全局错误",
     "qualityGates": "质量门",
     "categories": "分类",
+    "resultFailures": "未解决的问题 · {{failed}} 个失败，{{broken}} 个异常（共 {{total}} 个）",
+    "categoryFailures": "{{total}} 个分类中有 {{affected}} 个包含未解决的问题",
     "resolutionCategories": "Resolutions"
   },
   "search": {
@@ -157,6 +159,8 @@
     "all": "所有"
   },
   "ui": {
+    "start": "开始",
+    "stop": "结束",
     "labels": "标签",
     "metadata": "元数据",
     "parameters": "参数",
@@ -181,7 +185,9 @@
     "open-link": "打开链接",
     "copy-link": "复制链接",
     "attempt": "第 {{attempt}} 次尝试，共 {{total}} 次",
-    "retry": "第 {{attempt}} 次重试，共 {{total}} 次",
+    "attempt-number": "第 {{attempt}} 次尝试",
+    "attempt-final": "最终",
+    "final-result": "最终结果",
     "at": "在",
     "generated": "已生成",
     "variables": "变量",
@@ -201,6 +207,9 @@
     "newTabAttachment": "在新标签页中打开附件",
     "nextTR": "下一个测试结果",
     "prevTR": "上一个测试结果",
+    "nextAttempt": "下一次尝试",
+    "openAttempt": "打开此次尝试",
+    "prevAttempt": "上一次尝试",
     "downloadAttachment": "下载附件",
     "previewAttachment": "预览",
     "viewCode": "查看代码",
@@ -303,10 +312,40 @@
         "history": "{{timestamp, timestamp_date}}"
       }
     },
+    "trendDetails": {
+      "comparisonCount": "基于 {{count, number}} 次比较",
+      "growthRate": {
+        "rising": "每次运行的测试数增加 {{value, number(maximumFractionDigits: 1)}} 个",
+        "falling": "每次运行的测试数减少 {{value, number(maximumFractionDigits: 1)}} 个",
+        "steady": "测试数量稳定"
+      },
+      "growthShift": {
+        "rising": "每次运行的测试净增长量增加 {{value, number(maximumFractionDigits: 1)}} 个",
+        "falling": "每次运行的测试净增长量减少 {{value, number(maximumFractionDigits: 1)}} 个",
+        "steady": "测试数量的变化率稳定"
+      },
+      "statusRate": {
+        "rising": "趋势偏向修复（每次运行 {{value, number(maximumFractionDigits: 1)}} 个）",
+        "falling": "趋势偏向回归与故障（每次运行 {{value, number(maximumFractionDigits: 1)}} 个）",
+        "steady": "趋势显示修复与恶化之间的平衡保持稳定"
+      },
+      "statusShift": {
+        "rising": "修复与恶化的净差额每次运行改善 {{value, number(maximumFractionDigits: 1)}} 个",
+        "falling": "修复与恶化的净差额每次运行恶化 {{value, number(maximumFractionDigits: 1)}} 个",
+        "steady": "每次运行的修复与恶化净差额稳定"
+      },
+      "netChange": "本次运行的净变化",
+      "cumulativeChange": "累计净变化",
+      "observed": "实际值",
+      "estimate": "趋势估计",
+      "number": "{{value, number(signDisplay: exceptZero; maximumFractionDigits: 1)}}",
+      "noChanges": "没有变化"
+    },
     "statusTransitions": {
       "title": "状态转换",
       "legend": {
-        "trend": "修复率"
+        "cumulativeTrend": "累计趋势",
+        "diffTrend": "每次运行的变化趋势"
       },
       "transitions": {
         "new": "$t(transitions:new, capitalize)",
@@ -366,11 +405,16 @@
         "removedunknown": "移除 $t(statuses:unknown)"
       },
       "legend": {
-        "trend": "增长趋势"
+        "cumulativeTrend": "累计趋势",
+        "diffTrend": "每次运行的变化趋势"
       },
       "no-history": "$t(empty:no-history-results)",
       "no-results": "$t(empty:no-results)",
       "tooltips": {
+        "newTests": "新增测试",
+        "removedTests": "移除的测试",
+        "number": "{{value, number}}",
+        "statusCount": "{{status}}: {{count}}",
         "current": "最新报告 ({{timestamp, timestamp_long_no_seconds}})",
         "history": "报告来自 {{timestamp, timestamp_long_no_seconds}}"
       },
@@ -464,6 +508,10 @@
       "noFavorites": "点击指标旁边的星标即可收藏。",
       "noMatches": "没有匹配的指标",
       "currentValues": "当前值",
+      "avgTrend": "平均值趋势",
+      "sources": "来源：{{count}}",
+      "mixedUnits": "单位不同",
+      "mixedDirections": "各次测量对数值越高或越低越好的设置不一致。",
       "historyTitle": "指标历史",
       "noHistory": "此指标暂无历史记录",
       "date": "{{timestamp, timestamp_long_no_seconds}}",

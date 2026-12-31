@@ -1,4 +1,10 @@
-import type { MetricHierarchyNode, MetricSample } from "@allurereport/core-api";
+import {
+  averageMetricSamples,
+  hasMetricValue,
+  metricChange,
+  type MetricHierarchyNode,
+  type MetricSample,
+} from "@allurereport/core-api";
 import { ReportFetchError, fetchReportJsonData } from "@allurereport/web-commons";
 import { signal } from "@preact/signals";
 
@@ -19,6 +25,10 @@ export type MetricsWidgetData = {
 };
 
 export type MetricRow = MetricSample & {
+  samples: MetricSample[];
+  sourceCount?: number;
+  mixedUnits: boolean;
+  mixedDirections: boolean;
   count: number;
   total: number;
   min: number;
@@ -68,48 +78,67 @@ export const metricsStore = signal<StoreSignalState<MetricsWidgetData>>({
 
 const sortedHistory = (history: MetricsHistoryPoint[]) => [...history].sort((a, b) => a.timestamp - b.timestamp);
 
-const latestPreviousValue = (history: MetricsHistoryPoint[], key: string): number | undefined => {
-  for (let i = history.length - 1; i >= 0; i--) {
-    const value = history[i]?.metrics[key];
+export const metricSource = (source: unknown) => (typeof source === "string" && source.trim() ? source : undefined);
 
-    if (Number.isFinite(value)) {
-      return value;
-    }
-  }
-
-  return undefined;
-};
+const historyForKey = (history: MetricsHistoryPoint[], key: string) =>
+  history.filter(({ metrics }) => Number.isFinite(metrics[key]));
 
 export const metricRows = (data: MetricsWidgetData): MetricRow[] => {
   const history = sortedHistory(data.history);
-  const byKey = new Map<string, MetricSample[]>();
+  const { groups, averages, mixedUnits: incompatibleKeys } = averageMetricSamples(data.current);
 
-  data.current.forEach((metric) => {
-    byKey.set(metric.key, [...(byKey.get(metric.key) ?? []), metric]);
-  });
-
-  return [...byKey.entries()]
+  return [...groups.entries()]
     .map(([key, samples]) => {
       const metric = samples.at(-1)!;
-      const values = samples.map(({ value }) => value);
-      const total = values.reduce((acc, value) => acc + value, 0);
-      const value = total / values.length;
-      const trend = history
-        .map(({ metrics }) => metrics[key])
-        .filter((value): value is number => Number.isFinite(value));
-      const previousValue = latestPreviousValue(history, key);
-      const delta = previousValue !== undefined && Number.isFinite(previousValue) ? value - previousValue : undefined;
+      const sources = new Set<string>();
+      const directions = new Set<MetricSample["better"]>();
+      let missingSource = false;
+      let total = 0;
+      let min = Infinity;
+      let max = -Infinity;
+      for (const sample of samples) {
+        const source = metricSource(sample.source);
+        if (source) sources.add(source);
+        else missingSource = true;
+        if (sample.better) directions.add(sample.better);
+        total += sample.value;
+        min = Math.min(min, sample.value);
+        max = Math.max(max, sample.value);
+      }
+
+      const mixedUnits = incompatibleKeys.has(key);
+      const mixedDirections = directions.size > 1;
+      const value = averages.get(key) ?? (samples.length === 1 ? metric.value : Number.NaN);
+      const trend = mixedUnits ? [] : historyForKey(history, key).map(({ metrics }) => metrics[key]);
+      const previousValue = trend.at(-1);
+      const delta = previousValue === undefined ? undefined : metricChange(value, previousValue, metric.unit).delta;
+      if (!mixedUnits) {
+        // A sparkline stretches even a rounding error to its full height.
+        if (
+          delta === 0 &&
+          trend.every((point) => point === previousValue || metricChange(value, point, metric.unit).delta === 0)
+        ) {
+          trend.fill(value);
+        }
+        trend.push(value);
+      }
 
       return {
         ...metric,
+        samples,
+        source: !missingSource && sources.size === 1 ? metric.source : undefined,
+        sourceCount: missingSource ? undefined : sources.size,
+        mixedUnits,
+        mixedDirections,
+        better: mixedDirections ? ("neutral" as const) : metric.better,
         value,
-        count: values.length,
+        count: samples.length,
         total,
-        min: Math.min(...values),
-        max: Math.max(...values),
+        min,
+        max,
         previousValue,
         delta,
-        trend: [...trend, value],
+        trend,
       };
     })
     .sort((a, b) => a.key.localeCompare(b.key));
@@ -125,40 +154,31 @@ export const metricSummaryRows = (rows: MetricRow[]): MetricSummaryRow[] => {
     better: row.better,
     source: row.source,
     count: row.count,
-    totalMs: row.total,
-    avgMs: row.value,
-    minMs: row.min,
-    maxMs: row.max,
+    totalMs: row.mixedUnits ? undefined : row.total,
+    avgMs: row.mixedUnits ? undefined : row.value,
+    minMs: row.mixedUnits ? undefined : row.min,
+    maxMs: row.mixedUnits ? undefined : row.max,
     delta: row.delta,
     trend: row.trend,
   }));
 };
 
 export const metricHistoryRows = (data: MetricsWidgetData, key: string): MetricHistoryRow[] => {
-  const rows = sortedHistory(data.history)
-    .map((point) => {
-      const value = point.metrics[key];
+  const rows = historyForKey(sortedHistory(data.history), key).map((point) => ({
+    uuid: point.uuid,
+    name: point.name,
+    timestamp: point.timestamp,
+    ...(point.url ? { url: point.url } : {}),
+    value: point.metrics[key],
+  }));
 
-      if (!Number.isFinite(value)) {
-        return undefined;
-      }
-
-      return {
-        uuid: point.uuid,
-        name: point.name,
-        timestamp: point.timestamp,
-        ...(point.url ? { url: point.url } : {}),
-        value,
-      };
-    })
-    .filter((row): row is Omit<MetricHistoryRow, "delta"> => !!row);
-
+  const unit = data.current.find((sample) => sample.key === key && hasMetricValue(sample))?.unit;
   return rows.map((row, index) => {
     const previousValue = rows[index - 1]?.value;
 
     return {
       ...row,
-      delta: Number.isFinite(previousValue) ? row.value - previousValue : undefined,
+      delta: Number.isFinite(previousValue) ? metricChange(row.value, previousValue, unit).delta : undefined,
     };
   });
 };

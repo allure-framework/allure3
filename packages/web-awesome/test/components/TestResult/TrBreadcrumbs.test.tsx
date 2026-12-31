@@ -33,7 +33,7 @@ beforeEach(async () => {
 const inCategories = signal(false);
 const revealTreeNode = vi.fn();
 const revealCategoryNode = vi.fn();
-const navigateToRoot = vi.fn();
+const navigateToResultsRoot = vi.fn();
 const navigateToCategoriesRoot = vi.fn();
 
 vi.mock("@/stores/keyboard", () => ({
@@ -55,7 +55,7 @@ vi.mock("@/stores/router", async () => {
 
   return {
     categoriesRoute: computed(() => ({ matches: inCategories.value, params: {} })),
-    navigateToRoot: () => navigateToRoot(),
+    navigateToResultsRoot: () => navigateToResultsRoot(),
     navigateToCategoriesRoot: () => navigateToCategoriesRoot(),
   };
 });
@@ -150,7 +150,7 @@ describe("components > TrBreadcrumbs", () => {
     fireEvent.click(screen.getAllByTestId("test-result-breadcrumb-button")[0]);
 
     expect(revealTreeNode).toHaveBeenCalledWith("parent", "default");
-    expect(navigateToRoot).toHaveBeenCalled();
+    expect(navigateToResultsRoot).toHaveBeenCalled();
   });
 
   it("follows the categories tree when the test result is opened from categories", () => {
@@ -180,7 +180,7 @@ describe("components > TrBreadcrumbs", () => {
     fireEvent.click(screen.getAllByTestId("test-result-breadcrumb-button")[0]);
 
     expect(revealTreeNode).toHaveBeenCalledWith("parent", "default");
-    expect(navigateToRoot).not.toHaveBeenCalled();
+    expect(navigateToResultsRoot).not.toHaveBeenCalled();
   });
 
   it("collapses the middle of a long path, keeping the root and the two levels above the test", () => {

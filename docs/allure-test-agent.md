@@ -61,11 +61,11 @@ Document only integrations detected or explicitly configured in this project.
 
 - Existing Allure adapters/integrations: `allure-vitest`, `allure-playwright`, Allure CLI `run`, `agent`, `generate`, and report plugins
 - Runner config files: root `allurerc.mjs`; package `vitest.config.ts`; `packages/e2e/playwright.config.ts`; `packages/static-server/playwright.config.ts`
-- Allure results directories: package `out/allure-results`, sandbox `allure-results`, CI dumps `allure-results-<os>.zip`
+- Allure results directories: package `out/allure-results`, sandbox `allure-results`, CI test dumps `allure-results-tests-*.zip`
 - Supported integration configuration targets: discovered package runner configs
 - Validation command for integration setup: focused package command through `yarn allure agent -- yarn workspace <name> test`
 - Known unsupported or skipped integrations: local agent service, discovery/configuration commands
-- Integration-specific quirks: many package tests clean `./out`; CI captures each environment with `yarn allure run --config=./allurerc.mjs --environment=<os> --dump=allure-results-<os> -- yarn test`, then enables aggregate quality gates in the report job with `ALLURE_QUALITY_GATE=1`
+- Integration-specific quirks: many package tests clean `./out`; CI captures package tests by OS and E2E tests by shard with `yarn allure run --environment=<os> --dump=<name>`. Validation commands also emit individual check dumps. The report job enables aggregate rules with `ALLURE_QUALITY_GATE=1`
 
 ## Project Test-Design Conventions
 
@@ -89,7 +89,7 @@ Document only profiles that exist in this project. If a profile is inferred rath
 | feature/component | `yarn allure agent --goal <text> --expect-* -- yarn workspace <name> test <selector>` | Focused validation for one behavior or component | Depends on runner selector precision |
 | full | `yarn allure agent -- yarn test` | Broad workspace test signal | Cost may be high and process-tree tests may be environment-sensitive |
 | e2e | `yarn allure agent -- yarn workspace @allurereport/e2e test` or static-server e2e command | Browser workflow validation | Requires installed Playwright browsers/dependencies |
-| existing evidence review | `yarn allure agent inspect path/to/allure-results` or `yarn allure agent inspect --dump allure-results-<os>.zip` with repeated `--dump` for multiple jobs | Analyze existing local results or downloaded CI dump artifacts without rerunning tests locally | Cannot add missing live logs or evidence that was not captured in the results or dumps |
+| existing evidence review | `yarn allure agent inspect path/to/allure-results` or `yarn allure agent inspect --dump path/to/test-results.zip` with repeated `--dump` for multiple jobs | Analyze existing local results or downloaded CI dump artifacts without rerunning tests locally | Cannot add missing live logs or evidence that was not captured in the results or dumps |
 
 ## Execution Signal And CI Trust
 
@@ -97,10 +97,10 @@ Do not present ignored, excluded, swallowed, advisory, or non-gating test execut
 
 - Default local test command: `yarn test`
 - Default local command exclusions: root `yarn test` excludes `packages/sandbox`
-- CI test jobs: `.github/workflows/build.yml` job `test` runs across OS matrix
+- CI test jobs: `.github/workflows/validate.yml` runs `test-packages` on Linux, macOS, and Windows and `test-e2e` in two Ubuntu shards
 - CI gating status: branch protection unknown; workflow test job appears intended as a primary validation signal
 - Known ignored, skipped, muted, or disabled tests: package-specific and runtime-dependent; inspect run output before claiming proof
-- Test artifacts retained by CI: `allure-results-<os>.zip` dumps are uploaded and later used for report generation
+- Test artifacts retained by CI: each `allure-results-*.zip` artifact is one native dump. The report job downloads the ZIPs intact and restores them together. Rerunning a producer replaces the artifact with the same filename
 
 If CI or local execution is non-gating, excludes important tests, or swallows failures, call that out before using the run as proof.
 

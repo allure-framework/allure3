@@ -145,6 +145,7 @@ export const createPluginSummary = async (params: {
   return {
     stats: await store.testsStatistic(filter),
     status,
+    hasComparisonHistory: mainBranchHistory.length > 0,
     newTests: newTrs.filter(({ id }) => currentIds.has(id)).map(({ id }) => id),
     flakyTests: flakyTrs.map(({ id }) => id),
     retryTests: retryTrs.map(({ id }) => id),

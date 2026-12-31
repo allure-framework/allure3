@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,7 +22,8 @@ export default (_env, argv) => {
    * @type {import("webpack").Configuration}
    */
   const config = {
-    entry: "./src/index.tsx",
+    // Preact's debug checks run on every render, so only development builds load them.
+    entry: devMode ? ["preact/debug", "./src/index.tsx"] : "./src/index.tsx",
     output: {
       path: join(baseDir, "dist/multi"),
       filename: devMode ? "app.js" : "app-[fullhash].js",
@@ -147,6 +149,8 @@ export default (_env, argv) => {
           appLoaderFaviconDataUri,
           appLoaderLogoSvg,
           appLoaderStyles,
+          // dev:copy replaces the data directory but leaves the generated HTML behind.
+          hasEnvGroups: existsSync(join(baseDir, "out/dev/data/test-env-groups")),
         },
       }),
     );

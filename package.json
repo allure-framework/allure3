@@ -1,6 +1,6 @@
 {
   "name": "@allurereport/monorepo",
-  "version": "3.33.0",
+  "version": "3.34.1",
   "private": true,
   "description": "Allure framework TypeScript implementation",
   "keywords": [],
@@ -40,24 +40,28 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.62.1",
-    "@types/node": "^20.19.43",
+    "@types/node": "^26.6.11",
     "allure": "workspace:*",
-    "allure-js-commons": "^3.15.0",
+    "allure-js-commons": "^3.16.0",
     "babel-plugin-prismjs": "^2.1.0",
     "lefthook": "^2.2.2",
     "rimraf": "^6.1.3",
     "sherif": "^1.13.0",
     "tslib": "^2.7.0",
     "typescript": "^5.9.3",
-    "vite-plus": "^1.3.0"
+    "vite-plus": "^1.11.1"
   },
   "resolutions": {
     "@babel/core": "7.29.7",
     "brace-expansion": "5.0.12",
+    "dompurify": "^3.5.0",
+    "domutils": "patch:domutils@npm%3A4.1.2#./.yarn/patches/domutils-npm-4.1.2-b1323785d6.patch",
     "esbuild": "^0.25.0",
     "fast-xml-parser": "^5.7.0",
     "ip-address@npm:^9.0.5": "10.7.4",
     "js-yaml@npm:^4.1.0": "5.4.3",
+    "node-gyp@npm:latest": "patch:node-gyp@npm%3A10.0.1#./.yarn/patches/node-gyp-npm-10.0.1-tar8.patch",
+    "parse5": "^8.1.1",
     "postcss-selector-parser@npm:^6.0.2": "7.1.6",
     "postcss-selector-parser@npm:^6.0.4": "7.1.6",
     "postcss-selector-parser@npm:^6.0.5": "7.1.6",
@@ -67,10 +71,10 @@
     "react": "npm:@preact/compat@*",
     "react-dom": "npm:@preact/compat@*",
     "semver": "^7.5.2",
-    "tar": "7.5.22",
+    "tar": "8.0.5",
     "tinypool": "2.1.2",
     "uuid@npm:^8.3.2": "11.1.1",
-    "ws": "8.21.0"
+    "ws": "8.23.1"
   },
   "browserslist": [
     "defaults"

@@ -39,6 +39,7 @@ export const NavTabsList = (props: { children: ComponentChildren }) => {
 export const NavTab = (props: {
   "id": string;
   "children": ComponentChildren;
+  "title"?: string;
   "onClick"?: (event: MouseEvent & { currentTarget: HTMLButtonElement }) => void;
   "data-testid"?: string;
   "isCurrentTab"?: boolean;
@@ -59,6 +60,7 @@ export const NavTab = (props: {
   return (
     <button
       className={styles.tab}
+      title={props.title}
       onClick={handleTabClick}
       data-testid={dataTestId || `nav-tab-${id}`}
       aria-current={isCurrentTab ? true : undefined}
