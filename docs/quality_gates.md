@@ -47,9 +47,12 @@ If Allure cannot read an Allure 2 result (`*-result.json`) or metrics file (`*-m
 results and `metricMax` needs metrics. Custom validators receive both kinds, so either loss fails their gate.
 No rules means no check. This cannot detect files that were never produced or validate every field in a JSON document.
 
-If Allure cannot list a selected results directory, it cannot tell whether test results, metrics, or both are missing.
-The final gate reports each input kind it needs from that directory. An empty directory is valid. A glob that matches
-no directory does not count as a read error.
+If `allure generate` or `allure quality-gate` cannot list a selected results directory, both test results and metrics
+may be missing. The final gate reports each kind of input its rules require. An empty directory is valid. A glob that
+matches no directory does not count as a read error.
+
+`allure run` watches directories for new files. If the watcher cannot list a directory, it logs the error. The gate
+can still pass with results from the other directories.
 
 An empty Cucumber JSON report (`[]`) contributes no tests. A test can also link a JSON array such as
 `[{"ok":true}]` as an attachment named `api-result.json`. Neither case adds an `incompleteResults` failure.
