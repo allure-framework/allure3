@@ -178,6 +178,53 @@ describe("report", () => {
     });
   });
 
+  it("keeps Cucumber JSON example history separate when one row is retried", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "allure-cucumber-"));
+    const row = (line: number, status: string) => ({
+      type: "scenario",
+      keyword: "Scenario Outline",
+      name: "payment",
+      id: "orders;payment",
+      line,
+      steps: [{ name: line === 6 ? "pay cash" : "pay by card", result: { status } }],
+    });
+    const file = (...elements: ReturnType<typeof row>[]) => {
+      const content = JSON.stringify([{ keyword: "Feature", uri: "orders.feature", elements }]);
+      return new BufferResultFile(Buffer.from(content), "cucumber.json");
+    };
+
+    try {
+      const config = await resolveConfig(
+        { historyPath: join(cwd, "history.jsonl"), appendHistory: true, qualityGate: { rules: [{ maxFailures: 0 }] } },
+        { cwd, output: join(cwd, "report"), plugins: {} },
+      );
+      const first = new AllureReport(config);
+      await first.start();
+      await first.readResult(file(row(6, "failed"), row(7, "passed")));
+      const gate = await first.validate({ trs: await first.store.allTestResults() });
+      await first.done();
+      expect(gate.results).toMatchObject([{ key: "maxFailures", status: "failed", details: { actual: 1 } }]);
+
+      const next = new AllureReport(config);
+      await next.start();
+      await next.readResult(file(row(7, "passed"), row(6, "failed")));
+      await next.readResult(file(row(6, "passed")));
+      const results = await next.store.allTestResults();
+      expect(results.map(({ status }) => status)).toEqual(["passed", "passed"]);
+      const byStep = (name: string) =>
+        results.find(({ steps }) => steps.some((item) => item.type === "step" && item.name === name))!;
+      const cash = byStep("pay cash");
+      const card = byStep("pay by card");
+      expect(await next.store.retriesByTr(cash)).toMatchObject([{ status: "failed" }]);
+      expect(await next.store.retriesByTr(card)).toEqual([]);
+      expect(await next.store.historyByTr(cash)).toMatchObject([{ status: "failed" }]);
+      expect(await next.store.historyByTr(card)).toMatchObject([{ status: "passed" }]);
+      await next.done();
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+
   it("reads the latest attempts across result directories without generating a report", async () => {
     const cwd = await mkdtemp(join(tmpdir(), "allure-read-results-"));
     try {
