@@ -1,4 +1,4 @@
-import type { MetricSample } from "@allurereport/core-api";
+import { hasMetricValue, type MetricSample } from "@allurereport/core-api";
 
 import type { MetricsWidgetData } from "@/stores/metrics";
 
@@ -19,7 +19,8 @@ export const metricTimeline = (data: MetricsWidgetData, selectedRoot?: string, m
     for (let i = node.children.length - 1; i >= 0; i--) stack.push({ node: node.children[i], root, depth: depth + 1 });
   }
   const longestByRoot = new Map<string, number>();
-  for (const sample of data.current) {
+  const current = data.current.filter(hasMetricValue);
+  for (const sample of current) {
     const position = positions.get(sample.key) ?? { root: sample.key, depth: 0 };
     positions.set(sample.key, position);
     if (position.timeline === false) continue;
@@ -36,7 +37,7 @@ export const metricTimeline = (data: MetricsWidgetData, selectedRoot?: string, m
   let excluded = 0;
   let start = Infinity;
   let stop = -Infinity;
-  data.current.forEach((sample, index) => {
+  current.forEach((sample, index) => {
     const position = positions.get(sample.key)!;
     if (position.root !== root || position.timeline === false) return;
     if (intervalDuration(sample) === undefined) {

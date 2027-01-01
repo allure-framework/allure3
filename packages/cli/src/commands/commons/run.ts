@@ -326,6 +326,9 @@ export const runTests = async (params: {
         );
   }
 
+  // The watcher visits each path once. Retry partial writes after the producer and watchers have stopped.
+  await allureReport.store.inputFailures.retryUnreadable(allureReport.readResult);
+
   return {
     code,
     stdout: await supervisor.stdout,
@@ -571,6 +574,7 @@ export const executeAllureRun = async (params: {
           rerunLogger.debug(`Test plan: ${testPlanPath}`);
         }
 
+        await allureReport.store.inputFailures.beginRerun(fullRerun);
         allureReport.realtimeDispatcher.sendProcessGlobalsReset();
 
         testProcessResult = await runTests({

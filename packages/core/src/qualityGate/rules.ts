@@ -1,8 +1,10 @@
 import {
+  averageMetricSamples,
   filterIncludedInSuccessRate,
   filterSuccessful,
   filterUnsuccessful,
   getSuccessRate,
+  metricChange,
   type MetricSample,
 } from "@allurereport/core-api";
 import { type QualityGateMetricHistoryPoint, type QualityGateRule } from "@allurereport/plugin-api";
@@ -19,6 +21,9 @@ type MetricRuleConfig = {
   title?: string;
   unit?: string;
 };
+
+type MetricRuleActual = MetricRuleConfig & { mixedUnits?: true };
+type MetricRule = QualityGateRule<MetricRuleConfig, MetricRuleActual>;
 
 const numberStateValue = (value: unknown): number => (Number.isFinite(value) ? Number(value) : 0);
 
@@ -38,19 +43,30 @@ const successRateStateValue = (value: unknown): SuccessRateState => {
   };
 };
 
-const metricValues = (metrics: MetricSample[], key: string): number[] =>
-  metrics
-    .map((metric) => (metric.key === key ? metric.value : undefined))
-    .filter((value): value is number => Number.isFinite(value));
+const currentMetric = (
+  metrics: MetricSample[],
+  key: string,
+): { actual: MetricRuleActual; better?: MetricSample["better"] } => {
+  const { groups, averages, mixedUnits } = averageMetricSamples(metrics.filter((sample) => sample.key === key));
+  const samples = groups.get(key) ?? [];
+  const sample = samples[0];
 
-const metricAverage = (metrics: MetricSample[], key: string): number | undefined => {
-  const values = metricValues(metrics, key);
+  if (mixedUnits.has(key)) {
+    const title = sample?.title && samples.every((item) => item.title === sample.title) ? sample.title : key;
 
-  if (values.length === 0) {
-    return undefined;
+    // CEL messages that read actual.title or actual.unit fail if the field is absent.
+    return { actual: { key, value: Number.NaN, mixedUnits: true, title, unit: "" } };
   }
 
-  return values.reduce((acc, value) => acc + value, 0) / values.length;
+  return {
+    actual: {
+      key,
+      value: averages.get(key) ?? Number.NaN,
+      ...(sample?.title ? { title: sample.title } : {}),
+      ...(sample?.unit ? { unit: sample.unit } : {}),
+    },
+    better: sample?.better,
+  };
 };
 
 const previousMetricValue = (history: QualityGateMetricHistoryPoint[], key: string): number | undefined => {
@@ -67,17 +83,6 @@ const previousMetricValue = (history: QualityGateMetricHistoryPoint[], key: stri
   return undefined;
 };
 
-const metricActual = (metrics: MetricSample[], key: string, value: number): MetricRuleConfig => {
-  const sample = metrics.find((metric) => metric.key === key);
-
-  return {
-    key,
-    value,
-    ...(sample?.title ? { title: sample.title } : {}),
-    ...(sample?.unit ? { unit: sample.unit } : {}),
-  };
-};
-
 const formatQualityGateNumber = (value: number) => {
   if (!Number.isFinite(value)) {
     return String(value);
@@ -86,42 +91,46 @@ const formatQualityGateNumber = (value: number) => {
   return Number.isInteger(value) ? String(value) : String(Number(value.toFixed(3)));
 };
 
-const formatMetricValue = (value: number, unit?: string) => {
-  if (!Number.isFinite(value)) {
-    return "n/a";
-  }
+const formatMetricValues = (
+  actual: MetricRuleConfig,
+  expected: MetricRuleConfig,
+  unit = actual.unit ?? expected.unit,
+) => {
+  const measured = Math.abs(actual.value);
+  const limit = Math.abs(expected.value);
+  const precise = measured !== limit && formatQualityGateNumber(measured) === formatQualityGateNumber(limit);
+  const format = (value: number) => {
+    if (!Number.isFinite(value)) return bold("n/a");
 
-  const formatted = formatQualityGateNumber(value);
+    const rounded = formatQualityGateNumber(value);
+    const label = precise || rounded === "0" ? String(value) : rounded;
+    return bold(unit ? `${label} ${unit}` : label);
+  };
 
-  return unit ? `${formatted} ${unit}` : formatted;
+  return { value: format(actual.value), threshold: format(expected.value) };
 };
 
 const metricRuleTitle = (actual: MetricRuleConfig) => actual.title ?? actual.key;
 
-const metricRuleUnit = (actual: MetricRuleConfig, expected: MetricRuleConfig) => actual.unit ?? expected.unit;
+const mixedUnitsMessage = (actual: MetricRuleActual) =>
+  actual.mixedUnits
+    ? `Cannot compare measurements for ${bold(actual.key)} because the units are incompatible`
+    : undefined;
 
-const missingMetricResult = (actual: MetricRuleConfig) => ({
-  success: false,
-  actual,
-  testResults: [],
-});
-
-const metricRuleResult = (success: boolean, actual: MetricRuleConfig) => ({
+const metricRuleResult = (success: boolean, actual: MetricRuleActual) => ({
   success,
   actual,
   testResults: [],
 });
 
-const metricDeltaWithinThreshold = (delta: number, threshold: number, better?: MetricSample["better"]): boolean => {
-  if (better === "lower") {
-    return delta <= threshold;
-  }
-
-  if (better === "higher") {
-    return -delta <= threshold;
-  }
-
-  return Math.abs(delta) <= threshold;
+const metricDeltaWithinThreshold = (
+  delta: number,
+  threshold: number,
+  better?: MetricSample["better"],
+  tolerance = 0,
+) => {
+  const regression = better === "lower" ? delta : better === "higher" ? -delta : Math.abs(delta);
+  return regression - threshold <= tolerance;
 };
 
 export const maxFailuresRule: QualityGateRule<number> = {
@@ -288,87 +297,109 @@ export const environmentsTestedRule: QualityGateRule<string[]> = {
   },
 };
 
-export const metricMaxRule: QualityGateRule<MetricRuleConfig> = {
+export const metricMaxRule: MetricRule = {
   rule: "metricMax",
-  message: ({ actual, expected }) =>
-    Number.isNaN(actual.value)
-      ? `No measurement available for ${bold(expected.title ?? metricRuleTitle(actual))}`
-      : `${bold(metricRuleTitle(actual))} ${bold(formatMetricValue(actual.value, metricRuleUnit(actual, expected)))} exceeds the allowed maximum ${bold(formatMetricValue(expected.value, metricRuleUnit(actual, expected)))}`,
-  successMessage: ({ actual, expected }) =>
-    `${bold(metricRuleTitle(actual))} ${bold(formatMetricValue(actual.value, metricRuleUnit(actual, expected)))} is within the allowed maximum ${bold(formatMetricValue(expected.value, metricRuleUnit(actual, expected)))}`,
-  validate: async ({ metrics = [], expected }) => {
-    const value = metricAverage(metrics, expected.key);
-    const actual = metricActual(metrics, expected.key, value ?? Number.NaN);
+  message: ({ actual, expected }) => {
+    if (Number.isNaN(actual.value)) {
+      return (
+        mixedUnitsMessage(actual) ?? `No measurement available for ${bold(expected.title ?? metricRuleTitle(actual))}`
+      );
+    }
 
-    return value === undefined ? missingMetricResult(actual) : metricRuleResult(value <= expected.value, actual);
+    const { value, threshold } = formatMetricValues(actual, expected);
+    return `${bold(metricRuleTitle(actual))} ${value} exceeds the allowed maximum ${threshold}`;
+  },
+  successMessage: ({ actual, expected }) => {
+    const { value, threshold } = formatMetricValues(actual, expected);
+    return `${bold(metricRuleTitle(actual))} ${value} is within the allowed maximum ${threshold}`;
+  },
+  validate: async ({ metrics = [], expected }) => {
+    const { actual } = currentMetric(metrics, expected.key);
+
+    return metricRuleResult(actual.value <= expected.value, actual);
   },
 };
 
-export const metricMinRule: QualityGateRule<MetricRuleConfig> = {
+export const metricMinRule: MetricRule = {
   rule: "metricMin",
-  message: ({ actual, expected }) =>
-    `${bold(metricRuleTitle(actual))} ${bold(formatMetricValue(actual.value, metricRuleUnit(actual, expected)))} is below the required minimum ${bold(formatMetricValue(expected.value, metricRuleUnit(actual, expected)))}`,
+  message: ({ actual, expected }) => {
+    const { value, threshold } = formatMetricValues(actual, expected);
+    return (
+      mixedUnitsMessage(actual) ??
+      `${bold(metricRuleTitle(actual))} ${value} is below the required minimum ${threshold}`
+    );
+  },
   validate: async ({ metrics = [], expected }) => {
-    const value = metricAverage(metrics, expected.key);
-    const actual = metricActual(metrics, expected.key, value ?? Number.NaN);
+    const { actual } = currentMetric(metrics, expected.key);
 
-    return value === undefined ? missingMetricResult(actual) : metricRuleResult(value >= expected.value, actual);
+    return metricRuleResult(actual.value >= expected.value, actual);
   },
 };
 
-export const metricMaxDeltaRule: QualityGateRule<MetricRuleConfig> = {
+export const metricMaxDeltaRule: MetricRule = {
   rule: "metricMaxDelta",
-  message: ({ actual, expected }) =>
-    `${bold(metricRuleTitle(actual))} changed by ${bold(formatMetricValue(actual.value, metricRuleUnit(actual, expected)))}, which exceeds ${bold(formatMetricValue(expected.value, metricRuleUnit(actual, expected)))}`,
+  message: ({ actual, expected }) => {
+    const { value, threshold } = formatMetricValues(actual, expected);
+    return (
+      mixedUnitsMessage(actual) ?? `${bold(metricRuleTitle(actual))} changed by ${value}, which exceeds ${threshold}`
+    );
+  },
   validate: async ({ metrics = [], previousHistory = [], expected }) => {
-    const current = metricAverage(metrics, expected.key);
+    const { actual, better } = currentMetric(metrics, expected.key);
 
-    if (current === undefined) {
-      return missingMetricResult(metricActual(metrics, expected.key, Number.NaN));
+    if (Number.isNaN(actual.value)) {
+      return metricRuleResult(false, actual);
     }
 
     const previous = previousMetricValue(previousHistory, expected.key);
 
     if (previous === undefined) {
-      return metricRuleResult(true, metricActual(metrics, expected.key, 0));
+      return metricRuleResult(true, { ...actual, value: 0 });
     }
 
-    const value = current - previous;
-    const actual = metricActual(metrics, expected.key, value);
-    const better = metrics.find((metric) => metric.key === expected.key)?.better;
+    const { delta: value, deltaTolerance } = metricChange(actual.value, previous, actual.unit);
 
-    return metricRuleResult(metricDeltaWithinThreshold(value, expected.value, better), actual);
+    return metricRuleResult(metricDeltaWithinThreshold(value, expected.value, better, deltaTolerance), {
+      ...actual,
+      value,
+    });
   },
 };
 
-export const metricMaxDeltaPercentRule: QualityGateRule<MetricRuleConfig> = {
+export const metricMaxDeltaPercentRule: MetricRule = {
   rule: "metricMaxDeltaPercent",
-  message: ({ actual, expected }) =>
-    `${bold(metricRuleTitle(actual))} changed by ${bold(formatMetricValue(actual.value, "%"))}, which exceeds ${bold(formatMetricValue(expected.value, "%"))}`,
+  message: ({ actual, expected }) => {
+    const { value, threshold } = formatMetricValues(actual, expected, "%");
+    return (
+      mixedUnitsMessage(actual) ?? `${bold(metricRuleTitle(actual))} changed by ${value}, which exceeds ${threshold}`
+    );
+  },
   validate: async ({ metrics = [], previousHistory = [], expected }) => {
-    const current = metricAverage(metrics, expected.key);
+    const { actual, better } = currentMetric(metrics, expected.key);
 
-    if (current === undefined) {
-      return missingMetricResult(metricActual(metrics, expected.key, Number.NaN));
+    if (Number.isNaN(actual.value)) {
+      return metricRuleResult(false, actual);
     }
 
     const previous = previousMetricValue(previousHistory, expected.key);
 
     if (previous === undefined) {
-      return metricRuleResult(true, metricActual(metrics, expected.key, 0));
+      return metricRuleResult(true, { ...actual, value: 0 });
     }
 
-    const value = previous !== 0 ? ((current - previous) / Math.abs(previous)) * 100 : Number.NaN;
-    const actual = metricActual(metrics, expected.key, value);
-    const better = metrics.find((metric) => metric.key === expected.key)?.better;
+    const { percent: value, percentTolerance } = metricChange(actual.value, previous, actual.unit);
 
-    return Number.isFinite(value)
-      ? metricRuleResult(metricDeltaWithinThreshold(value, expected.value, better), actual)
-      : missingMetricResult(actual);
+    return metricRuleResult(
+      Number.isFinite(value) && metricDeltaWithinThreshold(value, expected.value, better, percentTolerance),
+      {
+        ...actual,
+        value,
+      },
+    );
   },
 };
 
-export const qualityGateDefaultRules = [
+const testRules = [
   maxFailuresRule,
   minTestsCountRule,
   newTestsRule,
@@ -376,8 +407,19 @@ export const qualityGateDefaultRules = [
   maxDurationRule,
   allTestsContainEnvRule,
   environmentsTestedRule,
-  metricMaxRule,
-  metricMinRule,
-  metricMaxDeltaRule,
-  metricMaxDeltaPercentRule,
 ];
+
+const metricRules = [metricMaxRule, metricMinRule, metricMaxDeltaRule, metricMaxDeltaPercentRule];
+
+export const qualityGateDefaultRules = [...testRules, ...metricRules];
+
+export const ruleInput = (validate: QualityGateRule["validate"]) => {
+  if (testRules.some((rule) => rule.validate === validate)) {
+    return "result";
+  }
+  if (metricRules.some((rule) => rule.validate === validate)) {
+    return "metric";
+  }
+  // Custom validators receive both datasets, even when they override a built-in name.
+  return "both";
+};

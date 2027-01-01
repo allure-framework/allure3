@@ -44,6 +44,7 @@ import {
   ordinal,
   reverse,
   resolveMetricSamples,
+  resolveMetricUnit,
   validateMetricsConfig,
   validateEnvironmentId,
   validateEnvironmentName,
@@ -81,6 +82,7 @@ import {
 import { createFlakyDetector, supportsFlakyDetection } from "../utils/flaky.js";
 import { getStatusTransition, hasSignificantStatus } from "../utils/new.js";
 import { testFixtureResultRawToState, testResultRawToState } from "./convert.js";
+import { InputFailures } from "./inputFailures.js";
 import { appendRestoredIndex, prepareStoreDump } from "./restore.js";
 import { RetrySubstore } from "./retrySubstore.js";
 
@@ -189,6 +191,11 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
   #processGlobalErrorsByEnv: Map<string, PluginGlobalError[]> = new Map();
   #globalExitCode: ExitCode | undefined;
   #qualityGateResults: AllureQualityGateResult[] = [];
+  readonly inputFailures = new InputFailures((file) => {
+    const id = this.#readerAttachmentId(file.getOriginalFileName());
+    return this.#attachments.get(id)?.used === true && this.#attachmentContents.get(id) === file;
+  });
+  readonly recordInputFailure = this.inputFailures.record;
   #metrics: MetricSample[] = [];
   #metricsConfig: MetricsConfig = {};
   #historyPoints: HistoryDataPoint[] = [];
@@ -771,7 +778,8 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
     attachmentIds = this.#globalAttachmentIds,
     attachmentIdsByEnv = this.#globalAttachmentIdsByEnv,
   ) {
-    const indexedAttachment = this.#indexGlobalAttachment({ ...attachmentLink }, attachmentIdsByEnv);
+    const id = this.#localAttachmentId(attachmentLink.id);
+    const indexedAttachment = this.#indexGlobalAttachment({ ...attachmentLink, id }, attachmentIdsByEnv);
 
     this.#attachments.set(indexedAttachment.id, indexedAttachment);
 
@@ -1068,16 +1076,17 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
 
   async visitMetrics(metrics: AllureMetricResult[], context: ReaderContext = { readerId: "api" }): Promise<void> {
     const source = context.metadata?.originalFileName;
-
-    this.#metrics.push(
-      ...resolveMetricSamples(
-        metrics.map((metric) => ({
-          ...metric,
-          ...(source ? { source } : {}),
-        })),
-        this.#metricsConfig,
-      ),
+    const samples = resolveMetricSamples(
+      metrics.map((metric) => ({
+        ...metric,
+        ...(source ? { source } : {}),
+      })),
+      this.#metricsConfig,
     );
+
+    for (const sample of samples) {
+      this.#metrics.push(sample);
+    }
   }
 
   /**
@@ -1199,8 +1208,9 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
   }
 
   // The file and its link can arrive in either order. Neither may claim a restored ID.
-  #readerAttachmentId = (originalFileName: string) => {
-    const id = md5(originalFileName);
+  #readerAttachmentId = (originalFileName: string) => this.#localAttachmentId(md5(originalFileName));
+
+  #localAttachmentId(id: string) {
     let candidate = id;
     let attempt = 0;
     while (this.#restoredAttachmentIds.has(candidate)) {
@@ -1208,7 +1218,7 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
       candidate = md5(`\0reader:${id}:${attempt++}`);
     }
     return candidate;
-  };
+  }
 
   async visitAttachmentFile(resultFile: ResultFile): Promise<void> {
     const originalFileName = resultFile.getOriginalFileName();
@@ -1235,6 +1245,9 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
     }
 
     for (const globalAttachmentId of [...this.#globalAttachmentIds, ...this.#processGlobalAttachmentIds]) {
+      if (this.#restoredAttachmentIds.has(globalAttachmentId)) {
+        continue;
+      }
       const globalAttachment = this.#attachments.get(globalAttachmentId);
 
       if (!globalAttachment || globalAttachment.originalFileName !== originalFileName) {
@@ -1879,7 +1892,9 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
   }
 
   dumpState(): AllureStoreDump {
+    const inputFailures = this.inputFailures.snapshot();
     const storeDump: AllureStoreDump = {
+      ...(inputFailures.length ? { inputFailures } : {}),
       testResults: mapToObject(this.#testResults),
       attachments: mapToObject(this.#attachments),
       testCases: mapToObject(this.#testCases),
@@ -1926,6 +1941,7 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
     const restored = prepareStoreDump(dump, files, {
       attachments: this.#attachments,
       restoredIds: this.#restoredAttachmentIds,
+      globalIds: this.#globalAttachmentIds,
       testAttachments: this.indexAttachmentByTestResult,
       fixtureAttachments: this.indexAttachmentByFixture,
       fixtures: this.#fixtures,
@@ -1993,6 +2009,16 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
     if (!Array.isArray(metrics)) {
       throw new TypeError("restored metrics must be an array");
     }
+
+    const definitions = this.#metricsConfig.metrics ?? {};
+    const restoredMetrics = metrics.map((metric) => {
+      if (typeof metric?.key !== "string") {
+        throw new TypeError("restored metric key must be a string");
+      }
+
+      const unit = Object.hasOwn(definitions, metric.key) ? definitions[metric.key]?.unit : undefined;
+      return resolveMetricUnit(metric, unit);
+    });
 
     this.#historyLookup = undefined;
     this.#resolutionIssues.clear();
@@ -2135,12 +2161,12 @@ export class DefaultAllureStore implements AllureStore, ResultsVisitor {
       this.#classifyResolution(testResult);
     }
 
+    this.inputFailures.restore(restored.inputFailures);
     restored.qualityGateResults.forEach((result) => {
       this.#qualityGateResults.push(result);
     });
-    // A store can restore its own dump. forEach captures the length before the first append.
-    metrics.forEach((metric) => {
+    for (const metric of restoredMetrics) {
       this.#metrics.push(metric);
-    });
+    }
   }
 }

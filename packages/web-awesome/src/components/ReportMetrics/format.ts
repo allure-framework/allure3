@@ -3,6 +3,7 @@ import { filesize } from "filesize";
 import type { MetricRow } from "@/stores/metrics";
 
 export const formatValue = (value: number, unit?: string) => {
+  if (!Number.isFinite(value)) return "—";
   if (value !== 0 && Math.abs(value) < (unit === "bytes" ? 0.005 : 0.0005)) {
     const precise = Number(value.toPrecision(2));
     return unit ? `${precise} ${unit === "bytes" ? "B" : unit}` : String(precise);

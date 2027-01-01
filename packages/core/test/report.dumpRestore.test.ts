@@ -1077,6 +1077,84 @@ describe("AllureReport.restoreState (dump zip)", () => {
     },
   );
 
+  it.each([true, false])(
+    "does not fill a legacy global without a body from another dump (legacy first: %s)",
+    async (legacyFirst) => {
+      const { dir, input, source } = await createAttachmentDump();
+      const legacy = join(dir, "legacy.zip");
+      const current = join(dir, "current.zip");
+      const id = md5(source);
+      for (const path of [legacy, current]) {
+        const used = path === current;
+        const log = { id, originalFileName: source, name: used ? "current" : "legacy", used, missed: false };
+        await writeDumpZip(path, used ? [{ name: id, data: Buffer.from("current") }] : [], {
+          [AllureStoreDumpFiles.GlobalAttachments]: JSON.stringify([id]),
+          [AllureStoreDumpFiles.Attachments]: JSON.stringify({ [id]: log }),
+        });
+      }
+      const report = new AllureReport(await resolveConfig({}, { plugins: {} }));
+      await report.restoreState(legacyFirst ? [legacy, current, input] : [input, current, legacy]);
+      await report.start();
+      const [test] = await report.store.allTestResults();
+      const [attachment] = await report.store.attachmentsByTrId(test.id);
+      const body = await report.store.attachmentContentById(attachment.id);
+      expect(await body?.asUtf8String()).toBe("restored");
+
+      const logs = await report.store.allGlobalAttachments();
+      expect(logs.map(({ name }) => name).sort()).toEqual(["current", "legacy"]);
+      for (const log of logs) {
+        const file = await report.store.attachmentContentById(log.id);
+        expect(await file?.asUtf8String()).toBe(log.name === "current" ? "current" : undefined);
+      }
+      await report.done();
+    },
+  );
+
+  it("keeps global logs separate across dumps, local files and a second restore", async () => {
+    const dir = await tempDir();
+    const source = "log-attachment.txt";
+    const addLog = async (report: AllureReport, name: string) => {
+      const input = await tempDir();
+      await writeFile(join(input, source), name);
+      await writeFile(
+        join(input, "logs-globals.json"),
+        JSON.stringify({ attachments: [{ name, source, type: "text/plain" }] }),
+      );
+      await report.readDirectory(input);
+    };
+    for (const name of ["alpha", "beta"]) {
+      const producer = new AllureReport(await resolveConfig({ dump: join(dir, name) }, { plugins: {} }));
+      await producer.start();
+      await addLog(producer, name);
+      await producer.done();
+    }
+
+    const checkLogs = async (report: AllureReport, names: string[]) => {
+      const logs = await report.store.allGlobalAttachments();
+      expect(logs.map(({ name }) => name)).toEqual(names);
+      expect(new Set(logs.map(({ id }) => id)).size).toBe(names.length);
+      for (const log of logs) {
+        const file = await report.store.attachmentContentById(log.id);
+        expect(await file?.asUtf8String()).toBe(log.name);
+      }
+    };
+
+    const merged = new AllureReport(await resolveConfig({ dump: join(dir, "merged") }, { plugins: {} }));
+    await merged.restoreState([join(dir, "alpha.zip"), join(dir, "beta.zip")]);
+    await merged.start();
+    await checkLogs(merged, ["alpha", "beta"]);
+    await addLog(merged, "local");
+    await checkLogs(merged, ["alpha", "beta", "local"]);
+    await merged.done();
+
+    const restored = new AllureReport(await resolveConfig({}, { plugins: {} }));
+    await restored.start();
+    await addLog(restored, "first");
+    await restored.restoreState([join(dir, "merged.zip")]);
+    await checkLogs(restored, ["first", "alpha", "beta", "local"]);
+    await restored.done();
+  });
+
   it("keeps each test and fixture attachment when separate dumps use the same source names", async () => {
     const dir = await tempDir();
     const names = ["alpha", "beta"];

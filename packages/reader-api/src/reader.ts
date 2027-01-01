@@ -1,5 +1,5 @@
 import type { AllureMetricResult, AllureQualityGateResult } from "@allurereport/core-api";
-import type { ResultFile } from "@allurereport/plugin-api";
+import type { InputFailure, ResultFile } from "@allurereport/plugin-api";
 
 import type { RawFixtureResult, RawGlobals, RawMetadata, RawTestResult } from "./model.js";
 
@@ -9,6 +9,8 @@ export interface ReaderContext {
 }
 
 export interface ResultsVisitor {
+  /** Only a read failure can be retried. Other readers may already have consumed a different format. */
+  recordInputFailure?(file: ResultFile, kind: InputFailure["kind"], stage: "read" | "format" | "visit"): void;
   visitTestResult(result: RawTestResult, context: ReaderContext): Promise<void>;
   visitQualityGateResult(result: AllureQualityGateResult, context: ReaderContext): Promise<void>;
   visitMetrics(metrics: AllureMetricResult[], context: ReaderContext): Promise<void>;

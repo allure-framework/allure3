@@ -1,3 +1,5 @@
+import { AllureReport, resolveConfig } from "@allurereport/core";
+import { BufferResultFile } from "@allurereport/reader-api";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { epic, feature, label, parameter, Stage, Status, story } from "allure-js-commons";
 
@@ -248,6 +250,33 @@ test.describe("globals", () => {
   });
 
   test.describe("attachments", () => {
+    test("opens each shard's global log when the file names match", async ({ page }, testInfo) => {
+      const dumps: string[] = [];
+      for (const name of ["beta", "alpha"]) {
+        const dump = testInfo.outputPath(name);
+        const producer = new AllureReport(await resolveConfig({ dump }, { plugins: {} }));
+        await producer.start();
+        producer.realtimeDispatcher.sendGlobalAttachment(
+          new BufferResultFile(Buffer.from(`evidence ${name}`), "log.txt"),
+          `Log ${name}`,
+        );
+        await producer.done();
+        dumps.push(`${dump}.zip`);
+      }
+
+      bootstrap = await bootstrapReport({ reportConfig: makeReportConfig({ appendHistory: false }), dumps });
+      await page.goto(bootstrap.url);
+      await globalsPage.globalAttachmentsTabLocator.click();
+      await expect(testResultPage.testResultAttachmentLocator).toHaveCount(2);
+      for (const name of ["alpha", "beta"]) {
+        const title = page.getByText(`Log ${name}`, { exact: true });
+        await title.click();
+        await expect(testResultPage.codeAttachmentContentLocator).toHaveText([`evidence ${name}`]);
+        await title.click();
+        await expect(testResultPage.codeAttachmentContentLocator).toHaveCount(0);
+      }
+    });
+
     test("should shows global attachments", async ({ page }) => {
       const fixtures = {
         attachments: {

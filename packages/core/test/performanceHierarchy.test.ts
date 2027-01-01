@@ -84,6 +84,48 @@ describe("configured performance hierarchy", () => {
     expect(history.metrics).toEqual({ run: 10, parse: 3 });
   });
 
+  it.each([
+    { unit: "s", value: 0.014, previous: { run: 14 } },
+    { unit: "bytes", value: 12, previous: {} },
+  ])(
+    "uses only comparable measurements from separate ms and $unit files in the next report",
+    async ({ unit, value, previous }) => {
+      const directory = await mkdtemp(join(tmpdir(), "allure-metric-units-"));
+      directories.push(directory);
+      const historyPath = join(directory, "history.jsonl");
+      const generate = async (name: string, second: { unit: string; value: number }) => {
+        const results = join(directory, name);
+        const config = await resolveConfig({
+          name,
+          output: join(directory, name + "-report"),
+          historyPath,
+          metrics: performance,
+          plugins: {},
+          qualityGate: { rules: [{ metricMaxDelta: { key: "run", value: 0 } }] },
+        });
+        const report = new AllureReport(config);
+        const first = { id: "first", key: "run", unit: "ms", value: 14, start: 0, stop: 14 };
+        await mkdir(results);
+        await writeFile(join(results, "first-metric.json"), JSON.stringify([first]));
+        await writeFile(join(results, "second-metric.json"), JSON.stringify([{ ...first, id: "second", ...second }]));
+        await report.start();
+        await report.readDirectory(results);
+        const { results: gates } = await report.validate({ trs: [] });
+        await report.done();
+        expect(await report.store.allMetrics()).toHaveLength(2);
+        return gates;
+      };
+
+      const first = await generate("previous", { unit, value });
+      const current = await generate("current", { unit: "ms", value: 14 });
+
+      const history = (await readFile(historyPath, "utf8")).trim().split("\n");
+      expect(history.map((line) => JSON.parse(line).metrics)).toEqual([previous, { run: 14 }]);
+      expect(first).toMatchObject([{ status: unit === "s" ? "passed" : "failed" }]);
+      expect(current).toMatchObject([{ status: "passed", details: { actual: { value: 0 } } }]);
+    },
+  );
+
   it("restores the existing flat metadata snapshot independently of destination hierarchy", async () => {
     const source = new DefaultAllureStore({ metrics: performance });
     const results = [

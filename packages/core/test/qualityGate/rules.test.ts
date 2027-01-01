@@ -1,8 +1,14 @@
-import { type TestResult, type TestStatus, fallbackTestCaseIdLabelName } from "@allurereport/core-api";
+import {
+  type TestResult,
+  type TestStatus,
+  fallbackTestCaseIdLabelName,
+  resolveMetricSamples,
+} from "@allurereport/core-api";
 import { type QualityGateRuleState, md5 } from "@allurereport/plugin-api";
 import { epic, feature, label, story } from "allure-js-commons";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
+import { createHistory } from "../../src/history.js";
 import {
   allTestsContainEnvRule,
   environmentsTestedRule,
@@ -687,6 +693,252 @@ describe("metric quality gate rules", () => {
     knownIssues: [] as TestResult[],
     state,
   };
+
+  const mixedDurations = [
+    { id: "first", key: "duration", value: 14, unit: "ms", start: 0, stop: 14 },
+    { id: "second", key: "duration", value: 0.014, unit: "s", start: 0, stop: 14 },
+  ];
+
+  it.each([
+    { rule: metricMaxRule, value: 15 },
+    { rule: metricMinRule, value: 6 },
+    { rule: metricMaxDeltaRule, value: 3 },
+    { rule: metricMaxDeltaPercentRule, value: 30 },
+  ])("$rule.rule reports conflicting units for the measured key", async ({ rule, value }) => {
+    const expected = { key: "duration", value };
+    const { success, actual } = await rule.validate({
+      ...basePayload,
+      expected,
+      metrics: mixedDurations,
+      previousHistory: [{ metrics: { duration: 10 } }],
+    });
+    const message = rule.message({ actual, expected });
+
+    expect(success).toBe(false);
+    expect(actual.value).toBeNaN();
+    expect(actual).toMatchObject({ mixedUnits: true, title: "duration", unit: "" });
+    expect(message).toContain("duration");
+    expect(message).toMatch(/units/i);
+  });
+
+  it.each([metricMaxDeltaRule, metricMaxDeltaPercentRule])(
+    "$rule rejects conflicting units without a baseline",
+    async (rule) => {
+      const result = await rule.validate({
+        ...basePayload,
+        expected: { key: "duration", value: 30 },
+        metrics: mixedDurations,
+      });
+
+      expect(result.success).toBe(false);
+    },
+  );
+
+  const legacyMean = Array.from({ length: 50 }, () => 0.1).reduce((sum, value) => sum + value, 0) / 50;
+
+  it.each([
+    { rule: metricMaxRule, values: [100, 200, 300], limit: 0.2, outside: 0.199 },
+    { rule: metricMinRule, values: [300, 200, 100], limit: 0.2, outside: 0.201 },
+    { rule: metricMaxDeltaRule, values: [10], previous: 0.009, limit: 0.001, outside: 0.00099 },
+    { rule: metricMaxDeltaPercentRule, values: [1100], previous: 1, limit: 10, outside: 9.99 },
+    { rule: metricMaxDeltaRule, values: [130], previous: legacyMean, limit: 0.03, outside: 0.029999999 },
+    { rule: metricMaxDeltaPercentRule, values: [130], previous: legacyMean, limit: 30, outside: 29.999999 },
+  ])(
+    "$rule.rule respects the inclusive limit $limit after converting milliseconds to seconds",
+    async ({ rule, values, previous, limit, outside }) => {
+      const metrics = resolveMetricSamples(
+        values.map((value, i) => ({ id: String(i), key: "time", value, unit: "ms", start: 0, stop: value })),
+        { metrics: { time: { title: "Time", unit: "s", better: "lower" } } },
+      );
+      const previousHistory = previous === undefined ? [] : [{ metrics: { time: previous } }];
+      const check = (value: number) =>
+        rule.validate({ ...basePayload, expected: { key: "time", value }, metrics, previousHistory });
+
+      expect(await check(limit)).toMatchObject({ success: true, actual: { value: limit } });
+      expect(await check(outside)).toMatchObject({ success: false, actual: { value: limit } });
+    },
+  );
+
+  it.each([
+    ["s", 0.16],
+    ["ms", 160],
+    ["ns", 160_000_000],
+  ] as const)("applies inclusive delta limits to fractional averages in %s", async (unit, limit) => {
+    const values = (last: number) =>
+      resolveMetricSamples(
+        [100, 500, last].map((value, i) => ({ id: String(i), key: "time", value, unit: "ms", start: 0, stop: value })),
+        { metrics: { time: { title: "Time", unit, better: "lower" } } },
+      );
+    const previousHistory = [createHistory("old", "Report", [], [], "", values(1000))];
+
+    for (const [rule, value] of [
+      [metricMaxDeltaRule, limit],
+      [metricMaxDeltaPercentRule, 30],
+    ] as const) {
+      const check = (last: number) =>
+        rule.validate({ ...basePayload, previousHistory, metrics: values(last), expected: { key: "time", value } });
+      expect((await check(1480)).success).toBe(true);
+      expect((await check(1480.000001)).success).toBe(false);
+    }
+  });
+
+  it("compares converted fractions of a nanosecond independently of sample order", async () => {
+    const metrics = resolveMetricSamples(
+      [
+        { id: "a", key: "time", value: 0.1234567, unit: "ms", start: 0, stop: 1 },
+        { id: "b", key: "time", value: 246.9134, unit: "us", start: 0, stop: 1 },
+        { id: "c", key: "time", value: 0.3703701, unit: "ms", start: 0, stop: 1 },
+      ],
+      { metrics: { time: { title: "Time", unit: "ms", better: "lower" } } },
+    );
+    const expected = { key: "time", value: 0.2469134 };
+    for (const order of [metrics, [...metrics].reverse()]) {
+      expect(createHistory("id", "Report", [], [], "", order).metrics).toEqual({ time: expected.value });
+      expect(await metricMaxRule.validate({ ...basePayload, metrics: order, expected })).toMatchObject({
+        success: true,
+      });
+    }
+  });
+
+  it.each([
+    { previous: 432_000_000_000_003, current: 864_000_000_000_006, limit: 100 },
+    { previous: 432_000_000_000_300, current: 552_960_000_000_384, limit: 28 },
+  ])(
+    "includes the $limit% limit for long durations but rejects one more nanosecond",
+    async ({ previous, current, limit }) => {
+      const check = (value: number) =>
+        metricMaxDeltaPercentRule.validate({
+          ...basePayload,
+          expected: { key: "time", value: limit },
+          metrics: [{ id: "a", key: "time", value, unit: "ns", better: "lower", start: 0, stop: 1 }],
+          previousHistory: [{ metrics: { time: previous } }],
+        });
+
+      expect((await check(current - 1)).success).toBe(true);
+      expect(await check(current)).toMatchObject({ success: true, actual: { value: limit } });
+      expect((await check(current + 1)).success).toBe(false);
+    },
+  );
+
+  it("applies delta limits to a fractional average after upgrading from a report with a rounded sum", async () => {
+    const values = [...Array<number>(20).fill(0.2), ...Array<number>(19).fill(0.1), 0.10000004];
+    const previous = values.reduce((sum, value) => sum + value, 0) / values.length;
+    const previousHistory = [{ metrics: { time: previous } }];
+
+    for (const offset of [-1, 0, 1]) {
+      const metrics = resolveMetricSamples(
+        Array.from({ length: 10 }, (_, i) => ({
+          id: String(i),
+          key: "time",
+          value: (i < 7 ? 195_000_001 : 195_000_002) + offset,
+          unit: "ns",
+          start: 0,
+          stop: 195,
+        })),
+        { metrics: { time: { title: "Time", unit: "s", better: "lower" } } },
+      );
+      for (const [rule, value] of [
+        [metricMaxDeltaRule, 0.0450000003],
+        [metricMaxDeltaPercentRule, 30],
+      ] as const) {
+        const result = await rule.validate({
+          ...basePayload,
+          previousHistory,
+          metrics,
+          expected: { key: "time", value },
+        });
+        expect(result.success).toBe(offset <= 0);
+      }
+    }
+  });
+
+  it("compares a legacy average independently of the new sample order", async () => {
+    const samples = Array.from({ length: 40 }, (_, index) => ({
+      id: String(index),
+      key: "time",
+      value: index < 20 ? 0.2 : 0.1,
+      unit: "s",
+      better: "lower" as const,
+      start: 0,
+      stop: index < 20 ? 200 : 100,
+    }));
+    const previous = samples.reduce((total, sample) => total + sample.value, 0) / samples.length;
+
+    for (const rule of [metricMaxDeltaRule, metricMaxDeltaPercentRule]) {
+      const check = (metrics: typeof samples) =>
+        rule.validate({
+          ...basePayload,
+          expected: { key: "time", value: 0 },
+          metrics,
+          previousHistory: [{ metrics: { time: previous } }],
+        });
+
+      for (const order of [samples, [...samples].reverse()]) {
+        expect(await check(order)).toMatchObject({ success: true, actual: { value: 0 } });
+      }
+      const slower = samples.map((sample) => ({ ...sample, value: sample.value + 1e-15 }));
+      expect((await check(slower)).success).toBe(false);
+    }
+  });
+
+  it("uses the unit and direction of finite measurements for the gate", async () => {
+    const invalid = {
+      id: "bad",
+      key: "time",
+      title: "Size",
+      value: NaN,
+      unit: "bytes",
+      better: "higher",
+      start: 0,
+      stop: 1,
+    } as const;
+    const valid = {
+      id: "good",
+      key: "time",
+      title: "Time",
+      value: 1.1,
+      unit: "s",
+      better: "lower",
+      start: 0,
+      stop: 1,
+    } as const;
+
+    for (const metrics of [
+      [invalid, valid],
+      [valid, invalid],
+    ]) {
+      const result = await metricMaxDeltaRule.validate({
+        ...basePayload,
+        metrics,
+        previousHistory: [{ metrics: { time: 1 } }],
+        expected: { key: "time", value: 0.09 },
+      });
+      expect(result).toMatchObject({ success: false, actual: { title: "Time", unit: "s", value: 0.1 } });
+    }
+  });
+
+  it("keeps the measurement and the exceeded limit distinct in the failure message", () => {
+    const key = "time";
+    const message = metricMaxRule.message({
+      actual: { key, unit: "s", value: 1.5e-9 },
+      expected: { key, value: 1.4e-9 },
+    });
+
+    expect(stripAnsi(message)).toContain("1.5e-9 s exceeds the allowed maximum 1.4e-9 s");
+  });
+
+  it("uses the last available value after a report with mixed units", async () => {
+    const mixed = createHistory("mixed", "Report", [], [], "", mixedDurations);
+    const result = await metricMaxDeltaPercentRule.validate({
+      ...basePayload,
+      expected: { key: "duration", value: 30 },
+      metrics: [{ id: "next", key: "duration", value: 14, unit: "ms", start: 0, stop: 14 }],
+      previousHistory: [mixed, { timestamp: 1, metrics: { duration: 10 } }],
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.actual.value).toBe(40);
+  });
 
   it("should validate maximum metric threshold against the current average", async () => {
     await expect(

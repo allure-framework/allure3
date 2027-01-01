@@ -173,6 +173,22 @@ describe("components > ReportMetrics", () => {
     expect(within(timeline).getByTestId("metric-interval")).toHaveTextContent("2 KiB (+1 KiB)");
   });
 
+  it("does not label an incompatible measurement as having no history", async () => {
+    metricsStore.value = {
+      loading: false,
+      data: {
+        current: [{ id: "a", key: "time", value: 21, unit: "bytes", unitMismatch: true, start: 0, stop: 21 }],
+        history: [{ uuid: "before", name: "Before", timestamp: 1, metrics: { time: 0.012 } }],
+      },
+    };
+    render(<ReportMetrics />);
+    fireEvent.click(screen.getByRole("button", { name: "metrics.timelineView" }));
+    const interval = await screen.findByTestId("metric-interval");
+
+    expect(interval).toHaveAccessibleName(/21 B/);
+    expect(interval).not.toHaveAccessibleName(/metrics.noHistory|0\.012/);
+  });
+
   it("shows an empty timeline without a root or zoom controls when no measurements exist", async () => {
     metricsStore.value = { loading: false, data: { current: [], history: [] } };
     render(<ReportMetrics />);

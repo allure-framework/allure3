@@ -1,9 +1,10 @@
 /* eslint @typescript-eslint/unbound-method: 0, max-lines: 0 */
+import { BufferResultFile } from "@allurereport/reader-api";
 import { epic, feature, label, story } from "allure-js-commons";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
 import { cucumberjson } from "../src/index.js";
-import { readResourceAsResultFile, readResults } from "./utils.js";
+import { mockVisitor, readResourceAsResultFile, readResults } from "./utils.js";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -19,6 +20,81 @@ describe("cucumberjson reader", () => {
     const resultFile = await readResourceAsResultFile("cucumberjsondata/reference/names/wellDefined.json", "cucumber");
 
     expect(cucumberjson.matches!(resultFile)).toBe(false);
+  });
+
+  describe("examples", () => {
+    const readNames = async (elements: Record<string, unknown>[]) => {
+      const visitor = mockVisitor();
+      const content = JSON.stringify([{ keyword: "Feature", uri: "orders.feature", elements }]);
+      const accepted = await cucumberjson.read(visitor, new BufferResultFile(Buffer.from(content), "cucumber.json"));
+      expect(accepted).toBe(true);
+      expect(visitor.visitTestResult.mock.calls).toHaveLength(elements.length);
+      return visitor.visitTestResult.mock.calls.map(([result]) => result.fullName);
+    };
+
+    const exampleSteps = [{ line: 3, arguments: [], name: "pay" }, { keyword: "After" }];
+    it.each([
+      { keyword: "Scenario Outline", steps: [] },
+      { keyword: "Scenario Template", steps: [] },
+      { keyword: "Scenario", steps: exampleSteps },
+      { keyword: "Example", steps: exampleSteps },
+    ])("keeps $keyword examples distinct even in separate files", async ({ keyword, steps }) => {
+      const row = { name: "payment", id: "orders;payment", keyword, type: "scenario", steps };
+      const first = { ...row, line: 6 };
+      const second = { ...row, line: 7 };
+      const names = await readNames([first, second]);
+
+      expect(new Set(names).size).toBe(2);
+      expect(await readNames([second])).toEqual([names[1]]);
+      expect(await readNames([second, first])).toEqual([names[1], names[0]]);
+    });
+
+    it("keeps Cucumber-JVM Scenario examples distinct without step arguments", async () => {
+      const row = (line: number) => ({
+        keyword: "Scenario",
+        type: "scenario",
+        name: "payment",
+        id: `orders;payment;;${line - 6}`,
+        line,
+        steps: [{ line: 5, name: "pay" }],
+      });
+      const names = await readNames([row(8), row(9), row(10)]);
+
+      expect(new Set(names).size).toBe(3);
+      expect(await readNames([row(9)])).toEqual([names[1]]);
+    });
+
+    it("does not mistake a background step for an example", async () => {
+      const steps = [
+        { line: 3, arguments: [] },
+        { line: 5, arguments: [] },
+      ];
+      const scenario = { name: "payment", keyword: "Scenario", type: "scenario", line: 4, steps };
+
+      expect(await readNames([scenario])).toEqual(["orders.feature#payment"]);
+    });
+
+    it("uses the example identifier when the formatter omits the source line", async () => {
+      const row = { name: "payment", keyword: "Scenario Outline", type: "scenario" };
+      const names = await readNames([
+        { ...row, id: "orders;payment;cash;2" },
+        { ...row, id: "orders;payment;card;2" },
+        { ...row, id: "orders;payment;cash;3" },
+      ]);
+
+      expect(new Set(names).size).toBe(3);
+      expect(await readNames([{ ...row, id: "orders;payment;cash;2" }])).toEqual([names[0]]);
+    });
+
+    it.each([
+      { keyword: "Scenario", line: 6 },
+      { keyword: "Scenario", line: 6, steps: [{ line: 7 }] },
+      { keyword: "Scenario Outline" },
+      { keyword: "Scenario Outline", line: 0 },
+    ])("preserves the original full name without a reliable example key: %j", async (input) => {
+      const row = { name: "payment", id: "orders;payment", type: "scenario", ...input };
+      expect(await readNames([row])).toEqual(["orders.feature#payment"]);
+    });
   });
 
   // As implemented in https://github.com/cucumber/cucumber-ruby or https://github.com/cucumber/json-formatter (which

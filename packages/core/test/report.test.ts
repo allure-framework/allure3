@@ -7,7 +7,14 @@ import { setTimeout } from "node:timers/promises";
 import { createReportCiContext, detect } from "@allurereport/ci";
 import type { TestError, TestResult } from "@allurereport/core-api";
 import Allure2Plugin from "@allurereport/plugin-allure2";
-import { type ExitCode, type Plugin, PluginFatalError, type QualityGateRule, md5 } from "@allurereport/plugin-api";
+import {
+  type ExitCode,
+  type Plugin,
+  PluginFatalError,
+  type QualityGateConfigInput,
+  type QualityGateRule,
+  md5,
+} from "@allurereport/plugin-api";
 import AwesomePlugin from "@allurereport/plugin-awesome";
 import CsvPlugin from "@allurereport/plugin-csv";
 import MetricsPlugin from "@allurereport/plugin-metrics";
@@ -18,6 +25,7 @@ import type { Mock, Mocked } from "vite-plus/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { resolveConfig } from "../src/index.js";
+import { QualityGateState } from "../src/qualityGate/index.js";
 import { AllureReport } from "../src/report.js";
 import { mockRequests } from "./testops/features/helpers.js";
 import { AllureServiceClientMock, AllureTestOpsClientMock } from "./utils.js";
@@ -176,6 +184,53 @@ describe("report", () => {
       await expect(allureReport.start()).resolves.toBeUndefined();
       await expect(allureReport.done()).resolves.toEqual({ failed: false });
     });
+  });
+
+  it("keeps Cucumber JSON example history separate when one row is retried", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "allure-cucumber-"));
+    const row = (line: number, status: string) => ({
+      type: "scenario",
+      keyword: "Scenario Outline",
+      name: "payment",
+      id: "orders;payment",
+      line,
+      steps: [{ name: line === 6 ? "pay cash" : "pay by card", result: { status } }],
+    });
+    const file = (...elements: ReturnType<typeof row>[]) => {
+      const content = JSON.stringify([{ keyword: "Feature", uri: "orders.feature", elements }]);
+      return new BufferResultFile(Buffer.from(content), "cucumber.json");
+    };
+
+    try {
+      const config = await resolveConfig(
+        { historyPath: join(cwd, "history.jsonl"), appendHistory: true, qualityGate: { rules: [{ maxFailures: 0 }] } },
+        { cwd, output: join(cwd, "report"), plugins: {} },
+      );
+      const first = new AllureReport(config);
+      await first.start();
+      await first.readResult(file(row(6, "failed"), row(7, "passed")));
+      const gate = await first.validate({ trs: await first.store.allTestResults() });
+      await first.done();
+      expect(gate.results).toMatchObject([{ key: "maxFailures", status: "failed", details: { actual: 1 } }]);
+
+      const next = new AllureReport(config);
+      await next.start();
+      await next.readResult(file(row(7, "passed"), row(6, "failed")));
+      await next.readResult(file(row(6, "passed")));
+      const results = await next.store.allTestResults();
+      expect(results.map(({ status }) => status)).toEqual(["passed", "passed"]);
+      const byStep = (name: string) =>
+        results.find(({ steps }) => steps.some((item) => item.type === "step" && item.name === name))!;
+      const cash = byStep("pay cash");
+      const card = byStep("pay by card");
+      expect(await next.store.retriesByTr(cash)).toMatchObject([{ status: "failed" }]);
+      expect(await next.store.retriesByTr(card)).toEqual([]);
+      expect(await next.store.historyByTr(cash)).toMatchObject([{ status: "failed" }]);
+      expect(await next.store.historyByTr(card)).toMatchObject([{ status: "passed" }]);
+      await next.done();
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
   });
 
   it("reads the latest attempts across result directories without generating a report", async () => {
@@ -1275,6 +1330,346 @@ describe("report", () => {
         vi.unstubAllGlobals();
       }
     });
+  });
+
+  it("keeps an unreadable directory incomplete until the same directory can be listed", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "allure-incomplete-directory-"));
+    try {
+      const config = await resolveConfig({ qualityGate: { rules: [{ maxFailures: 0 }] } }, { cwd, plugins: {} });
+      const report = new AllureReport(config);
+      const validate = async () => (await report.validate({ trs: await report.store.allTestResults() })).results;
+      const first = join(cwd, "first", "shard-17");
+      const second = join(cwd, "second", "shard-17");
+      await mkdir(first, { recursive: true });
+      await writeFile(join(first, "ok-result.json"), JSON.stringify({ name: "ok", status: "passed" }));
+
+      await report.start();
+      await report.readDirectory(second);
+      await report.readDirectory(second);
+      await report.readDirectory(first);
+      const incomplete = await validate();
+      await mkdir(second, { recursive: true });
+      await report.readDirectory(second);
+      const complete = await validate();
+      await report.done();
+
+      expect(incomplete).toMatchObject([
+        { key: "maxFailures", status: "passed" },
+        {
+          key: "incompleteResults",
+          status: "failed",
+          details: { actual: 1, message: expect.stringContaining("shard-17") },
+        },
+      ]);
+      expect(incomplete[1].details?.message).not.toContain(cwd);
+      expect(complete).toMatchObject([{ key: "maxFailures", status: "passed" }]);
+      expect(await report.store.allTestResults()).toMatchObject([{ status: "passed" }]);
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+
+  it("fails a metrics-only gate after restoring a dump with an unreadable directory", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "allure-directory-dump-"));
+    try {
+      const dump = join(cwd, "state");
+      const producer = new AllureReport(await resolveConfig({ dump }, { cwd, plugins: {} }));
+      await producer.start();
+      const metrics = [{ key: "time", id: "one", value: 1, start: 1, stop: 2 }];
+      await producer.readResult(new BufferResultFile(Buffer.from(JSON.stringify(metrics)), "ok-metric.json"));
+      await producer.readDirectory(join(cwd, "lost"));
+      await producer.done();
+
+      const qualityGate = { rules: [{ metricMax: { key: "time", value: 5 } }] };
+      const consumer = new AllureReport(await resolveConfig({ qualityGate }, { cwd, plugins: {} }));
+      await consumer.start();
+      await consumer.restoreState([dump + ".zip"]);
+      const { results } = await consumer.validate({ trs: [] });
+      await consumer.done();
+
+      expect(results).toMatchObject([
+        { key: "metricMax", status: "passed", details: { actual: { value: 1 } } },
+        { key: "incompleteResults", status: "failed", details: { message: expect.stringContaining("lost") } },
+      ]);
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+
+  it("clears a read failure only when the same result path is successfully read", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "allure-incomplete-input-"));
+    try {
+      const config = await resolveConfig({ qualityGate: { rules: [{ maxFailures: 0 }] } }, { cwd, plugins: {} });
+      const report = new AllureReport(config);
+      const validate = async () => report.validate({ trs: await report.store.allTestResults() });
+      const dir = join(cwd, "other");
+      await mkdir(dir);
+      const file = join(cwd, "test-result.json");
+      const passed = JSON.stringify({ name: "first", fullName: "first", status: "passed" });
+      await writeFile(file, passed.slice(0, -1));
+      await writeFile(join(dir, "test-result.json"), JSON.stringify({ name: "other", status: "passed" }));
+
+      await report.start();
+      await report.readFile(file);
+      await report.readDirectory(dir);
+      const incremental = await report.validate({
+        trs: await report.store.allTestResults(),
+        state: new QualityGateState(),
+      });
+      const incomplete = await validate();
+      await writeFile(file, "null");
+      await report.readFile(file);
+      const invalid = await validate();
+      await writeFile(file, passed);
+      await report.readFile(file);
+      const complete = await validate();
+      await report.done();
+
+      expect(incremental.results).toMatchObject([{ key: "maxFailures", status: "passed" }]);
+      expect(incomplete.results).toContainEqual(
+        expect.objectContaining({
+          status: "failed",
+          key: "incompleteResults",
+          details: expect.objectContaining({ message: expect.stringContaining("test-result.json") }),
+        }),
+      );
+      expect(invalid.results).toEqual(incomplete.results);
+      expect(complete.results).toMatchObject([{ key: "maxFailures", status: "passed" }]);
+      expect(await report.store.allTestResults()).toHaveLength(2);
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    { full: true, rewrite: false, expected: [] },
+    { full: true, rewrite: true, expected: ["maxFailures"] },
+    { full: false, rewrite: true, expected: ["maxFailures", "incompleteResults"] },
+  ])("isolates a failed path across reruns (full=$full, rewrite=$rewrite)", async ({ full, rewrite, expected }) => {
+    const cwd = await mkdtemp(join(tmpdir(), "allure-input-rerun-"));
+    try {
+      const file = join(cwd, "one-result.json");
+      const config = await resolveConfig({ qualityGate: { rules: [{ maxFailures: 0 }] } }, { cwd, plugins: {} });
+      const report = new AllureReport(config);
+      await report.start();
+      await writeFile(file, '{"name":"first"');
+      await report.readFile(file);
+      await report.store.inputFailures.retryUnreadable(report.readResult);
+      await report.store.inputFailures.beginRerun(full);
+      if (rewrite) {
+        await writeFile(file, JSON.stringify({ name: "second", status: "failed" }));
+      }
+      await report.store.inputFailures.retryUnreadable(report.readResult);
+      const { results } = await report.validate({ trs: await report.store.allTestResults() });
+      await report.done();
+      expect(results.filter(({ status }) => status === "failed").map(({ key }) => key)).toEqual(expected);
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+
+  it("does not replay metrics after a visit has already changed the store", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "allure-rejected-"));
+    try {
+      const qualityGate = { rules: [{ metricMax: { key: "time", value: 10 } }] };
+      const report = new AllureReport(await resolveConfig({ qualityGate }, { cwd, plugins: {} }));
+      const file = join(cwd, "run-metric.json");
+      await writeFile(file, JSON.stringify([{ key: "time", value: 3, id: "one", start: 1, stop: 2 }]));
+      await report.start();
+      const visit = report.store.visitMetrics.bind(report.store);
+      vi.spyOn(report.store, "visitMetrics").mockImplementationOnce(async (...args) => {
+        await visit(...args);
+        throw new Error("aborted after writing");
+      });
+      await report.readFile(file);
+      await report.store.inputFailures.retryUnreadable(report.readResult);
+      const validation = await report.validate({ trs: [] });
+      await report.done();
+      expect(await report.store.allMetrics()).toHaveLength(1);
+      expect(validation.results).toMatchObject([
+        { key: "metricMax", status: "passed" },
+        { key: "incompleteResults", status: "failed" },
+      ]);
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+
+  it("accepts an empty Cucumber shard completed after the first read", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "allure-empty-shard-"));
+    try {
+      const report = new AllureReport(
+        await resolveConfig({ qualityGate: { rules: [{ maxFailures: 0 }] } }, { cwd, plugins: {} }),
+      );
+      const file = join(cwd, "cucumber-result.json");
+      await report.start();
+      await writeFile(file, "[");
+      await report.readFile(file);
+      await writeFile(file, "[]");
+      await report.store.inputFailures.retryUnreadable(report.readResult);
+      const trs = await report.store.allTestResults();
+      const { results } = await report.validate({ trs });
+      await report.done();
+      expect(trs).toEqual([]);
+      expect(results).toMatchObject([{ key: "maxFailures", status: "passed" }]);
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+
+  it.each([true, false])("keeps a linked JSON array as an attachment (file first: %s)", async (fileFirst) => {
+    const report = new AllureReport(
+      await resolveConfig({ qualityGate: { rules: [{ maxFailures: 0 }] } }, { plugins: {} }),
+    );
+    const source = "api-result.json";
+    const content = '[{"ok":true}]';
+    const owner = { name: "owner", status: "passed", attachments: [{ name: "response", source }] };
+    const result = new BufferResultFile(Buffer.from(JSON.stringify(owner)), "owner-result.json");
+    const attachment = new BufferResultFile(Buffer.from(content), source);
+    await report.start();
+    await report.readResult(fileFirst ? attachment : result);
+    await report.readResult(fileFirst ? result : attachment);
+    const trs = await report.store.allTestResults();
+    const { results } = await report.validate({ trs });
+    const [link] = await report.store.attachmentsByTrId(trs[0].id);
+    const file = await report.store.attachmentContentById(link.id);
+    await report.store.inputFailures.beginRerun(false);
+    const rerun = await report.validate({ trs });
+    await report.done();
+    expect(trs).toMatchObject([{ name: "owner" }]);
+    expect(await file?.asUtf8String()).toBe(content);
+    expect(results).toMatchObject([{ key: "maxFailures", status: "passed" }]);
+    expect(rerun.results).toEqual(results);
+  });
+
+  it("reports an invalid result even when a linked JSON array has the same name", async () => {
+    const report = new AllureReport(
+      await resolveConfig({ qualityGate: { rules: [{ maxFailures: 0 }] } }, { plugins: {} }),
+    );
+    const source = "api-result.json";
+    const owner = { name: "owner", status: "passed", attachments: [{ name: "response", source }] };
+    await report.start();
+    await report.readResult(new BufferResultFile(Buffer.from('[{"unexpected":true}]'), source));
+    await report.readResult(new BufferResultFile(Buffer.from('[{"ok":true}]'), source));
+    await report.readResult(new BufferResultFile(Buffer.from(JSON.stringify(owner)), "owner-result.json"));
+    const { results } = await report.validate({ trs: await report.store.allTestResults() });
+    await report.done();
+    expect(results).toContainEqual(
+      expect.objectContaining({
+        key: "incompleteResults",
+        status: "failed",
+        details: expect.objectContaining({ actual: 1 }),
+      }),
+    );
+  });
+
+  it("accepts Cucumber JSON recognized after a result file name match", async () => {
+    const report = new AllureReport(
+      await resolveConfig({ qualityGate: { rules: [{ minTestsCount: 1 }] } }, { plugins: {} }),
+    );
+    const features = [
+      {
+        keyword: "Feature",
+        uri: "orders.feature",
+        elements: [{ keyword: "Scenario", type: "scenario", name: "order", steps: [] }],
+      },
+    ];
+    await report.start();
+    await report.readResult(new BufferResultFile(Buffer.from(JSON.stringify(features)), "orders-result.json"));
+    const trs = await report.store.allTestResults();
+    const validation = await report.validate({ trs });
+    await report.done();
+    expect(trs).toMatchObject([{ name: "order" }]);
+    expect(validation.results).toMatchObject([{ key: "minTestsCount", status: "passed" }]);
+  });
+
+  it("does not replay a partly consumed Cucumber file after an Allure 2 name match", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "allure-input-cucumber-"));
+    try {
+      const report = new AllureReport(
+        await resolveConfig({ qualityGate: { rules: [{ maxFailures: 0 }] } }, { cwd, plugins: {} }),
+      );
+      const file = join(cwd, "orders-result.json");
+      const elements = [
+        { type: "scenario", name: "ok", steps: [] },
+        { type: "scenario", name: "interrupted", steps: [] },
+      ];
+      await writeFile(file, JSON.stringify([{ keyword: "Feature", uri: "orders.feature", elements }]));
+      await report.start();
+      const visit = report.store.visitTestResult.bind(report.store);
+      vi.spyOn(report.store, "visitTestResult").mockImplementation(async (result, context) => {
+        if (result.name === "interrupted") throw new Error("interrupted import");
+        await visit(result, context);
+      });
+      await report.readFile(file);
+      await report.store.inputFailures.retryUnreadable(report.readResult);
+      const trs = await report.store.allTestResults({ includeRetries: true });
+      const { results } = await report.validate({ trs });
+      await report.done();
+      expect(trs).toMatchObject([{ name: "ok" }]);
+      expect(results).toContainEqual(expect.objectContaining({ key: "incompleteResults", status: "failed" }));
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+
+  it.each([false, true])("keeps incomplete inputs across dumps with producer gate %s", async (enabled) => {
+    const cwd = await mkdtemp(join(tmpdir(), "allure-incomplete-dump-"));
+    const qualityGate = { rules: [{ maxFailures: 0 }] };
+    try {
+      const archive = join(cwd, "first");
+      const producer = new AllureReport(
+        await resolveConfig({ dump: archive, ...(enabled ? { qualityGate } : {}) }, { cwd, plugins: {} }),
+      );
+      await producer.start();
+      await producer.readResult(new BufferResultFile(Buffer.from('{"name":"ok","status":"passed"}'), "ok-result.json"));
+      await producer.readResult(new BufferResultFile(Buffer.from('{"status":"failed"'), "lost-result.json"));
+      if (enabled) {
+        const validation = await producer.validate({ trs: await producer.store.allTestResults() });
+        producer.realtimeDispatcher.sendQualityGateResults(validation.results);
+      }
+      await producer.done();
+
+      const consumer = new AllureReport(await resolveConfig({ qualityGate }, { cwd, plugins: {} }));
+      await consumer.start();
+      await consumer.restoreState([archive + ".zip"]);
+      const trs = await consumer.store.allTestResults();
+      const validation = await consumer.validate({ trs });
+      await consumer.done();
+
+      expect(trs).toMatchObject([{ status: "passed" }]);
+      expect(validation.results).toMatchObject([
+        { key: "maxFailures", status: "passed" },
+        {
+          key: "incompleteResults",
+          status: "failed",
+          details: { actual: 1, message: expect.stringContaining("lost-result.json") },
+        },
+      ]);
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+
+  it("checks only the inputs used by the selected validators", async () => {
+    const validate = async (qualityGate: QualityGateConfigInput) => {
+      const report = new AllureReport(await resolveConfig({ qualityGate }, { plugins: {} }));
+      await report.start();
+      await report.readResult(new BufferResultFile(Buffer.from("{}"), "broken-metric.json"));
+      const { results } = await report.validate({ trs: [] });
+      await report.done();
+      return results.map(({ key }) => key);
+    };
+
+    expect(await validate({ rules: [] })).toEqual([]);
+    expect(await validate({ rules: [{ maxFailures: 0 }] })).toEqual(["maxFailures"]);
+    expect(await validate({ rules: [{ metricMax: { key: "time", value: 5 } }] })).toContain("incompleteResults");
+    const custom: QualityGateRule = {
+      rule: "maxFailures",
+      validate: async () => ({ success: true, actual: 0, testResults: [] }),
+      message: () => "custom",
+    };
+    expect(await validate({ use: [custom], rules: [{ maxFailures: 0 }] })).toContain("incompleteResults");
   });
 
   it("leaves disabled quality gates inactive during report generation", async () => {
