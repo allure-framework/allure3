@@ -168,6 +168,26 @@ npx allure generate <resultsDir>
 
 By default, this command produces an **Allure 3 Awesome** report. You can customize output settings, such as the destination directory, through the configuration file. If you prefer a **Classic** or **Allure 2-style** report, or need to disable certain plugins, these adjustments can also be made via configuration.
 
+#### Distinguishing quality gate failures from generation errors
+
+By default, both an unsuccessful report generation and a failed configured quality gate return exit code 1.
+To distinguish them without weakening gate enforcement, opt in to a separate quality gate exit code:
+
+```bash
+npx allure generate <resultsDir> --distinct-quality-gate-exit-code
+```
+
+| Exit code | Meaning with the option |
+| --------- | ----------------------- |
+| 0 | Generation succeeded and the configured gate passed, or no gate was evaluated |
+| 1 | Generation or another operational step failed |
+| 2 | Generation succeeded but the evaluated quality gate failed |
+
+Exit code 2 remains a nonzero status. The report or dump retains gate results,
+and the option does not change gate evaluation or the behavior of other commands.
+CI pipelines should treat code 2 separately only when publishing gate evidence;
+never ignore other nonzero statuses.
+
 ### Viewing Reports
 
 To view a previously generated report locally, the `open` command serves it in your default browser:
