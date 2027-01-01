@@ -143,6 +143,71 @@ describe("generated report summary", () => {
     },
   );
 
+  it("refreshes the root page when the test plan appears and when its directory remains", async () => {
+    const { tempDir, resultsDir, config } = await setup();
+    const { output, historyPath, historyBaseUrl } = config;
+    const ids = new Set<string>();
+    for (const status of ["passed", "failed", "passed"] as const) {
+      await writeAllureResult(resultsDir, { uuid: "one", testCaseId: "one", status, start: 100, duration: 10 });
+      const current = await resolveConfig({
+        output,
+        historyPath,
+        historyBaseUrl,
+        plugins: { "awesome": {}, "@allurereport/plugin-testplan": {} },
+      });
+      const result = await generate({ cwd: tempDir, config: current, resultsDir: [resultsDir], collectSummary: true });
+      expect(result?.exitCode).toBe(0);
+      expect(result?.servePath).toBe(output);
+      expect(result?.summary?.reports).toMatchObject([{ reportPath: "", status }]);
+      const summary = JSON.parse(await readFile(join(output, "summary.json"), "utf8"));
+      expect(summary.status).toBe(status);
+      expect(await readFile(join(output, "index.html"), "utf8")).toContain(summary.meta.reportId);
+      ids.add(summary.meta.reportId);
+      if (status === "failed") {
+        const plan = JSON.parse(await readFile(join(output, "plugin-testplan", "testplan.json"), "utf8"));
+        expect(plan.tests).toEqual([{ selector: "native.one" }]);
+      }
+    }
+    expect(ids.size).toBe(3);
+  });
+
+  it("keeps the previous registry and metric history when Awesome cannot write test cards", async () => {
+    const { tempDir, resultsDir, config } = await setup();
+    const { output, historyPath } = config;
+    const runWithMetric = async (status: "passed" | "failed", value: number) => {
+      await writeAllureResult(resultsDir, { uuid: "one", testCaseId: "one", status, start: 100, duration: 10 });
+      await writeFile(
+        join(resultsDir, "time-metric.json"),
+        JSON.stringify([{ id: "m", key: "time", value, unit: "ms", start: 1, stop: 11 }]),
+      );
+      const current = await resolveConfig({
+        output,
+        historyPath,
+        historyBaseUrl: config.historyBaseUrl,
+        plugins: { awesome: {} },
+      });
+      return generate({ cwd: tempDir, config: current, resultsDir: [resultsDir] });
+    };
+
+    expect((await runWithMetric("passed", 10))?.exitCode).toBe(0);
+    const registry = join(output, "test-results.json");
+    const previous = await readFile(registry);
+    const history = await readFile(historyPath!);
+    const blocked = join(output, "awesome", "data", "test-results");
+    await mkdir(join(output, "awesome", "data"), { recursive: true });
+    await writeFile(blocked, "blocked");
+    const error = vi.spyOn(nodeConsole, "error").mockImplementation(() => {});
+    expect(await runWithMetric("failed", 90)).toMatchObject({ exitCode: 1, generationFailed: true });
+    expect(error).toHaveBeenCalledWith("plugin awesome error", expect.objectContaining({ path: blocked }));
+    expect(await readFile(registry)).toEqual(previous);
+    expect(await readFile(historyPath!)).toEqual(history);
+
+    await rm(blocked);
+    expect((await runWithMetric("passed", 20))?.exitCode).toBe(0);
+    const metrics = JSON.parse(await readFile(join(output, "widgets", "metrics.json"), "utf8"));
+    expect(metrics.history).toMatchObject([{ metrics: { time: 10 } }]);
+  });
+
   it("opens the current nested report when the previous root cannot be replaced", async () => {
     const { tempDir, resultsDir, config } = await setup();
     const generateAndOpen = async (status: "passed" | "failed") => {
