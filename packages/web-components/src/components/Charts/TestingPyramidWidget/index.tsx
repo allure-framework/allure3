@@ -4,7 +4,7 @@ import { ResponsiveFunnel } from "@nivo/funnel";
 import { Text } from "@nivo/text";
 import { type PartialTheme, useTheme } from "@nivo/theming";
 import { animated, useSpring } from "@react-spring/web";
-import type { JSX } from "preact";
+import type { CSSProperties } from "preact";
 import { useMemo } from "preact/hooks";
 
 import { Widget } from "@/components/Widget";
@@ -68,8 +68,8 @@ type Props = {
   title?: string;
   translations: Record<string, string>;
   i18n?: SuccessRateI18n;
-  width?: JSX.CSSProperties["width"];
-  height?: JSX.CSSProperties["height"];
+  width?: CSSProperties["width"];
+  height?: CSSProperties["height"];
 };
 
 type TPFunnelDatum = FunnelDatum & {

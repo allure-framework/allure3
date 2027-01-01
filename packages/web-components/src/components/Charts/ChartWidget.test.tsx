@@ -92,7 +92,7 @@ describe("shared async chart widget", () => {
     expect(mounted).toHaveBeenCalledTimes(1);
     expect(unmounted).not.toHaveBeenCalled();
     view.unmount();
-    expect(unmounted).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(unmounted).toHaveBeenCalledTimes(1));
     expect(unmounted).toHaveBeenCalledWith(mounted.mock.calls[0][0]);
   });
 

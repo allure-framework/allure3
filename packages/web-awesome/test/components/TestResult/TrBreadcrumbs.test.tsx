@@ -40,10 +40,10 @@ vi.mock("@/stores/keyboard", () => ({
   revealTreeNode: (...args: unknown[]) => revealTreeNode(...args),
 }));
 
-const { splitMode } = vi.hoisted(() => {
-  const { signal: hoistedSignal } = require("@preact/signals");
+const { splitMode } = await vi.hoisted(async () => {
+  const { signal } = await import("@preact/signals");
 
-  return { splitMode: hoistedSignal(false) };
+  return { splitMode: signal(false) };
 });
 
 vi.mock("@/stores/layout", () => ({
