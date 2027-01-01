@@ -13,6 +13,7 @@ import type {
   CategoryDefinition,
   CiDescriptor,
   HistoryDataPoint,
+  LivePublishConfig,
   MetricHierarchyNode,
   TestResult,
 } from "@allurereport/core-api";
@@ -82,6 +83,7 @@ import { type DumpInput, isDumpUnchanged, openDumpArchive } from "./utils/dumpRe
 import { writeDumpArchive } from "./utils/dumpWriter.js";
 import { environmentIdentityById, environmentIdentityByName } from "./utils/environment.js";
 import { RealtimeEventsDispatcher, RealtimeSubscriber } from "./utils/event.js";
+import { LivePublisher } from "./utils/livePublisher.js";
 import {
   isPerfMetricsEnabled,
   measurePerf,
@@ -194,6 +196,7 @@ export class AllureReport {
   readonly #historyBaseUrl: string | undefined;
   readonly #appendHistory: boolean;
   readonly #allureServiceClient: AllureServiceApiClient | undefined;
+  readonly #livePublish: LivePublishConfig | undefined;
   readonly #qualityGate: QualityGate | undefined;
   readonly #dump: string | undefined;
   readonly #categories: CategoryDefinition[];
@@ -219,6 +222,7 @@ export class AllureReport {
   #publishedRemoteHrefs: Set<string> = new Set();
   #artifactFilesByPath: Map<string, ReportArtifact> = new Map();
   #published = false;
+  #livePublisher?: LivePublisher;
   readonly #failedGenerationPlugins = new Set<string>();
   readonly #fatalPluginErrors: { pluginId: string; error: Error }[] = [];
   #endGeneratePerfSpan?: () => void;
@@ -270,6 +274,7 @@ export class AllureReport {
       dump,
       categories,
       allureService,
+      livePublish,
       globalAttachments,
       cwd,
     } = opts;
@@ -304,6 +309,7 @@ export class AllureReport {
     });
     this.#realtimeUpdateScheduler = new RealtimeUpdateScheduler(this.#runRealtimeUpdate);
     this.#realTime = realTime;
+    this.#livePublish = livePublish;
     this.#dump = dump;
     this.#hideLabels = hideLabels;
     this.#environments = environments ?? {};
@@ -467,6 +473,10 @@ export class AllureReport {
     );
 
     if (!this.#allureServiceClient || reportsToPublish.length === 0) {
+      if (this.#allureServiceClient && this.#livePublisher?.created) {
+        await this.#cleanupFailedRemoteReport(this.#allureServiceClient);
+      }
+
       this.#published = true;
       return;
     }
@@ -481,7 +491,7 @@ export class AllureReport {
       reportsToPublish.reduce((acc, report) => acc + Object.keys(report.files).length, 0) +
       Object.keys(rootRemoteReportFiles).length;
     let summariesMutated = false;
-    let reportCreated = false;
+    let reportCreated = this.#livePublisher?.created ?? false;
     let publishErrorMessage = "Report upload has failed, the report won't be published";
     const progressLogger = createProgressLogger({
       total: totalFilesToUpload,
@@ -591,6 +601,12 @@ export class AllureReport {
       if (summaryHref) {
         this.#publishedRemoteHrefs.add(summaryHref);
       }
+
+      this.#livePublisher?.hrefs.forEach((href, pluginId) => {
+        if (!reportsToPublish.some((report) => report.pluginId === pluginId)) {
+          console.warn(`The live report "${pluginId}" was not replaced with the final one and is incomplete: ${href}`);
+        }
+      });
 
       this.#published = true;
       logUploadProgress(true);
@@ -769,6 +785,8 @@ export class AllureReport {
       }
     }
 
+    this.#livePublisher = this.#createLivePublisher();
+
     const failedPlugins = await this.#eachPlugin(true, async (plugin, context) => {
       await plugin.start?.(context, this.#store, this.#realtimeChannel.subscriber);
     });
@@ -781,7 +799,70 @@ export class AllureReport {
         this.#realtimeUpdateScheduler.request();
       });
     }
+
+    if (this.#livePublisher) {
+      const livePublisher = this.#livePublisher;
+
+      this.#realtimeChannel.onResultLikeChanged(() => livePublisher.request());
+      livePublisher.start(this.#livePluginIds());
+    }
   };
+
+  #createLivePublisher = (): LivePublisher | undefined => {
+    const client = this.#allureServiceClient;
+
+    if (!this.#livePublish || !client || this.#realTime) {
+      return undefined;
+    }
+
+    if (this.#dump) {
+      console.warn("Live publishing is skipped: it is not available with --dump");
+      return undefined;
+    }
+
+    if (!(client instanceof AllureServiceClient)) {
+      console.warn("Live publishing is skipped: it requires an Allure Report Storage access token");
+      return undefined;
+    }
+
+    if (this.#livePluginIds().length === 0) {
+      console.warn("Live publishing is skipped: there are no published plugins that support it");
+      return undefined;
+    }
+
+    return new LivePublisher({
+      client,
+      report: { reportUuid: this.reportUuid, reportName: this.reportName, ...remoteReportParams(this.#ci) },
+      interval: this.#livePublish.interval,
+      concurrency: client.config.uploadConcurrency,
+      render: async (pluginId) => {
+        this.#store.updateHistoryFlags();
+
+        const failedPlugins = await this.#eachPlugin(
+          false,
+          async (plugin, context) => {
+            await plugin.update?.(context, this.#store);
+          },
+          pluginId,
+        );
+
+        return !failedPlugins.has(pluginId);
+      },
+    });
+  };
+
+  #livePluginIds = (): string[] =>
+    this.#plugins
+      .filter(
+        ({ enabled, id, plugin, options }) =>
+          enabled &&
+          options?.publish &&
+          // plugins end the process when a single file is too large, that must not happen while the tests are running
+          !options.singleFile &&
+          typeof plugin.update === "function" &&
+          !this.#failedGenerationPlugins.has(id),
+      )
+      .map(({ id }) => id);
 
   #runRealtimeUpdate = async (): Promise<void> => {
     if (this.#executionStage !== "running" && this.#executionStage !== "finishing") {
@@ -1289,6 +1370,15 @@ export class AllureReport {
   };
 
   #cleanupFailedRemoteReport = async (client: AllureServiceApiClient): Promise<void> => {
+    const liveHrefs = this.#livePublisher?.hrefs;
+
+    // people may already have the live report open, its last state is better than a broken link
+    if (liveHrefs?.size) {
+      console.warn("The final report was not published. The live one is still available, but can be incomplete:");
+      liveHrefs.forEach((href) => console.warn(`- ${href}`));
+      return;
+    }
+
     try {
       await client.deleteReport({
         reportUuid: this.reportUuid,
@@ -1501,6 +1591,11 @@ export class AllureReport {
     try {
       this.#realtimeChannel.close();
 
+      // without live publishing nothing may be awaited here: a dump path is resolved before the first yield
+      if (this.#livePublisher) {
+        await this.#livePublisher.stop();
+      }
+
       // Preserve watch's undocumented dump-on-exit behavior for now. Consider removing this support in the future.
       if (this.#dump && this.#realTime) {
         await this.#finishDump();
@@ -1677,7 +1772,11 @@ export class AllureReport {
     this.#endGeneratePerfSpan = undefined;
   };
 
-  #eachPlugin = async (initState: boolean, consumer: (plugin: Plugin, context: PluginContext) => Promise<void>) => {
+  #eachPlugin = async (
+    initState: boolean,
+    consumer: (plugin: Plugin, context: PluginContext) => Promise<void>,
+    onlyPluginId?: string,
+  ) => {
     if (initState) {
       // reset state on start;
       this.#state = {};
@@ -1686,7 +1785,7 @@ export class AllureReport {
     const failed = new Set<string>();
 
     for (const { enabled, id, plugin, options } of this.#plugins) {
-      if (!enabled) {
+      if (!enabled || (onlyPluginId !== undefined && id !== onlyPluginId)) {
         continue;
       }
 
@@ -1727,7 +1826,7 @@ export class AllureReport {
         hideLabels: this.#hideLabels,
         metricHierarchy: this.#metricHierarchy,
         state: pluginState,
-        reportFiles: pluginFiles,
+        reportFiles: this.#livePublisher?.reportFiles(id, pluginFiles) ?? pluginFiles,
         ...(isPerfMetricsEnabled()
           ? {
               perf: {

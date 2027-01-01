@@ -46,6 +46,22 @@ export type AllureServiceConfig = {
   uploadConcurrency?: number;
   uploadMaxAttempts?: number;
   uploadMaxSimultaneousFailures?: number;
+  /**
+   * Updates the published report while `allure run` is still running the tests.
+   * Works with Allure Report Storage and plugins with `publish: true`.
+   */
+  live?:
+    | boolean
+    | {
+        /** Minimum time between two updates in milliseconds, at least 1000 (default: 5000) */
+        interval?: number;
+      };
 };
 
-export type ResolvedAllureServiceConfig = AllureServiceConfig;
+export type LivePublishConfig = {
+  interval: number;
+};
+
+export type ResolvedAllureServiceConfig = Omit<AllureServiceConfig, "live"> & {
+  live?: LivePublishConfig;
+};

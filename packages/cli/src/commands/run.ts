@@ -286,6 +286,7 @@ export class RunCommand extends Command {
       environment: resolvedEnvironment?.id,
       qualityGate: withQualityGate ? config.qualityGate : undefined,
       realTime: false,
+      livePublish: config.allureService?.live,
       plugins: [
         ...(config.dump || config.plugins?.length
           ? (config.plugins ?? [])

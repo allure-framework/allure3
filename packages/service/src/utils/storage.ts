@@ -311,6 +311,12 @@ export const uploadStorageReport = async (
     const prepared = await prepareUploadFiles(payload, controller.signal);
     const files = prepared.filter((file) => file.kind === "report" || !uploadedAssets.has(file.remotePath));
 
+    const skippedAssets = prepared.length - files.length;
+
+    if (skippedAssets > 0) {
+      onProgress?.(skippedAssets);
+    }
+
     if (files.length === 0) {
       throwIfAborted(controller.signal);
 

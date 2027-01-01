@@ -156,6 +156,50 @@ A recognized token in an explicitly configured service block enables remote hist
 when no plugin publishes. Uploading reports still requires a plugin's `options.publish: true`.
 Service settings and upload defaults apply as usual.
 
+### Live publishing
+
+Set `allureService.live` to update the published report while `allure run` is still running the
+tests:
+
+```yaml
+allureService:
+  accessToken: "${{ env.REPORT_TOKEN }}"
+  live: true
+plugins:
+  awesome:
+    options:
+      publish: true
+```
+
+The link is printed after the first upload and stays the same: when the tests are over, the regular
+publication completes the same report. Refresh the page to see new results.
+
+Use `live: { interval: 10000 }` to change the minimum time between two updates. The value is in
+milliseconds, at least 1000; the default is 5000. An update renders the whole report and sends only
+the files that have changed. The pause between updates grows with the rendering time, so big reports
+are updated less often.
+
+- Only `allure run` publishes live, and only for plugins with `publish: true` that support updates.
+  Reports with `singleFile: true` are published only at the end.
+- It requires an Allure Report Storage access token.
+- It is skipped with `--dump`, because the dump is published later by another command.
+- Until the report is completed it is a draft: it opens by its link, but is absent from the list of
+  reports and from the history.
+- Live updates don't write to the `output` directory, so the test command can clean it. They keep a
+  second copy of the report in the system temporary directory until the end of the run. The copy is
+  not removed when the process is terminated by `SIGTERM` or `SIGKILL`.
+- A storage failure during the run does not affect the tests. The next update sends the missing files.
+  A storage that is unavailable before the run still stops the command, as without live publishing,
+  because the history is loaded first.
+- New results are sent before attachments, but an attachment that is already being uploaded can delay
+  the next update by up to 60 seconds. An attachment that takes longer, or a file that the storage
+  rejects, is absent from the live report. The final publication sends all files and fails if the
+  storage rejects one of them.
+- When the final publication fails or the process is killed, the draft is kept. It can be incomplete.
+  Neither Allure nor the retention policy of the storage deletes it later.
+- The final Awesome and Dashboard reports keep all their optional assets, like after `allure watch`,
+  because pages opened during the run may still request them. The local report directory gets bigger.
+
 ### Allure TestOps launch uploads
 
 Set `testops` at the top level to upload results alongside the configured reports. A project
