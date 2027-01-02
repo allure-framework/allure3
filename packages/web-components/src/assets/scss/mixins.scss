@@ -96,21 +96,13 @@
     font-family: "PTRootUIWebVF";
     font-display: swap;
     font-weight: 300 700;
-    src:
-      url("@allurereport/web-components/fonts/pt-root-ui_vf.woff") format("woff2 supports variations"),
-      url("@allurereport/web-components/fonts/pt-root-ui_vf.woff2") format("woff2-variations"),
-      url("@allurereport/web-components/fonts/pt-root-ui_vf.woff") format("woff supports variations"),
-      url("@allurereport/web-components/fonts/pt-root-ui_vf.woff") format("woff-variations");
+    src: url("@allurereport/web-components/fonts/pt-root-ui_vf.woff2") format("woff2-variations");
   }
 
   @font-face {
     font-family: JetBrainsMonoVF;
     font-display: swap;
     font-weight: 100 800;
-    src:
-      url("@allurereport/web-components/fonts/JetBrainsMono_vf.woff2") format("woff2 supports variations"),
-      url("@allurereport/web-components/fonts/JetBrainsMono_vf.woff2") format("woff2-variations"),
-      url("@allurereport/web-components/fonts/JetBrainsMono_vf.woff") format("woff supports variations"),
-      url("@allurereport/web-components/fonts/JetBrainsMono_vf.woff") format("woff-variations");
+    src: url("@allurereport/web-components/fonts/JetBrainsMono_vf.woff2") format("woff2-variations");
   }
 }
